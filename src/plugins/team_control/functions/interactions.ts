@@ -2,6 +2,8 @@ import {
   LabelBuilder,
   MessageFlags,
   ModalBuilder,
+  StringSelectMenuBuilder,
+  StringSelectMenuOptionBuilder,
   TextInputBuilder,
   TextInputStyle,
   type ButtonInteraction,
@@ -16,16 +18,16 @@ import { hasPermission } from "../../../core/permissionRoles.js";
 import { containerEdit, resultEdit, resultReply } from "../../../core/responses.js";
 import { translatorFor } from "../../../i18n/index.js";
 import { describeAction, performTeamAction, type ActionResult } from "./actions.js";
-import { CONFIRM_TTL_MS, MAX_COMMENT, MAX_REASON, PLUGIN, TEAM_PREFIX, type LeaveKind, type TeamActionType } from "./config.js";
+import { CONFIRM_TTL_MS, LEAVE_LABELS, MAX_COMMENT, MAX_REASON, PLUGIN, TEAM_PREFIX, unix, type LeaveKind, type TeamActionType } from "./config.js";
 import { cleanComment, RATE_BUTTON, RATE_COMMENT_BUTTON, RATE_COMMENT_MODAL, recordTicketRating, STARS } from "./feedback.js";
-import { decideLeave, LEAVE_BUTTON, LEAVE_DENY_MODAL, LEAVE_REQUEST_MODAL, requestLeave } from "./leave.js";
+import { decideLeave, LEAVE_BUTTON, LEAVE_DENY_MODAL, LEAVE_REQUEST_MODAL, LEAVE_ROSTER_MODAL, requestLeave } from "./leave.js";
 import { loadTeamRuntime } from "./members.js";
 import { teamCard } from "./messages.js";
 import { TRIAL_BUTTON, TRIAL_EXTEND_DAYS, TRIAL_FAIL_MODAL, trialReviewRow } from "./onboarding.js";
-import { resolveActor, type TeamActor } from "./ranks.js";
+import { isOnTeam, resolveActor, type TeamActor } from "./ranks.js";
 import { ROSTER_BUTTON } from "./roster.js";
 import { endOwnShift, maySelfShift, startShift, toggleBreak } from "./shifts.js";
-import { getFeedback, getLeave, getTeamMember, setFeedbackComment, upsertTeamMember } from "./store.js";
+import { getFeedback, getLeave, getOpenLeave, getTeamMember, setFeedbackComment, upsertTeamMember } from "./store.js";
 
 type Runtime = NonNullable<Awaited<ReturnType<typeof loadTeamRuntime>>>;
 
@@ -142,6 +144,67 @@ export async function handleTeamButton(interaction: ButtonInteraction): Promise<
   if (!ctx) return true;
   const { guild, member, runtime, t } = ctx;
   const { config, guildConfig } = runtime;
+
+  if (id === `${ROSTER_BUTTON}leave`) {
+    // Same rule as /team leave request: anyone on the team, or with can_request_leave.
+    const allowed = isOnTeam(member, config.ranks) || (await hasPermission(guild.id, PLUGIN, "can_request_leave", member, guildConfig));
+    if (!allowed) {
+      await ephemeral(interaction, ctx, t("team_control.rosterLeaveNotStaff", "Only staff can ask for reduced activity or leave."), "warning");
+      return true;
+    }
+    if (!config.leave.enabled) {
+      await ephemeral(interaction, ctx, t("team_control.leaveOff", "Leave requests are turned off on this server."), "warning");
+      return true;
+    }
+    const open = getOpenLeave(guild.id, member.id);
+    if (open) {
+      await ephemeral(
+        interaction,
+        ctx,
+        t("team_control.rosterLeaveOpen", "You already have {kind} from <t:{start}:D> to <t:{end}:D> (**{status}**). Use `/team leave end` to end it early or cancel it.", {
+          kind: LEAVE_LABELS[open.kind as LeaveKind].toLowerCase(),
+          start: unix(open.startsAt),
+          end: unix(open.endsAt),
+          status: open.status,
+        }),
+        "warning",
+      );
+      return true;
+    }
+    const { min_days: min, max_days: max } = config.leave;
+    const modal = new ModalBuilder()
+      .setCustomId(LEAVE_ROSTER_MODAL)
+      .setTitle("Reduced activity or leave")
+      .addLabelComponents(
+        new LabelBuilder()
+          .setLabel("Type")
+          .setDescription("Reduced activity: still around, less often. Leave of absence: away.")
+          .setStringSelectMenuComponent(
+            new StringSelectMenuBuilder()
+              .setCustomId("kind")
+              .setMinValues(1)
+              .setMaxValues(1)
+              .addOptions(
+                new StringSelectMenuOptionBuilder().setLabel(LEAVE_LABELS.ra).setValue("ra").setDefault(true),
+                new StringSelectMenuOptionBuilder().setLabel(LEAVE_LABELS.loa).setValue("loa"),
+              ),
+          ),
+        new LabelBuilder()
+          .setLabel("How many days")
+          .setDescription(`Between ${min} and ${max}.`)
+          .setTextInputComponent(new TextInputBuilder().setCustomId("days").setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(3).setPlaceholder(String(Math.min(max, Math.max(min, 7))))),
+        new LabelBuilder()
+          .setLabel("Starts in (days)")
+          .setDescription("Leave blank or 0 to start today. Up to 60.")
+          .setTextInputComponent(new TextInputBuilder().setCustomId("starts").setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(2).setPlaceholder("0")),
+        new LabelBuilder()
+          .setLabel("Reason")
+          .setDescription(config.leave.require_reason ? "Required. Reviewers see this." : "Optional. Reviewers see this.")
+          .setTextInputComponent(new TextInputBuilder().setCustomId("reason").setStyle(TextInputStyle.Paragraph).setRequired(config.leave.require_reason).setMaxLength(MAX_REASON)),
+      );
+    await interaction.showModal(modal);
+    return true;
+  }
 
   if (id.startsWith(ROSTER_BUTTON)) {
     const action = id.slice(ROSTER_BUTTON.length);
@@ -304,6 +367,41 @@ export async function handleTeamModal(interaction: ModalSubmitInteraction): Prom
   const { guild, member, runtime, t } = ctx;
   const { config, guildConfig } = runtime;
   const reason = interaction.fields.getTextInputValue("reason")?.trim() ?? "";
+
+  if (id === LEAVE_ROSTER_MODAL) {
+    const kindValue = [...interaction.fields.getStringSelectValues("kind")][0];
+    const kind: LeaveKind = kindValue === "loa" ? "loa" : "ra";
+    const daysRaw = interaction.fields.getTextInputValue("days").trim();
+    const startsRaw = (interaction.fields.getTextInputValue("starts") ?? "").trim();
+    const days = /^\d+$/.test(daysRaw) ? Number(daysRaw) : NaN;
+    const startsIn = startsRaw === "" ? 0 : /^\d+$/.test(startsRaw) ? Number(startsRaw) : NaN;
+    const { min_days: min, max_days: max } = config.leave;
+    if (!Number.isInteger(days) || days < min || days > max) {
+      await interaction.reply(resultReply("Team", t("team_control.leaveDays", "Leave must be between {min} and {max} days.", { min, max }), true, { ...ctx.options, tone: "warning" }));
+      return true;
+    }
+    if (!Number.isInteger(startsIn) || startsIn < 0 || startsIn > 60) {
+      await interaction.reply(resultReply("Team", t("team_control.rosterLeaveStarts", "Starts in must be a whole number of days from 0 to 60."), true, { ...ctx.options, tone: "warning" }));
+      return true;
+    }
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const result = await requestLeave(interaction.client, guild, config, member.id, { kind, days, startsInDays: startsIn, reason });
+    await interaction.editReply(
+      resultEdit(
+        "Team",
+        result.ok
+          ? result.leave.status === "pending"
+            ? t("team_control.leaveRequested", "Your request is in. You'll get a DM when it's reviewed.")
+            : t("team_control.leaveApproved", "Your leave is approved, from <t:{start}:D> to <t:{end}:D>.", {
+                start: Math.floor(result.leave.startsAt.getTime() / 1000),
+                end: Math.floor(result.leave.endsAt.getTime() / 1000),
+              })
+          : result.error,
+        { ...ctx.options, tone: result.ok ? "success" : "warning" },
+      ),
+    );
+    return true;
+  }
 
   if (id.startsWith(LEAVE_REQUEST_MODAL)) {
     const [kind, days, startsIn] = id.slice(LEAVE_REQUEST_MODAL.length).split(":");

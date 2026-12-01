@@ -16,6 +16,8 @@ import { dueLeaveEnds, dueLeaveStarts, getOpenLeave, insertLeave, lastLeaveDecis
 export const LEAVE_BUTTON = `${TEAM_PREFIX}lv:`;
 export const LEAVE_DENY_MODAL = `${TEAM_PREFIX}lvdeny:`;
 export const LEAVE_REQUEST_MODAL = `${TEAM_PREFIX}lvreq:`;
+/** The roster board's RA / Leave form: type, days and start are fields here, not in the id. */
+export const LEAVE_ROSTER_MODAL = `${TEAM_PREFIX}lvroster`;
 const ROLE_REASON = "Dreamliner Team Control: leave";
 
 export type LeaveResult = { ok: true; leave: LeaveRow } | { ok: false; status: number; error: string };

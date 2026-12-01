@@ -83,6 +83,11 @@ export function buildRosterPayload(guild: Guild, config: TeamControlConfig) {
       new ButtonBuilder().setCustomId(`${ROSTER_BUTTON}out`).setLabel("Clock out").setEmoji(APP_EMOJI.leave).setStyle(ButtonStyle.Danger),
     );
   }
+  // RA / Leave: staff ask for reduced activity or leave from the board itself (same rules as
+  // /team leave request), so the roster can show who's away.
+  if (config.roster.show_buttons && config.leave.enabled) {
+    buttons.push(new ButtonBuilder().setCustomId(`${ROSTER_BUTTON}leave`).setLabel("RA / Leave").setEmoji(STATUS_DOTS.loa).setStyle(ButtonStyle.Secondary));
+  }
   // The web kiosk opens in the browser, so it shows even when the shift buttons are hidden.
   if (config.kiosk.enabled && config.shifts.enabled) {
     buttons.push(new ButtonBuilder().setLabel("Web kiosk").setEmoji(APP_EMOJI.clock).setStyle(ButtonStyle.Link).setURL(getTeamKioskUrl(guild.id)));
