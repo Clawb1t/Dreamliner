@@ -3,6 +3,8 @@ import { GLOBAL_BOARD_IDS, GUILD_BOARD_IDS, clampBoardLimit, markBoardsStale, se
 import { fetchMemberCached } from "./people.js";
 import { validateGuildTargets } from "../core/guildChannel.js";
 import http from "node:http";
+import https from "node:https";
+import { loadBridgeTls } from "./tls.js";
 import type { Client, Guild } from "discord.js";
 import { ChannelType, PermissionFlagsBits } from "discord.js";
 import type { ConfigManager } from "../config/manager.js";
@@ -62,7 +64,7 @@ export type BridgeStatusPayload = {
 };
 
 let startedAt: string | null = null;
-let server: http.Server | null = null;
+let server: http.Server | https.Server | null = null;
 
 /** Owner display details, filled in the background: looking them up per server on every status
  *  request meant one Discord REST call per server (thousands) before the site got any answer. */
@@ -445,7 +447,10 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
   const notificationDeps = (module: typeof import("./siteNotifications.js")) =>
     (notifDeps ??= module.createNotificationDeps(client, configManager));
 
-  server = http.createServer((req, res) => {
+  // Fails loudly when HTTPS is on but unusable: never fall back to sending the secret in the clear.
+  const tls = loadBridgeTls();
+
+  const handleRequest: http.RequestListener = (req, res) => {
     const requestStart = process.hrtime.bigint();
     const method = req.method ?? "GET";
     const requestPath = req.url ?? "/";
@@ -1565,6 +1570,102 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           }
           const result = cosmetics.equipWebCosmetic(userId, body);
           sendJson(res, result.status, result.body);
+          return;
+        }
+
+        // Dreamliner One on the web (Stripe; webOneBilling.ts). The website verifies each webhook and
+        // forwards a fresh subscription snapshot; the bot never holds a Stripe key.
+        if (url.pathname === "/bridge/billing/stripe/sync") {
+          if (req.method !== "POST") {
+            sendJson(res, 405, { error: "Method not allowed" });
+            return;
+          }
+          let body: Record<string, unknown>;
+          try {
+            body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+          } catch {
+            sendJson(res, 400, { error: "Invalid JSON body" });
+            return;
+          }
+          const { syncStripeSubscription } = await import("./webOneBilling.js");
+          const result = await syncStripeSubscription(client, body);
+          if (!result.ok) {
+            sendJson(res, result.status, { error: result.error });
+            return;
+          }
+          // Server lists show One badges from the status snapshot: refresh it on the next read.
+          (await import("./responseCache.js")).markCachedStale("bridge-status");
+          sendJson(res, 200, result);
+          return;
+        }
+
+        // The signed-in user's own web subscriptions and seats (id from the site's session).
+        const oneBillingMatch = /^\/bridge\/users\/(\d{15,22})\/billing\/one(?:\/(customer|session)|\/seats\/(\d{1,12}))?$/.exec(url.pathname);
+        if (oneBillingMatch) {
+          const billingUserId = oneBillingMatch[1]!;
+          const billing = await import("./webOneBilling.js");
+          if (!oneBillingMatch[2] && !oneBillingMatch[3]) {
+            if (req.method !== "GET") {
+              sendJson(res, 405, { error: "Method not allowed" });
+              return;
+            }
+            sendJson(res, 200, { ok: true, ...billing.getWebOneBilling(client, billingUserId) });
+            return;
+          }
+          if (oneBillingMatch[3] && req.method === "DELETE") {
+            const result = billing.unassignWebOneSeat(billingUserId, Number(oneBillingMatch[3]));
+            if (!result.ok) {
+              sendJson(res, result.status, { error: result.error, code: result.code });
+              return;
+            }
+            sendJson(res, 200, result);
+            return;
+          }
+          if (req.method !== "POST") {
+            sendJson(res, 405, { error: "Method not allowed" });
+            return;
+          }
+          let body: Record<string, unknown> = {};
+          try {
+            body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+          } catch {
+            sendJson(res, 400, { error: "Invalid JSON body" });
+            return;
+          }
+          if (oneBillingMatch[2] === "customer") {
+            const result = billing.linkWebStripeCustomer(billingUserId, body.customerId);
+            if (!result.ok) {
+              sendJson(res, result.status, { error: result.error });
+              return;
+            }
+            sendJson(res, 200, result);
+            return;
+          }
+          if (oneBillingMatch[2] === "session") {
+            // Asked before every Checkout or Customer Portal session (rate limited per user in
+            // rateLimit.ts's "billing" bucket): the user's Stripe customer, if they have one.
+            const { getStripeCustomerId } = await import("../core/billing/stripeOne.js");
+            sendJson(res, 200, { ok: true, customerId: getStripeCustomerId(billingUserId) });
+            return;
+          }
+          const guildId = typeof body.guildId === "string" && /^\d{15,22}$/.test(body.guildId) ? body.guildId : null;
+          if (!guildId) {
+            sendJson(res, 400, { error: "Pick a server." });
+            return;
+          }
+          const result = await billing.assignWebOneSeat(client, billingUserId, Number(oneBillingMatch[3]), guildId, body.confirm === true);
+          if (!result.ok) {
+            sendJson(res, result.status, {
+              error: result.error,
+              ...("code" in result && result.code ? { code: result.code } : {}),
+              ...("retryAt" in result && result.retryAt ? { retryAt: result.retryAt } : {}),
+              ...("sources" in result && result.sources ? { sources: result.sources } : {}),
+            });
+            return;
+          }
+          // Server lists show One badges from the status snapshot: refresh it on the next read.
+          (await import("./responseCache.js")).markCachedStale("bridge-status");
+          sendJson(res, 200, result);
           return;
         }
 
@@ -10664,7 +10765,9 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         });
       }
     })();
-  });
+  };
+
+  server = tls ? https.createServer({ cert: tls.cert, key: tls.key }, handleRequest) : http.createServer(handleRequest);
 
   server.on("error", (error) => {
     log.error(`HTTP server error on port ${port}:`, error);
@@ -10682,8 +10785,16 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
 
   server.listen(port, "0.0.0.0", () => {
     log.success(
-      `Dashboard bridge listening on http://0.0.0.0:${port} (${getDreamlinerEnv()})`,
+      `Dashboard bridge listening on ${tls ? "https" : "http"}://0.0.0.0:${port} (${getDreamlinerEnv()})`,
     );
+    if (tls) {
+      log.info(
+        `Bridge TLS certificate (${tls.source}, valid to ${tls.validTo}) SHA-256 ${tls.fingerprint256}. ` +
+          `Set the website's BOT_BRIDGE_TLS_CERT to: ${tls.pin}`,
+      );
+    } else if (getDreamlinerEnv() === "prod") {
+      log.warn("Dashboard bridge is serving plain HTTP. Set DASHBOARD_BRIDGE_TLS=on so the secret and data are encrypted.");
+    }
   });
 }
 

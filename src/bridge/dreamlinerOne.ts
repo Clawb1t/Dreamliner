@@ -3,6 +3,12 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { guildOneSubscriptions } from "../db/schema.js";
 import {
+  getActiveStripeSeatForGuild,
+  guildHasOtherActiveSeat,
+  listActiveStripeSeatGuilds,
+  type ActiveStripeSeat,
+} from "../core/billing/stripeOne.js";
+import {
   getActiveDiscordEntitlement,
   listActiveDiscordEntitlements,
   refreshGuildDiscordOne,
@@ -20,6 +26,21 @@ export type DreamlinerOnePublicStatus = {
    *  Mirrors the admin status's `grantedAt` — see `toPublicStatus`. */
   since: string | null;
   note: string | null;
+  /** Every way the server has One right now (a server can have several at once). */
+  sources: OneSource[];
+  /** The next renewal of a subscription source (web first, then Discord), or null. */
+  renewsAt: string | null;
+};
+
+/** discord: a Discord app subscription. web: a seat of a Stripe subscription bought on the
+ *  website. credits: days bought with store credits. grant: a manual or code grant. */
+export type OneSourceKind = "discord" | "web" | "credits" | "grant";
+
+export type OneSource = {
+  kind: OneSourceKind;
+  /** When this source ends or next renews (null = no end). */
+  until: string | null;
+  renews: boolean;
 };
 
 // Deliberately not `DreamlinerOnePublicStatus & {...}`: the admin shape already carries `since`'s
@@ -53,6 +74,8 @@ function deriveStatus(row: SubscriptionRow | undefined, now = Date.now()): Dream
       updatedBy: null,
       updatedAt: null,
       revokedAt: null,
+      sources: [],
+      renewsAt: null,
     };
   }
 
@@ -73,6 +96,8 @@ function deriveStatus(row: SubscriptionRow | undefined, now = Date.now()): Dream
       updatedBy: row.updatedBy,
       updatedAt: toIso(row.updatedAt),
       revokedAt,
+      sources: [],
+      renewsAt: null,
     };
   }
 
@@ -89,6 +114,8 @@ function deriveStatus(row: SubscriptionRow | undefined, now = Date.now()): Dream
       updatedBy: row.updatedBy,
       updatedAt: toIso(row.updatedAt),
       revokedAt: null,
+      sources: [],
+      renewsAt: null,
     };
   }
 
@@ -103,8 +130,13 @@ function deriveStatus(row: SubscriptionRow | undefined, now = Date.now()): Dream
     updatedBy: row.updatedBy,
     updatedAt: toIso(row.updatedAt),
     revokedAt: null,
+    sources: [{ kind: note === STORE_CREDITS_NOTE ? "credits" : "grant", until: expiresAt, renews: false }],
+    renewsAt: null,
   };
 }
+
+/** The note store-credit purchases write on the grant row (core/store/products.ts). */
+const STORE_CREDITS_NOTE = "Store credits";
 
 function mergeOneStatus(
   manual: DreamlinerOneAdminStatus,
@@ -118,6 +150,7 @@ function mergeOneStatus(
     | undefined,
 ): DreamlinerOneAdminStatus {
   if (!entitlement) return manual;
+  const endsAt = toIso(entitlement.endsAt);
   return {
     active: true,
     forever: false,
@@ -129,7 +162,37 @@ function mergeOneStatus(
     updatedBy: entitlement.userId ?? "discord",
     updatedAt: toIso(entitlement.updatedAt),
     revokedAt: null,
+    sources: [{ kind: "discord", until: endsAt, renews: true }, ...manual.sources],
+    renewsAt: endsAt,
   };
+}
+
+/** Adds a web (Stripe) seat to a status that already combines the grant row and Discord. */
+export function mergeStripeSeat(status: DreamlinerOneAdminStatus, seat: ActiveStripeSeat | null | undefined): DreamlinerOneAdminStatus {
+  if (!seat) return status;
+  const seatEnd = new Date(seat.periodEnd && seat.periodEnd > Date.now() ? seat.periodEnd : seat.until).toISOString();
+  const source: OneSource = { kind: "web", until: seatEnd, renews: seat.renews };
+  const sources = [source, ...status.sources];
+  const renewsAt = seat.renews ? seatEnd : status.renewsAt;
+  if (!status.active) {
+    return {
+      ...status,
+      active: true,
+      forever: false,
+      expiresAt: seatEnd,
+      note: "Dreamliner One on the web",
+      status: "active",
+      grantedBy: seat.ownerUserId ?? "stripe",
+      grantedAt: seat.assignedAt ? new Date(seat.assignedAt).toISOString() : null,
+      updatedBy: seat.ownerUserId ?? "stripe",
+      revokedAt: null,
+      sources,
+      renewsAt,
+    };
+  }
+  const later =
+    status.forever || !status.expiresAt ? status.expiresAt : seatEnd > status.expiresAt ? seatEnd : status.expiresAt;
+  return { ...status, expiresAt: status.forever ? null : later, sources, renewsAt };
 }
 
 export function toPublicStatus(admin: DreamlinerOneAdminStatus): DreamlinerOnePublicStatus {
@@ -139,6 +202,8 @@ export function toPublicStatus(admin: DreamlinerOneAdminStatus): DreamlinerOnePu
     expiresAt: admin.expiresAt,
     since: admin.grantedAt,
     note: admin.note,
+    sources: admin.sources,
+    renewsAt: admin.renewsAt,
   };
 }
 
@@ -155,7 +220,7 @@ export async function getDreamlinerOneAdminStatus(guildId: string): Promise<Drea
     getDreamlinerOneRow(guildId),
     getActiveDiscordEntitlement(guildId),
   ]);
-  return mergeOneStatus(deriveStatus(row), entitlement);
+  return mergeStripeSeat(mergeOneStatus(deriveStatus(row), entitlement), getActiveStripeSeatForGuild(guildId));
 }
 
 export async function getDreamlinerOnePublicStatus(guildId: string): Promise<DreamlinerOnePublicStatus> {
@@ -166,6 +231,8 @@ export async function isDreamlinerOneActive(guildId: string): Promise<boolean> {
   if (await getActiveDiscordEntitlement(guildId)) return true;
   const status = deriveStatus(await getDreamlinerOneRow(guildId));
   if (status.active) return true;
+  // Third source: a seat of a Stripe subscription bought on the website.
+  if (getActiveStripeSeatForGuild(guildId)) return true;
   return refreshGuildDiscordOne(guildId);
 }
 
@@ -185,8 +252,9 @@ export async function getDreamlinerOnePublicStatusWithRefresh(guildId: string): 
     getDreamlinerOneRow(guildId),
   ]);
   const manual = deriveStatus(row);
-  if (entitlement) return toPublicStatus(mergeOneStatus(manual, entitlement));
-  if (manual.active) return toPublicStatus(manual);
+  const seat = getActiveStripeSeatForGuild(guildId);
+  if (entitlement) return toPublicStatus(mergeStripeSeat(mergeOneStatus(manual, entitlement), seat));
+  if (manual.active || seat) return toPublicStatus(mergeStripeSeat(manual, seat));
 
   // Most servers don't have One, so this branch is the common one: a live Discord request for every
   // leaderboard or server page view. Entitlement changes also arrive by event, so re-asking Discord
@@ -200,7 +268,21 @@ export async function getDreamlinerOnePublicStatusWithRefresh(guildId: string): 
   if (!refreshed) return toPublicStatus(manual);
   // refreshGuildDiscordOne persists whatever it found live, so re-reading picks that up.
   const liveEntitlement = await getActiveDiscordEntitlement(guildId);
-  return toPublicStatus(mergeOneStatus(manual, liveEntitlement));
+  return toPublicStatus(mergeStripeSeat(mergeOneStatus(manual, liveEntitlement), seat));
+}
+
+/**
+ * The ways a server already has One, other than `userId`'s own web seats: what the seat picker
+ * warns about before someone pays for the same server twice.
+ */
+export async function getOtherOneSources(guildId: string, userId: string): Promise<OneSourceKind[]> {
+  const [entitlement, row] = await Promise.all([getActiveDiscordEntitlement(guildId), getDreamlinerOneRow(guildId)]);
+  const kinds: OneSourceKind[] = [];
+  if (entitlement) kinds.push("discord");
+  const manual = deriveStatus(row);
+  if (manual.active) kinds.push(manual.note === STORE_CREDITS_NOTE ? "credits" : "grant");
+  if (guildHasOtherActiveSeat(guildId, userId)) kinds.push("web");
+  return kinds;
 }
 
 /**
@@ -232,6 +314,9 @@ async function computeActiveOneGuildsSince(): Promise<Map<string, string>> {
       since.set(row.guildId, toIso(row.grantedAt) ?? new Date(0).toISOString());
     }
   }
+  for (const [guildId, seat] of listActiveStripeSeatGuilds(now)) {
+    if (!since.has(guildId)) since.set(guildId, new Date(seat.assignedAt ?? now).toISOString());
+  }
   return since;
 }
 
@@ -250,6 +335,7 @@ export async function listPlatformDreamlinerOne(client: Client): Promise<{
     (await listActiveDiscordEntitlements()).map((row) => [row.guildId, row]),
   );
   const now = Date.now();
+  const seats = listActiveStripeSeatGuilds(now);
 
   const guilds = [...client.guilds.cache.values()]
     .map((guild) => ({
@@ -257,7 +343,7 @@ export async function listPlatformDreamlinerOne(client: Client): Promise<{
       name: guild.name,
       icon: guild.icon,
       memberCount: guild.memberCount,
-      one: mergeOneStatus(deriveStatus(byGuild.get(guild.id), now), discordByGuild.get(guild.id)),
+      one: mergeStripeSeat(mergeOneStatus(deriveStatus(byGuild.get(guild.id), now), discordByGuild.get(guild.id)), seats.get(guild.id)),
     }))
     .sort((a, b) => {
       const rank = (status: DreamlinerOneAdminStatus["status"]) => {

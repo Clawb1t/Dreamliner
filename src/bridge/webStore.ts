@@ -26,7 +26,7 @@ import { STORE_PRICING, type StorePricing } from "../core/store/pricing.js";
 import { isVoteHistoryConfigured, syncVoteHistory } from "../core/store/topggVotes.js";
 import { VOTE_URL } from "../core/docsUrl.js";
 import { getActiveDiscordEntitlement } from "./oneEntitlements.js";
-import { getDreamlinerOneRow } from "./dreamlinerOne.js";
+import { getDreamlinerOneAdminStatus, getDreamlinerOneRow } from "./dreamlinerOne.js";
 import { getLogger } from "../core/logger.js";
 import { isDashboardSuperuser } from "./superuser.js";
 import { setVoteReminders, voteRemindersEnabled } from "../core/store/voteReminders.js";
@@ -148,7 +148,16 @@ export type WebStoreServer = {
   id: string;
   name: string;
   icon: string | null;
-  one: { active: boolean; source: "subscription" | "grant" | null; forever: boolean; expiresAt: string | null };
+  /** `source` is the main one (Discord subscription, then a web seat, then credits/grant days);
+   *  `sources` lists every way the server has One right now. */
+  one: {
+    active: boolean;
+    source: "subscription" | "web" | "grant" | null;
+    forever: boolean;
+    expiresAt: string | null;
+    sources: Array<{ kind: "discord" | "web" | "credits" | "grant"; until: string | null; renews: boolean }>;
+    renewsAt: string | null;
+  };
   /** Why credits can't be spent here, or null when they can. */
   blockedReason: "subscription" | "forever" | null;
 };
@@ -164,16 +173,24 @@ export async function listWebStoreServers(client: Client, guildIds: string[], us
     if (!guild) continue;
     // Only servers this person could actually buy for (the purchase itself checks the same).
     if (!(await canManage(guild, userId))) continue;
-    const [entitlement, row] = await Promise.all([getActiveDiscordEntitlement(guildId), getDreamlinerOneRow(guildId)]);
+    const [entitlement, row, combined] = await Promise.all([
+      getActiveDiscordEntitlement(guildId),
+      getDreamlinerOneRow(guildId),
+      getDreamlinerOneAdminStatus(guildId),
+    ]);
     const grantActive = Boolean(row && !row.revokedAt && (row.expiresAt === null || row.expiresAt.getTime() > now));
     const forever = grantActive && row?.expiresAt === null;
+    const web = combined.sources.find((s) => s.kind === "web");
+    const shared = { sources: combined.sources, renewsAt: combined.renewsAt };
     servers.push({
       id: guild.id,
       name: guild.name,
       icon: guild.icon,
       one: entitlement
-        ? { active: true, source: "subscription", forever: false, expiresAt: entitlement.endsAt?.toISOString() ?? null }
-        : { active: grantActive, source: grantActive ? "grant" : null, forever, expiresAt: grantActive ? (row?.expiresAt?.toISOString() ?? null) : null },
+        ? { active: true, source: "subscription", forever: false, expiresAt: entitlement.endsAt?.toISOString() ?? null, ...shared }
+        : web && !forever
+          ? { active: true, source: "web", forever: false, expiresAt: combined.expiresAt, ...shared }
+          : { active: grantActive, source: grantActive ? "grant" : null, forever, expiresAt: grantActive ? (row?.expiresAt?.toISOString() ?? null) : null, ...shared },
       blockedReason: entitlement ? "subscription" : forever ? "forever" : null,
     });
   }

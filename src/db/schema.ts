@@ -1265,6 +1265,82 @@ export const oneDiscountRedemptions = sqliteTable("one_discount_redemptions", {
   redeemedAt: integer("redeemed_at", { mode: "timestamp" }).notNull(),
 });
 
+/**
+ * Dreamliner One bought on the website through Stripe (migration 0167). Stripe is the authority:
+ * the website verifies each webhook, re-reads the subscription from Stripe and forwards a snapshot
+ * here (src/core/billing/stripeOne.ts). The bot never holds a Stripe key.
+ */
+
+/** One Stripe Customer per Discord user, reused on later purchases. `user_id` is cleared (and
+ *  `anonymised_at` set) when the user erases their data and has nothing live left. */
+export const stripeCustomers = sqliteTable(
+  "stripe_customers",
+  {
+    customerId: text("customer_id").primaryKey(),
+    userId: text("user_id"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    anonymisedAt: integer("anonymised_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [uniqueIndex("stripe_customers_user").on(table.userId)],
+);
+
+/** The latest known state of each Stripe subscription (quantity = One seats). */
+export const stripeSubscriptions = sqliteTable(
+  "stripe_subscriptions",
+  {
+    subscriptionId: text("subscription_id").primaryKey(),
+    customerId: text("customer_id").notNull(),
+    userId: text("user_id"),
+    /** Stripe's status: active | trialing | past_due | unpaid | canceled | incomplete | ... */
+    status: text("status").notNull(),
+    priceId: text("price_id"),
+    /** month | year */
+    interval: text("interval"),
+    quantity: integer("quantity").notNull().default(1),
+    currentPeriodEnd: integer("current_period_end", { mode: "timestamp_ms" }),
+    cancelAtPeriodEnd: integer("cancel_at_period_end", { mode: "boolean" }).notNull().default(false),
+    canceledAt: integer("canceled_at", { mode: "timestamp_ms" }),
+    /** When the subscription first went past_due/unpaid (the grace period counts from here). */
+    pastDueSince: integer("past_due_since", { mode: "timestamp_ms" }),
+    /** When the snapshot stored here was read from Stripe, so an older read never overwrites a newer one. */
+    syncedAt: integer("synced_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    index("stripe_subscriptions_user").on(table.userId),
+    index("stripe_subscriptions_customer").on(table.customerId),
+  ],
+);
+
+/** One row per seat of a subscription (rows = quantity). A seat gives one server Dreamliner One. */
+export const stripeOneSeats = sqliteTable(
+  "stripe_one_seats",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    subscriptionId: text("subscription_id").notNull(),
+    guildId: text("guild_id"),
+    /** The server the seat had most recently (kept after unassigning, for the move cooldown). */
+    lastGuildId: text("last_guild_id"),
+    assignedBy: text("assigned_by"),
+    assignedAt: integer("assigned_at", { mode: "timestamp_ms" }),
+    /** Last time the seat moved to a different server (at most once per cooldown). */
+    movedAt: integer("moved_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    index("stripe_one_seats_subscription").on(table.subscriptionId),
+    index("stripe_one_seats_guild").on(table.guildId),
+  ],
+);
+
+/** Stripe webhook events already applied, so a redelivery never runs twice. */
+export const stripeEvents = sqliteTable("stripe_events", {
+  eventId: text("event_id").primaryKey(),
+  type: text("type").notNull(),
+  processedAt: integer("processed_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 /** Join welcome messages tracked for early-leave delete + wave tallies. */
 export const welcomeJoinMessages = sqliteTable("welcome_join_messages", {
   messageId: text("message_id").primaryKey(),

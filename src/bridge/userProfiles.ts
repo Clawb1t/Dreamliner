@@ -533,6 +533,11 @@ export async function previewUserPersonalData(userId: string): Promise<UserDataI
           "Your top.gg votes, credits, Miles and store purchases (Dreamliner One and the cosmetics you own) are kept as transaction records, so the same vote or purchase can never be paid out twice.",
       },
       {
+        label: "Dreamliner One billing",
+        description:
+          "Subscriptions bought on the website are billing records, so they're kept. Payments are processed by Stripe, which keeps invoices for accounting. Once nothing is live, the link between your Discord account and those records is removed. A live subscription stays linked so its servers keep One; cancel it in Manage billing first.",
+      },
+      {
         label: "Message content retention",
         description:
           "How long message content is kept is now a per-server setting (Server → Data retention), not a personal one. This deletion doesn't change it.",
@@ -685,6 +690,11 @@ export async function deleteUserPersonalData(userId: string): Promise<DeleteUser
   const { disconnect: disconnectBluesky } = await import("../plugins/bluesky/functions/oauth.js");
   deleted.bluesky_account = (await disconnectBluesky(userId)) ? 1 : 0;
   deleted.bluesky_actions = Number(actions?.total ?? 0);
+
+  // Dreamliner One on the web: billing records stay (Stripe keeps the invoices), but the link to
+  // this account is removed once no subscription is live. A live one keeps its link so its seats
+  // keep working; it can be cancelled from Manage billing first.
+  deleted.one_billing_link = (await import("../core/billing/stripeOne.js")).anonymiseStripeBilling(userId).anonymised;
 
   return { ok: true, userId, deleted };
 }
