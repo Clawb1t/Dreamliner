@@ -1609,6 +1609,106 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
+        // Dreamliner One gift links (oneGifts.ts, contract docs/one-gifts.md). Creating, listing and
+        // revoking are superuser only; lookup and redeem serve the website's claim window, with the
+        // signed-in user's id from its session.
+        if (url.pathname === "/bridge/one/gifts/lookup" || url.pathname === "/bridge/one/gifts/redeem") {
+          const gifts = await import("./oneGifts.js");
+          const { giftRateLimit } = await import("./rateLimit.js");
+          const isLookup = url.pathname.endsWith("/lookup");
+          if (req.method !== (isLookup ? "GET" : "POST")) {
+            sendJson(res, 405, { error: "Method not allowed" });
+            return;
+          }
+          let body: Record<string, unknown> = {};
+          if (!isLookup) {
+            try {
+              body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+            } catch {
+              sendJson(res, 400, { error: "Invalid JSON body" });
+              return;
+            }
+          }
+          const rawCode = isLookup ? url.searchParams.get("code") : body.code;
+          const rawUser = isLookup ? url.searchParams.get("userId") : body.userId;
+          const code = gifts.normaliseGiftCode(rawCode);
+          const giftUserId = typeof rawUser === "string" && /^\d{15,22}$/.test(rawUser.trim()) ? rawUser.trim() : null;
+          const codeKey = code ? gifts.hashGiftCode(code) : "invalid";
+          const wait = giftRateLimit(isLookup ? "lookup" : "redeem", giftUserId, codeKey);
+          if (wait !== null) {
+            res.setHeader("Retry-After", String(wait));
+            sendJson(res, 429, { error: `Too many requests. Try again in ${wait}s.`, retryAfter: wait });
+            return;
+          }
+          if (isLookup) {
+            sendJson(res, 200, gifts.lookupGift(code, giftUserId));
+            return;
+          }
+          const giftGuildId = typeof body.guildId === "string" && /^\d{15,22}$/.test(body.guildId) ? body.guildId : null;
+          if (!giftUserId || !giftGuildId) {
+            sendJson(res, 400, { error: "Sign in and pick a server.", code: "invalid_input" });
+            return;
+          }
+          if (!code) {
+            sendJson(res, 404, { error: "That gift link doesn't exist.", code: "not_found" });
+            return;
+          }
+          const result = await gifts.redeemGift(client, { code, userId: giftUserId, guildId: giftGuildId });
+          if (!result.ok) {
+            sendJson(res, result.status, { error: result.error, code: result.code });
+            return;
+          }
+          (await import("./responseCache.js")).markCachedStale("bridge-status");
+          sendJson(res, 200, result);
+          return;
+        }
+
+        const giftRevokeMatch = /^\/bridge\/one\/gifts\/([0-9a-f-]{36})\/revoke$/.exec(url.pathname);
+        if (url.pathname === "/bridge/one/gifts" || giftRevokeMatch) {
+          const gifts = await import("./oneGifts.js");
+          if (req.method === "GET" && !giftRevokeMatch) {
+            const requesterId = url.searchParams.get("actorId")?.trim();
+            if (!requesterId || !isDashboardSuperuser(requesterId)) {
+              sendJson(res, 403, { error: "Platform access required." });
+              return;
+            }
+            sendJson(res, 200, { gifts: gifts.listGiftLinks() });
+            return;
+          }
+          if (req.method !== "POST") {
+            sendJson(res, 405, { error: "Method not allowed" });
+            return;
+          }
+          let body: Record<string, unknown>;
+          try {
+            body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+          } catch {
+            sendJson(res, 400, { error: "Invalid JSON body" });
+            return;
+          }
+          const actorId = typeof body.actorId === "string" ? body.actorId.trim() : "";
+          if (!actorId || !isDashboardSuperuser(actorId)) {
+            sendJson(res, 403, { error: "Platform access required." });
+            return;
+          }
+          if (giftRevokeMatch) {
+            const gift = gifts.revokeGiftLink(giftRevokeMatch[1]!);
+            if (!gift) {
+              sendJson(res, 404, { error: "Gift link not found." });
+              return;
+            }
+            sendJson(res, 200, { ok: true, gift });
+            return;
+          }
+          const created = gifts.createGiftLink(actorId, body);
+          if (!created.ok) {
+            sendJson(res, created.status, { error: created.error });
+            return;
+          }
+          sendJson(res, 200, { gift: created.gift, code: created.code });
+          return;
+        }
+
         // Dreamliner One on the web (Stripe; webOneBilling.ts). The website verifies each webhook and
         // forwards a fresh subscription snapshot; the bot never holds a Stripe key.
         if (url.pathname === "/bridge/billing/stripe/sync") {

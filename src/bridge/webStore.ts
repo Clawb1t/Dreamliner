@@ -155,7 +155,7 @@ export type WebStoreServer = {
     source: "subscription" | "web" | "grant" | null;
     forever: boolean;
     expiresAt: string | null;
-    sources: Array<{ kind: "discord" | "web" | "credits" | "grant"; until: string | null; renews: boolean }>;
+    sources: Array<{ kind: "discord" | "web" | "credits" | "gift" | "grant"; until: string | null; renews: boolean }>;
     renewsAt: string | null;
   };
   /** Why credits can't be spent here, or null when they can. */

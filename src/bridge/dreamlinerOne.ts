@@ -33,8 +33,9 @@ export type DreamlinerOnePublicStatus = {
 };
 
 /** discord: a Discord app subscription. web: a seat of a Stripe subscription bought on the
- *  website. credits: days bought with store credits. grant: a manual or code grant. */
-export type OneSourceKind = "discord" | "web" | "credits" | "grant";
+ *  website. credits: days bought with store credits. gift: a redeemed gift link (oneGifts.ts).
+ *  grant: a manual or code grant. */
+export type OneSourceKind = "discord" | "web" | "credits" | "gift" | "grant";
 
 export type OneSource = {
   kind: OneSourceKind;
@@ -130,13 +131,22 @@ function deriveStatus(row: SubscriptionRow | undefined, now = Date.now()): Dream
     updatedBy: row.updatedBy,
     updatedAt: toIso(row.updatedAt),
     revokedAt: null,
-    sources: [{ kind: note === STORE_CREDITS_NOTE ? "credits" : "grant", until: expiresAt, renews: false }],
+    sources: [{ kind: grantSourceKind(note), until: expiresAt, renews: false }],
     renewsAt: null,
   };
 }
 
 /** The note store-credit purchases write on the grant row (core/store/products.ts). */
 const STORE_CREDITS_NOTE = "Store credits";
+/** The note a redeemed gift link writes on the grant row (oneGifts.ts). */
+export const GIFT_NOTE = "Gift";
+
+/** Which source the grant row stands for, from the note its writer leaves on it. */
+function grantSourceKind(note: string | null | undefined): OneSourceKind {
+  if (note === STORE_CREDITS_NOTE) return "credits";
+  if (note === GIFT_NOTE) return "gift";
+  return "grant";
+}
 
 function mergeOneStatus(
   manual: DreamlinerOneAdminStatus,
@@ -280,7 +290,7 @@ export async function getOtherOneSources(guildId: string, userId: string): Promi
   const kinds: OneSourceKind[] = [];
   if (entitlement) kinds.push("discord");
   const manual = deriveStatus(row);
-  if (manual.active) kinds.push(manual.note === STORE_CREDITS_NOTE ? "credits" : "grant");
+  if (manual.active) kinds.push(grantSourceKind(manual.note));
   if (guildHasOtherActiveSeat(guildId, userId)) kinds.push("web");
   return kinds;
 }

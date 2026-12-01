@@ -89,6 +89,12 @@ export const zUtilityConfig = z.strictObject({
     .describe(
       "Skip quoting a linked message if its content is longer than this many characters (0 = no limit).",
     ),
+  gift_link_embeds: z
+    .boolean()
+    .default(true)
+    .describe(
+      "When someone posts a Dreamliner One gift link, reply with a card a server manager can use to claim it for this server.",
+    ),
   info_on_single_result: z
     .boolean()
     .default(true)

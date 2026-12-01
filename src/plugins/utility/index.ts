@@ -15,6 +15,7 @@ import { getPluginSettings } from "../../core/permissionRoles.js";
 import { pluginEnabled } from "../../core/pluginCommand.js";
 import { recordUserMessage } from "./functions/messageCounts.js";
 import { handleExpandMessageLinks } from "./functions/expandMessageLinks.js";
+import { handleGiftLinks } from "./functions/oneGiftLinks.js";
 import { recordDeletedMessage } from "./functions/snipe.js";
 import { registerIntervalTask } from "../../core/scheduler.js";
 import { sweepExpiredMessageContent } from "../../core/contentRetentionSweep.js";
@@ -62,6 +63,8 @@ export const utilityPlugin = definePlugin({
               : 0;
           await handleExpandMessageLinks(msg, maxLength).catch(() => null);
         }
+        // Dreamliner One gift links: a claim card (checks gift_link_embeds itself).
+        await handleGiftLinks(msg, guildConfig).catch((err) => log.warn("Gift link card error:", err));
       },
     },
     {

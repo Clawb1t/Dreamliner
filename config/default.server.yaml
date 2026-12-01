@@ -61,6 +61,7 @@ plugins:
       autojoin_threads: true
       expand_message_links: true
       expand_message_links_max_length: 0
+      gift_link_embeds: true
       info_on_single_result: true
       global_watchdog_action: off
       watchdog:

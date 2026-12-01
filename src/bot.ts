@@ -110,6 +110,7 @@ import {
   EXPAND_DELETE_PREFIX,
   handleExpandDeleteButtonInteraction,
 } from "./plugins/utility/functions/expandDeleteButton.js";
+import { ONE_GIFT_PREFIX, handleGiftButton } from "./plugins/utility/functions/oneGiftLinks.js";
 import {
   handleCompanionEntitySelect,
   handleCompanionModalSubmit,
@@ -532,6 +533,10 @@ export async function createBot(configManager: ConfigManager): Promise<{ client:
       }
       if (interaction.customId.startsWith(EXPAND_DELETE_PREFIX)) {
         const handled = await safeHandle(interaction, "Expand/delete button", () => handleExpandDeleteButtonInteraction(interaction));
+        if (handled) return;
+      }
+      if (interaction.customId.startsWith(ONE_GIFT_PREFIX)) {
+        const handled = await safeHandle(interaction, "One gift button", () => handleGiftButton(interaction));
         if (handled) return;
       }
       if (isHangarComponent(interaction.customId)) {

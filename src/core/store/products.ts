@@ -1,13 +1,13 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../db/client.js";
 import {
-  guildOneSubscriptions,
   storeCreditLedger,
   storeEntitlements,
   storeProducts,
   userCosmeticsEquipped,
 } from "../../db/schema.js";
 import { STORE_PRICING } from "./pricing.js";
+import { extendOneGrant } from "./oneGrant.js";
 import { creditsForMiles, getStoreSettings } from "./settings.js";
 import { getMilesPacks, type MilesPack } from "./miles.js";
 import { isCosmeticSlot, type CosmeticSlot, type CosmeticStyle } from "../cosmetics/types.js";
@@ -25,7 +25,6 @@ import { invalidateAllCosmetics, invalidateUserCosmetics } from "../cosmetics/ca
  * Miles, and their credits price is ceil(priceMiles x creditsPerMile) (store_settings).
  */
 
-const DAY_MS = 86_400_000;
 
 /** Same shape as pageAssets ids (kept here so the store core does not load the image stack). */
 const ASSET_ID = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -350,49 +349,12 @@ const oneDaysHandler: ProductHandler<OneDaysInput> = {
   },
 
   deliver(tx, { userId, input, now }) {
-    const row = tx.select().from(guildOneSubscriptions).where(eq(guildOneSubscriptions.guildId, input.guildId)).get();
-    const active = row && !row.revokedAt && (row.expiresAt === null || row.expiresAt.getTime() > now.getTime());
-    if (active && row.expiresAt === null) {
+    // Days stack on top of an active grant; an expired or revoked grant starts fresh from now.
+    const result = extendOneGrant(tx, { guildId: input.guildId, days: input.days, actorId: userId, note: "Store credits", now });
+    if (!result.ok) {
       throw new StorePurchaseError("one_forever", "This server already has Dreamliner One for good.");
     }
-
-    // Days stack on top of an active grant; an expired or revoked grant starts fresh from now.
-    const base = active && row.expiresAt ? row.expiresAt.getTime() : now.getTime();
-    const expiresAt = new Date(base + input.days * DAY_MS);
-
-    if (!row) {
-      tx.insert(guildOneSubscriptions)
-        .values({
-          guildId: input.guildId,
-          expiresAt,
-          note: "Store credits",
-          grantedBy: userId,
-          grantedAt: now,
-          updatedBy: userId,
-          updatedAt: now,
-          revokedAt: null,
-        })
-        .run();
-    } else if (active) {
-      // Extending a live grant keeps who granted it and its note.
-      tx.update(guildOneSubscriptions)
-        .set({ expiresAt, updatedBy: userId, updatedAt: now })
-        .where(eq(guildOneSubscriptions.guildId, input.guildId))
-        .run();
-    } else {
-      tx.update(guildOneSubscriptions)
-        .set({
-          expiresAt,
-          note: "Store credits",
-          grantedBy: userId,
-          grantedAt: now,
-          updatedBy: userId,
-          updatedAt: now,
-          revokedAt: null,
-        })
-        .where(eq(guildOneSubscriptions.guildId, input.guildId))
-        .run();
-    }
+    const expiresAt = result.expiresAt!;
     return { guildId: input.guildId, days: input.days, quantity: 1, expiresAt, grantedProductIds: [] };
   },
 };

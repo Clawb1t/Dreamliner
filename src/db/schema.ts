@@ -1359,6 +1359,46 @@ export const oneDiscountRedemptions = sqliteTable("one_discount_redemptions", {
 });
 
 /**
+ * Dreamliner One gift links (migration 0170, docs/one-gifts.md). Only a SHA-256 hash of the code
+ * is stored. `days` null means forever. Redemptions grant through `guild_one_subscriptions`.
+ */
+export const oneGiftLinks = sqliteTable(
+  "one_gift_links",
+  {
+    id: text("id").primaryKey(),
+    codeHash: text("code_hash").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    days: integer("days"),
+    maxUses: integer("max_uses").notNull().default(1),
+    uses: integer("uses").notNull().default(0),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
+    revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
+    note: text("note"),
+  },
+  (table) => [
+    uniqueIndex("one_gift_links_code_hash").on(table.codeHash),
+    index("one_gift_links_created").on(table.createdAt),
+  ],
+);
+
+/** One row per redemption. `user_id` is cleared on erase (the link's use stays counted). */
+export const oneGiftRedemptions = sqliteTable(
+  "one_gift_redemptions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    linkId: text("link_id").notNull(),
+    userId: text("user_id"),
+    guildId: text("guild_id").notNull(),
+    redeemedAt: integer("redeemed_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("one_gift_redemptions_link_user").on(table.linkId, table.userId),
+    index("one_gift_redemptions_user").on(table.userId),
+  ],
+);
+
+/**
  * Dreamliner One bought on the website through Stripe (migration 0167). Stripe is the authority:
  * the website verifies each webhook, re-reads the subscription from Stripe and forwards a snapshot
  * here (src/core/billing/stripeOne.ts). The bot never holds a Stripe key.

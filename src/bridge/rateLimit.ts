@@ -181,3 +181,24 @@ export function bridgeRateLimit(method: string, url: URL): number | null {
 
 /** Wrong clip passwords: per clip, so guessing is slow no matter how many IPs it comes from. */
 export const clipPasswordFailures = new SlidingWindowLimiter(20, 10 * MINUTE);
+
+/**
+ * Dreamliner One gift links (oneGifts.ts): the claim window's lookup and redeem, per signed-in user
+ * and per code (hashed), on top of the user buckets above. Codes are long and random, so this only
+ * keeps a script from hammering one link or one account.
+ */
+const GIFT_LIMITS = {
+  lookup: { user: new SlidingWindowLimiter(60, MINUTE), code: new SlidingWindowLimiter(120, MINUTE) },
+  redeem: { user: new SlidingWindowLimiter(10, MINUTE), code: new SlidingWindowLimiter(30, MINUTE) },
+};
+
+/** Returns null when the gift request may proceed, or the number of seconds to wait. */
+export function giftRateLimit(kind: keyof typeof GIFT_LIMITS, userId: string | null, codeKey: string): number | null {
+  const limits = GIFT_LIMITS[kind];
+  if (userId) {
+    const result = limits.user.take(userId);
+    if (!result.ok) return Math.ceil(result.retryAfterMs / 1000);
+  }
+  const result = limits.code.take(codeKey);
+  return result.ok ? null : Math.ceil(result.retryAfterMs / 1000);
+}

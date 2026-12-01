@@ -152,6 +152,11 @@ export async function exportUserPersonalData(userId: string): Promise<UserDataEx
         "Dreamliner One bought on the website: your Stripe customer reference, your subscriptions (plan, seats, status, renewal dates) and which server each seat is on. Card details are held by Stripe and never reach Dreamliner.",
       rows: serializable((await import("../core/billing/stripeOne.js")).exportStripeBilling(userId)),
     },
+    one_gift_redemptions: {
+      label: "Dreamliner One gifts",
+      description: "Dreamliner One gift links you redeemed, which server you picked and when.",
+      rows: serializable((await import("./oneGifts.js")).exportUserGiftRedemptions(userId)),
+    },
     bluesky_account: {
       label: "Bluesky connection",
       description: "Your connected Bluesky account (session tokens are encrypted and not included).",

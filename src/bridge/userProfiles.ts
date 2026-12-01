@@ -493,6 +493,12 @@ export async function previewUserPersonalData(userId: string): Promise<UserDataI
       total: import("../core/wrapped/store.js").then((m) => m.countUserWrappedData(userId).music),
     },
     {
+      key: "one_gift_redemptions",
+      label: "Dreamliner One gifts",
+      description: "Which server you redeemed each Dreamliner One gift link on. The server keeps its days; erasing removes your name from the redemption.",
+      total: import("./oneGifts.js").then((m) => m.countUserGiftRedemptions(userId)),
+    },
+    {
       key: "music_history",
       label: "Server music history",
       description: "Your name and avatar on songs you requested in a server's listening history. The songs stay in the history, just without who asked for them.",
@@ -703,6 +709,9 @@ export async function deleteUserPersonalData(userId: string): Promise<DeleteUser
   // this account is removed once no subscription is live. A live one keeps its link so its seats
   // keep working; it can be cancelled from Manage billing first.
   deleted.one_billing_link = (await import("../core/billing/stripeOne.js")).anonymiseStripeBilling(userId).anonymised;
+  // Dreamliner One gift links: the server keeps its days and the link keeps its use; who redeemed
+  // it is removed.
+  deleted.one_gift_redemptions = (await import("./oneGifts.js")).anonymiseUserGiftRedemptions(userId);
 
   return { ok: true, userId, deleted };
 }
