@@ -1,7 +1,8 @@
 /**
  * Settings that make Dreamliner create channels in, or rename, a channel or category the manager
  * picks: counters that rename a channel, Companion Channels hubs and categories (temporary rooms
- * are created there), and ticket categories (ticket channels are created there). In Discord that
+ * are created there), ticket categories (ticket channels are created there) and ticket thread
+ * channels (private ticket threads are created there). In Discord that
  * needs Manage Channels, so whoever newly points one of these at a channel must have it. Checked on
  * every config save (ConfigManager.saveGuildConfig), for newly added ids only.
  *
@@ -17,6 +18,8 @@ export const MANAGED_CHANNEL_FIELDS = [
   "companion_channels.setups.*.category_id",
   // tickets/functions/channels.ts creates ticket channels under the category
   "tickets.panels.*.categories.*.category_channel_id",
+  // tickets/functions/channels.ts creates private ticket threads in this channel (thread mode)
+  "tickets.panels.*.categories.*.thread_channel_id",
 ] as const;
 
 const SNOWFLAKE = /^\d{15,25}$/;
@@ -24,6 +27,7 @@ const SNOWFLAKE = /^\d{15,25}$/;
 /** Entries whose field only matters in some modes (counters that just post a message don't rename). */
 function applies(field: string, parent: Record<string, unknown>): boolean {
   if (field === "counters.counters.*.channel_id") return parent.display !== "message" && parent.display !== undefined;
+  if (field === "tickets.panels.*.categories.*.thread_channel_id") return parent.mode === "thread";
   return true;
 }
 

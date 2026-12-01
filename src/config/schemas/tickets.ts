@@ -189,11 +189,16 @@ export const zTicketCategory = z
       .enum(TICKET_BUTTON_STYLES)
       .default("primary")
       .describe("Button color. Only used when the panel's style is buttons."),
-    category_channel_id: channelId("Discord channel category ticket channels are created under."),
+    category_channel_id: channelId(
+      "Discord channel category ticket channels are created under. In thread mode it is only used when thread_channel_id is empty: the category itself (or its first text channel) then holds the threads.",
+    ),
     mode: z
       .enum(TICKET_CONTAINER_MODES)
       .default("channel")
       .describe("Open tickets as a private channel or a private thread."),
+    thread_channel_id: channelId(
+      "Thread mode only: the text channel private ticket threads are created in. Leave empty to use the channel category instead. Dreamliner needs Create Private Threads, Send Messages in Threads and Manage Threads there.",
+    ),
     naming_pattern: z
       .string()
       .max(80)
@@ -252,11 +257,14 @@ export const zTicketCategory = z
     if (!category.label.trim()) {
       ctx.addIssue({ code: "custom", message: "Give this category a label.", path: ["label"] });
     }
-    if (!category.category_channel_id) {
+    if (!category.category_channel_id && !(category.mode === "thread" && category.thread_channel_id)) {
       ctx.addIssue({
         code: "custom",
-        message: "category_channel_id is required so ticket channels have somewhere to be created.",
-        path: ["category_channel_id"],
+        message:
+          category.mode === "thread"
+            ? "Thread mode needs thread_channel_id (or category_channel_id) so ticket threads have somewhere to be created."
+            : "category_channel_id is required so ticket channels have somewhere to be created.",
+        path: [category.mode === "thread" ? "thread_channel_id" : "category_channel_id"],
       });
     }
   });

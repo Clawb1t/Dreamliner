@@ -3,10 +3,19 @@ import {
   PermissionFlagsBits,
   type Guild,
   type GuildMember,
+  type PermissionsString,
   type TextChannel,
   type ThreadChannel,
 } from "discord.js";
-import { TICKET_STATUS_LABELS, type TicketCategory, type TicketStatus } from "../../../config/schemas/tickets.js";
+import {
+  TICKET_STATUS_LABELS,
+  type TicketCategory,
+  type TicketPanel,
+  type TicketsConfig,
+  type TicketStatus,
+} from "../../../config/schemas/tickets.js";
+import { permissionLabel } from "../../../core/actorPermissions.js";
+import { fetchGuildChannel } from "../../../core/guildChannel.js";
 import type { TicketRecord } from "./tickets.js";
 
 const VIEW = PermissionFlagsBits.ViewChannel;
@@ -30,14 +39,114 @@ function renderName(pattern: string, vars: { number: number; username: string; c
     .replace(/\s+/g, "-");
 }
 
-/** Creates the private channel or thread a new ticket lives in, under `category.category_channel_id`. */
+/** What Dreamliner needs in the text channel a category's private ticket threads are created in. */
+export const THREAD_CHANNEL_PERMISSIONS = ["ViewChannel", "CreatePrivateThreads", "SendMessagesInThreads", "ManageThreads"] as const;
+
+export type ThreadChannelProblem =
+  | { code: "missing" }
+  | { code: "not_text"; channelName: string }
+  | { code: "missing_permissions"; channelName: string; missing: string[] };
+
+export type ThreadChannelCheck = { ok: true; channel: TextChannel } | { ok: false; problem: ThreadChannelProblem };
+
+type PermissionsLike = { missing(perms: readonly PermissionsString[]): PermissionsString[] } | null;
+type CheckableChannel = { type: ChannelType; name?: string; permissionsFor?: (member: GuildMember) => PermissionsLike };
+
+/**
+ * Checks a channel picked as `thread_channel_id`: it must be a plain text channel (private threads
+ * can't be made in announcement or forum channels) where Dreamliner has THREAD_CHANNEL_PERMISSIONS.
+ * `channel` must already be scoped to the guild (fetchGuildChannel), so null also covers ids from
+ * another server.
+ */
+export function checkThreadChannel(channel: CheckableChannel | null, me: GuildMember | null): ThreadChannelCheck {
+  if (!channel) return { ok: false, problem: { code: "missing" } };
+  const channelName = channel.name ?? "unknown";
+  if (channel.type !== ChannelType.GuildText) return { ok: false, problem: { code: "not_text", channelName } };
+  const perms = me && channel.permissionsFor ? channel.permissionsFor(me) : null;
+  const missing = perms ? perms.missing(THREAD_CHANNEL_PERMISSIONS) : [...THREAD_CHANNEL_PERMISSIONS];
+  if (missing.length) return { ok: false, problem: { code: "missing_permissions", channelName, missing: missing.map(permissionLabel) } };
+  return { ok: true, channel: channel as unknown as TextChannel };
+}
+
+/** A readable sentence for a thread channel problem (dashboard errors and the Discord fallback text). */
+export function threadChannelProblemMessage(problem: ThreadChannelProblem): string {
+  switch (problem.code) {
+    case "missing":
+      return "The thread channel for this ticket category no longer exists in this server. Pick another text channel on the dashboard.";
+    case "not_text":
+      return `#${problem.channelName} isn't a text channel. Private ticket threads can only be created in a text channel.`;
+    case "missing_permissions":
+      return `Dreamliner is missing ${joinList(problem.missing)} in #${problem.channelName}, so it can't create private ticket threads there.`;
+  }
+}
+
+function joinList(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/** Checks a category's `thread_channel_id` in the live guild. Only meaningful when one is set. */
+export async function resolveThreadChannel(guild: Guild, threadChannelId: string): Promise<ThreadChannelCheck> {
+  const channel = await fetchGuildChannel(guild.client, guild.id, threadChannelId);
+  const me = guild.members.me ?? (await guild.members.fetchMe().catch(() => null));
+  return checkThreadChannel(channel as CheckableChannel | null, me);
+}
+
+/** Thread-mode categories that name a thread channel, with where they sit. */
+export function threadChannelEntries(config: Pick<TicketsConfig, "panels"> | null | undefined): Array<{ panel: TicketPanel; category: TicketCategory; channelId: string }> {
+  const out: Array<{ panel: TicketPanel; category: TicketCategory; channelId: string }> = [];
+  for (const panel of config?.panels ?? []) {
+    for (const category of panel.categories ?? []) {
+      const channelId = category.mode === "thread" ? category.thread_channel_id?.trim() : "";
+      if (channelId) out.push({ panel, category, channelId });
+    }
+  }
+  return out;
+}
+
+/**
+ * Problems with thread channels a dashboard save newly points a category at (ones that weren't
+ * already saved for that category), so a channel whose permissions later change never blocks
+ * unrelated saves. Every entry is checked when `previous` is null.
+ */
+export async function newThreadChannelProblems(
+  guild: Guild,
+  next: Pick<TicketsConfig, "panels"> | null | undefined,
+  previous: Pick<TicketsConfig, "panels"> | null | undefined,
+): Promise<string[]> {
+  const before = new Set(threadChannelEntries(previous).map((e) => `${e.category.id}:${e.channelId}`));
+  const problems: string[] = [];
+  for (const entry of threadChannelEntries(next)) {
+    if (before.has(`${entry.category.id}:${entry.channelId}`)) continue;
+    const check = await resolveThreadChannel(guild, entry.channelId);
+    if (!check.ok) problems.push(`${entry.category.label.trim() || "Untitled category"}: ${threadChannelProblemMessage(check.problem)}`);
+  }
+  return problems;
+}
+
+/** Every problem with the thread channels in one panel, for refusing to post it. */
+export async function panelThreadChannelProblems(guild: Guild, panel: TicketPanel): Promise<string[]> {
+  return newThreadChannelProblems(guild, { panels: [panel] }, null);
+}
+
+export type CreateTicketContainerResult =
+  | { ok: true; container: TicketContainer }
+  /** `problem` is set when a chosen thread channel is unusable; null for any other failure. */
+  | { ok: false; problem: ThreadChannelProblem | null };
+
+/**
+ * Creates the private channel or thread a new ticket lives in. Channel mode creates a channel under
+ * `category.category_channel_id`. Thread mode creates a private thread in `thread_channel_id` when
+ * one is set, otherwise (configs from before that field) in the category channel itself if it can
+ * hold threads, or else the first cached text channel inside that category.
+ */
 export async function createTicketContainer(
   guild: Guild,
   category: TicketCategory,
   opener: GuildMember,
   ticketNumber: number,
   staffRoleIds: string[],
-): Promise<TicketContainer | null> {
+): Promise<CreateTicketContainerResult> {
   const name = renderName(category.naming_pattern || "ticket-{number}", {
     number: ticketNumber,
     username: opener.user.username,
@@ -47,12 +156,20 @@ export async function createTicketContainer(
   const supportRoles = category.support_role_ids.length ? category.support_role_ids : staffRoleIds;
 
   if (category.mode === "thread") {
-    const parent = await guild.channels.fetch(category.category_channel_id || "").catch(() => null);
-    const forumOrText =
-      parent && "threads" in parent
-        ? parent
-        : guild.channels.cache.find((c) => c.type === ChannelType.GuildText && c.parentId === category.category_channel_id);
-    if (!forumOrText || !("threads" in forumOrText)) return null;
+    let forumOrText: unknown;
+    const threadChannelId = category.thread_channel_id?.trim();
+    if (threadChannelId) {
+      const check = await resolveThreadChannel(guild, threadChannelId);
+      if (!check.ok) return { ok: false, problem: check.problem };
+      forumOrText = check.channel;
+    } else {
+      const parent = await guild.channels.fetch(category.category_channel_id || "").catch(() => null);
+      forumOrText =
+        parent && "threads" in parent
+          ? parent
+          : guild.channels.cache.find((c) => c.type === ChannelType.GuildText && c.parentId === category.category_channel_id);
+    }
+    if (!forumOrText || typeof forumOrText !== "object" || !("threads" in forumOrText)) return { ok: false, problem: null };
     const thread = await (forumOrText as TextChannel)
       .threads.create({
         name,
@@ -61,7 +178,7 @@ export async function createTicketContainer(
         reason: `Ticket #${ticketNumber} for ${opener.user.tag}`,
       })
       .catch(() => null);
-    if (!thread) return null;
+    if (!thread) return { ok: false, problem: null };
     await thread.members.add(opener.id).catch(() => null);
     for (const roleId of supportRoles) {
       const role = await guild.roles.fetch(roleId).catch(() => null);
@@ -70,7 +187,7 @@ export async function createTicketContainer(
         await thread.members.add(member.id).catch(() => null);
       }
     }
-    return { channelId: (forumOrText as TextChannel).id, threadId: thread.id, mode: "thread" };
+    return { ok: true, container: { channelId: (forumOrText as TextChannel).id, threadId: thread.id, mode: "thread" } };
   }
 
   const overwrites = [
@@ -88,8 +205,8 @@ export async function createTicketContainer(
       reason: `Ticket #${ticketNumber} for ${opener.user.tag}`,
     })
     .catch(() => null);
-  if (!channel) return null;
-  return { channelId: channel.id, threadId: null, mode: "channel" };
+  if (!channel) return { ok: false, problem: null };
+  return { ok: true, container: { channelId: channel.id, threadId: null, mode: "channel" } };
 }
 
 /**

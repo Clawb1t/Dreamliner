@@ -48,6 +48,8 @@ const LABELS: Partial<Record<PermName, string>> = {
   ManageMessages: "Manage Messages",
   ManageNicknames: "Manage Nicknames",
   ManageThreads: "Manage Threads",
+  CreatePrivateThreads: "Create Private Threads",
+  SendMessagesInThreads: "Send Messages in Threads",
   ManageEvents: "Manage Events",
   KickMembers: "Kick Members",
   BanMembers: "Ban Members",

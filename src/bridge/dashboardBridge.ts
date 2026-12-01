@@ -7,6 +7,7 @@ import type { Client, Guild } from "discord.js";
 import { ChannelType, PermissionFlagsBits } from "discord.js";
 import type { ConfigManager } from "../config/manager.js";
 import { ROLE_GRANT_REFUSED } from "../config/manager.js";
+import type { TicketsConfig } from "../config/schemas/tickets.js";
 import { ActorPermissionError, requireActorPermissions, type PermName } from "../core/actorPermissions.js";
 import {
   getDashboardBridgePort,
@@ -3907,6 +3908,8 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         );
         // Member 360 hub (staff only, Manage Server): one member's cases, tickets, appeals and more.
         const memberHubMatch = /^\/bridge\/guilds\/(\d+)\/members\/(\d{17,20})\/hub$/.exec(url.pathname);
+        // Dashboard text fields' @ autocomplete (staff, Manage Server): members by name.
+        const memberSearchMatch = /^\/bridge\/guilds\/(\d+)\/members\/search$/.exec(url.pathname);
         const economyMatch = /^\/bridge\/guilds\/(\d+)\/economy(?:\/(.*))?$/.exec(url.pathname);
         const permissionRolesMatch =
           /^\/bridge\/guilds\/(\d+)\/permission-roles(?:\/(\d+)(?:\/(targets|grants))?)?$/.exec(url.pathname);
@@ -4064,6 +4067,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           !memberIdentityCardMatch &&
           !memberIdentityStaffMatch &&
           !memberHubMatch &&
+          !memberSearchMatch &&
           !economyMatch &&
           !permissionRolesMatch &&
           !permissionCatalogMatch &&
@@ -4204,6 +4208,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           memberIdentityCardMatch?.[1] ??
           memberIdentityStaffMatch?.[1] ??
           memberHubMatch?.[1] ??
+          memberSearchMatch?.[1] ??
           economyMatch?.[1] ??
           permissionRolesMatch?.[1] ??
           permissionCatalogMatch?.[1] ??
@@ -6592,6 +6597,55 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           }
 
           sendJson(res, 405, { error: "Method not allowed" });
+          return;
+        }
+
+        if (memberSearchMatch) {
+          if (req.method !== "GET") {
+            sendJson(res, 405, { error: "Method not allowed" });
+            return;
+          }
+          const requesterId = url.searchParams.get("userId")?.trim() ?? "";
+          if (!/^\d{17,20}$/.test(requesterId)) {
+            sendJson(res, 400, { error: "userId is required" });
+            return;
+          }
+          // Same gate as the entity lists the pickers already get.
+          if (!(await memberCanManage(guild, requesterId))) {
+            sendJson(res, 403, { error: "Missing Manage Server permission." });
+            return;
+          }
+          const query = (url.searchParams.get("q") ?? "").trim().replace(/^@/, "").slice(0, 32);
+          if (!query) {
+            sendJson(res, 200, { members: [] });
+            return;
+          }
+          const limit = Math.min(25, Math.max(1, Number(url.searchParams.get("limit")) || 10));
+          const { cached } = await import("./responseCache.js");
+          const members = await cached(`member-search:${guild.id}:${query.toLowerCase()}:${limit}`, 30_000, async () => {
+            // Discord matches the start of usernames and nicknames; the gateway cache fills the
+            // rest (display names containing the text) when the search comes back short.
+            const found = await guild.members.search({ query, limit, cache: false }).catch(() => null);
+            const list = found ? [...found.values()] : [];
+            if (list.length < limit) {
+              const q = query.toLowerCase();
+              for (const m of guild.members.cache.values()) {
+                if (list.length >= limit) break;
+                if (list.some((x) => x.id === m.id)) continue;
+                if (m.displayName.toLowerCase().includes(q) || m.user.username.toLowerCase().includes(q)) list.push(m);
+              }
+            }
+            return list
+              .filter((m) => !m.user.bot)
+              .slice(0, limit)
+              .map((m) => ({
+                id: m.id,
+                username: m.user.username,
+                displayName: m.displayName,
+                avatar: m.user.displayAvatarURL({ size: 64 }),
+              }));
+          });
+          sendJson(res, 200, { members });
           return;
         }
 
@@ -10535,6 +10589,25 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
               turnsOn = false; // invalid YAML: saveGuildConfig below reports it
             }
             if (turnsOn && !(await actorAllowed(res, guild, userId, ["ManageChannels"], "turn on Scam Protect (it creates a channel)"))) return;
+          }
+          // Ticket thread channels newly picked on the dashboard: in this server, a text channel,
+          // and Dreamliner can create and manage private threads there.
+          {
+            let nextTickets: TicketsConfig | null = null;
+            try {
+              nextTickets = (configManager.mergePreview(yaml).plugins.tickets?.config as TicketsConfig | undefined) ?? null;
+            } catch {
+              nextTickets = null; // invalid YAML: saveGuildConfig below reports it
+            }
+            if (nextTickets) {
+              const { newThreadChannelProblems } = await import("../plugins/tickets/functions/channels.js");
+              const previousTickets = (beforeConfig.plugins.tickets?.config as TicketsConfig | undefined) ?? null;
+              const problems = await newThreadChannelProblems(guild, nextTickets, previousTickets);
+              if (problems.length) {
+                sendJson(res, 400, { error: problems[0], errors: problems });
+                return;
+              }
+            }
           }
           const result = await configManager.saveGuildConfig(guildId, yaml, userId);
           if (!result.success) {

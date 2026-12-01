@@ -12740,7 +12740,7 @@
                             },
                             "category_channel_id": {
                               "type": "string",
-                              "description": "Discord channel category ticket channels are created under. Paste a Discord channel ID (Developer Mode → right-click channel → Copy Channel ID).",
+                              "description": "Discord channel category ticket channels are created under. In thread mode it is only used when thread_channel_id is empty: the category itself (or its first text channel) then holds the threads. Paste a Discord channel ID (Developer Mode → right-click channel → Copy Channel ID).",
                               "title": "Category Channel Id",
                               "x-dreamliner": {
                                 "kind": "channel",
@@ -12756,6 +12756,15 @@
                               "default": "channel",
                               "description": "Open tickets as a private channel or a private thread.",
                               "title": "Mode"
+                            },
+                            "thread_channel_id": {
+                              "type": "string",
+                              "description": "Thread mode only: the text channel private ticket threads are created in. Leave empty to use the channel category instead. Dreamliner needs Create Private Threads, Send Messages in Threads and Manage Threads there. Paste a Discord channel ID (Developer Mode → right-click channel → Copy Channel ID).",
+                              "title": "Thread Channel Id",
+                              "x-dreamliner": {
+                                "kind": "channel",
+                                "setup": "Enable Developer Mode in Discord (User Settings → Advanced), then right-click the channel → Copy Channel ID."
+                              }
                             },
                             "naming_pattern": {
                               "type": "string",

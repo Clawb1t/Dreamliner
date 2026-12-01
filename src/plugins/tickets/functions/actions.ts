@@ -149,10 +149,38 @@ export async function createTicketForMember(opts: {
 
   const number = await nextTicketNumber(guild.id);
   const staffRoleIds = pluginConfig.staff_role_ids;
-  const container = await createTicketContainer(guild, category, member, number, staffRoleIds);
-  if (!container) {
+  const created = await createTicketContainer(guild, category, member, number, staffRoleIds);
+  if (!created.ok) {
+    const problem = created.problem;
+    if (problem?.code === "missing") {
+      return {
+        error: t(
+          "tickets.actions.threadChannelMissing",
+          "The channel for this ticket category no longer exists. Ask a server admin to pick a new thread channel on the dashboard.",
+        ),
+      };
+    }
+    if (problem?.code === "not_text") {
+      return {
+        error: t(
+          "tickets.actions.threadChannelNotText",
+          "#{channel} isn't a text channel, so private ticket threads can't be created there. Ask a server admin to pick a text channel on the dashboard.",
+          { channel: problem.channelName },
+        ),
+      };
+    }
+    if (problem?.code === "missing_permissions") {
+      return {
+        error: t(
+          "tickets.actions.threadChannelPermissions",
+          "Dreamliner is missing {permissions} in #{channel}, so it can't create your ticket thread. Ask a server admin to fix the channel's permissions.",
+          { permissions: problem.missing.join(", "), channel: problem.channelName },
+        ),
+      };
+    }
     return { error: t("tickets.actions.channelCreateFailed", "Could not create the ticket channel. Check the category's channel configuration.") };
   }
+  const container = created.container;
 
   const ticket = await createTicket({
     guildId: guild.id,

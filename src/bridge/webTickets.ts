@@ -26,6 +26,7 @@ import {
   type TicketRecord,
 } from "../plugins/tickets/functions/tickets.js";
 import { addToBlacklist, listBlacklist, removeFromBlacklist } from "../plugins/tickets/functions/blacklist.js";
+import { panelThreadChannelProblems } from "../plugins/tickets/functions/channels.js";
 import {
   buildTicketClaimedEmbed,
   performAddMember,
@@ -622,6 +623,10 @@ export async function publishTicketPanel(guild: Guild, panelId: string, actorId:
   const pluginConfig = await getTicketsConfig(guild.id);
   const panel = pluginConfig.panels.find((p) => p.id === panelId);
   if (!panel) return { error: "Panel not found" };
+
+  // A thread channel that's gone or missing permissions would only fail once a member clicks.
+  const threadProblems = await panelThreadChannelProblems(guild, panel);
+  if (threadProblems.length) return { error: threadProblems[0]! };
 
   const messageId = await postPanel(guild.client, guild.id, panel);
   if (!messageId) return { error: "Could not post the panel. Check its channel configuration." };
