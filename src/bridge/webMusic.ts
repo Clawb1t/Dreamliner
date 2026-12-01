@@ -27,6 +27,7 @@ import { formatDuration } from "../plugins/music/functions/formatting.js";
 import { currentStationId, radioTag, RADIO_ON_AIR_BLOCK, visibleQueue } from "../plugins/music/radio/tags.js";
 import { skipOrLeaveRadio, radioArtworkUrl, radioIconUrl } from "../plugins/music/radio/controller.js";
 import { getLive } from "../plugins/music/radio/clock.js";
+import { listMusicHistory } from "../plugins/music/functions/history.js";
 
 const log = getLogger("bridge");
 
@@ -252,6 +253,54 @@ export async function getWebMusicState(guild: Guild, userId: string): Promise<We
     autoplay: musicConfig.autoplay_enabled,
     viewerVoiceChannel,
     radio: stationId ? webRadioNow(stationId) : null,
+  };
+}
+
+export type WebMusicHistory = { tracks: Array<{ track: WebMusicTrack; playedAt: string }> };
+
+/** The server's listening history (newest first, at most 50). Requester name and avatar are as
+ *  they were when the song played; the DJ badge is checked live from the member cache only (no
+ *  fetches), so a requester who isn't cached just shows without it. `encoded` is the Lavalink
+ *  track itself, so posting the whole track to the queue route plays it again. */
+export async function getWebMusicHistory(guild: Guild): Promise<WebMusicHistory> {
+  const rows = listMusicHistory(guild.id);
+  const guildConfig = await configManager.getEffectiveConfig(guild.id);
+  const musicConfig = zMusicConfig.parse(getPluginSettings(guildConfig, "music"));
+  const djCache = new Map<string, boolean>();
+  const isDjNow = (id: string): boolean => {
+    let value = djCache.get(id);
+    if (value === undefined) {
+      const member = guild.members.cache.get(id);
+      value = member ? isDj(member, musicConfig) || hasAdminBypass(member, guildConfig) : false;
+      djCache.set(id, value);
+    }
+    return value;
+  };
+  return {
+    tracks: rows.map((row) => {
+      const name = row.requesterDisplayName ?? row.requesterUsername ?? "Unknown user";
+      return {
+        track: {
+          encoded: row.encoded,
+          title: row.title,
+          author: row.author,
+          uri: row.uri,
+          artworkUrl: row.artworkUrl,
+          durationMs: row.durationMs,
+          sourceName: row.sourceName,
+          requestedBy: row.requesterId
+            ? {
+                id: row.requesterId,
+                username: row.requesterUsername ?? name,
+                displayName: name,
+                avatarUrl: row.requesterAvatarUrl,
+                isDJ: isDjNow(row.requesterId),
+              }
+            : null,
+        },
+        playedAt: new Date(row.playedAt).toISOString(),
+      };
+    }),
   };
 }
 

@@ -13,6 +13,7 @@ import { getLogger } from "../../../core/logger.js";
 import { claimVoiceSession, releaseVoiceSession, type VoiceSessionOwner } from "../../../core/voiceSessionRegistry.js";
 import { UserOpusRingBuffer } from "./buffer.js";
 import { playStartChime } from "./notify.js";
+import { isRecordingOptedOut, onRecordingOptOut } from "./optouts.js";
 
 const log = getLogger("clipping");
 
@@ -36,9 +37,46 @@ export type ClipSession = {
    *  idleLeaveTimer to fire). */
   recording: boolean;
   idleLeaveTimer: NodeJS.Timeout | null;
+  /** True when auto-record started this session rather than /clipping start. */
+  autoStarted: boolean;
+  /** The recording panel message in the voice channel's chat, if one was posted. */
+  panelMessageId: string | null;
 };
 
 const sessions = new Map<string, ClipSession>();
+
+export type SessionEvent = "started" | "resumed" | "stopped" | "left";
+const sessionListeners = new Set<(session: ClipSession, event: SessionEvent) => void>();
+
+/** Recording panel and auto-record hook in here, so session.ts never imports them. */
+export function onClipSessionEvent(listener: (session: ClipSession, event: SessionEvent) => void): void {
+  sessionListeners.add(listener);
+}
+
+function emit(session: ClipSession, event: SessionEvent): void {
+  for (const listener of sessionListeners) {
+    try {
+      listener(session, event);
+    } catch (err) {
+      log.error(`Clip session listener failed (${event}) in guild ${session.guildId}:`, err);
+    }
+  }
+}
+
+/** Drops one user's audio from every live session (they just opted out of being recorded). */
+export function dropUserFromSessions(userId: string): void {
+  for (const session of sessions.values()) {
+    session.receiverStreams.get(userId)?.destroy();
+    session.receiverStreams.delete(userId);
+    session.buffers.delete(userId);
+  }
+}
+
+onRecordingOptOut(dropUserFromSessions);
+
+export function allSessions(): ClipSession[] {
+  return [...sessions.values()];
+}
 
 export function getSession(guildId: string): ClipSession | undefined {
   return sessions.get(guildId);
@@ -60,6 +98,8 @@ function clearIdleLeaveTimer(session: ClipSession): void {
 function subscribeSpeaker(session: ClipSession, userId: string): void {
   if (!session.recording) return; // Deafened/idle — nothing to subscribe to anyway.
   if (session.receiverStreams.has(userId)) return;
+  // Opted out of being recorded: never subscribe, so their audio never reaches a buffer.
+  if (isRecordingOptedOut(userId)) return;
 
   const stream = session.connection.receiver.subscribe(userId, {
     end: { behavior: EndBehaviorType.Manual },
@@ -73,7 +113,11 @@ function subscribeSpeaker(session: ClipSession, userId: string): void {
   }
   const activeBuffer = buffer;
 
-  stream.on("data", (chunk: Buffer) => activeBuffer.push(chunk));
+  stream.on("data", (chunk: Buffer) => {
+    // Checked per packet too, so an opt-out mid-sentence stops capture straight away.
+    if (isRecordingOptedOut(userId)) return;
+    activeBuffer.push(chunk);
+  });
   stream.on("error", (err) => log.error(`Clip receiver stream error for user ${userId} in guild ${session.guildId}:`, err));
 }
 
@@ -97,6 +141,7 @@ export function leaveChannel(guildId: string, reason: string): void {
   discardCaptureState(session);
   sessions.delete(guildId);
   releaseVoiceSession(guildId, "clipping");
+  emit(session, "left");
 
   try {
     session.connection.destroy();
@@ -121,6 +166,7 @@ export function stopRecording(guildId: string): StopRecordingResult {
 
   clearIdleLeaveTimer(session);
   session.idleLeaveTimer = setTimeout(() => leaveChannel(guildId, "idle after stop"), IDLE_LEAVE_MS);
+  emit(session, "stopped");
 
   return { ok: true };
 }
@@ -134,6 +180,7 @@ export async function startClipping(
   channel: VoiceBasedChannel,
   startedBy: string,
   maxBufferSeconds: number,
+  options: { auto?: boolean } = {},
 ): Promise<StartClippingResult> {
   const guildId = channel.guild.id;
   const existing = sessions.get(guildId);
@@ -148,7 +195,10 @@ export async function startClipping(
     existing.maxBufferMs = maxBufferSeconds * 1000;
     existing.recording = true;
     existing.connection.rejoin({ channelId: existing.channelId, selfDeaf: false, selfMute: false });
+    existing.startedBy = startedBy;
+    existing.autoStarted = options.auto === true;
     playStartChime(existing.player);
+    emit(existing, "resumed");
     return { ok: true, session: existing, resumed: true };
   }
 
@@ -194,6 +244,8 @@ export async function startClipping(
     receiverStreams: new Map(),
     recording: true,
     idleLeaveTimer: null,
+    autoStarted: options.auto === true,
+    panelMessageId: null,
   };
   sessions.set(guildId, session);
 
@@ -201,6 +253,7 @@ export async function startClipping(
   connection.on(VoiceConnectionStatus.Disconnected, () => leaveChannel(guildId, "disconnected"));
 
   playStartChime(session.player);
+  emit(session, "started");
 
   return { ok: true, session, resumed: false };
 }

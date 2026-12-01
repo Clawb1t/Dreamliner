@@ -29,17 +29,18 @@ after(() => {
 });
 
 const USER = "123456789012345678";
-const pack = MILES_PACK_DEFS[1]; // 5,500 Miles for £4.99
+const pack = MILES_PACK_DEFS[1]; // 5,500 Miles for US$4.99
 
 describe("Miles bought through Stripe", () => {
-  it("every pack's Stripe amount matches its displayed price", () => {
+  it("every pack is in US dollars and its Stripe amount matches its displayed price", () => {
     for (const def of MILES_PACK_DEFS) {
-      assert.equal(def.price, `£${(def.amountMinor / 100).toFixed(2)}`, def.id);
+      assert.equal(def.currency, "usd", def.id);
+      assert.equal(def.price, "$" + (def.amountMinor / 100).toFixed(2), def.id);
     }
   });
 
   it("pays the pack's Miles once per checkout session", () => {
-    const input = { sessionId: "cs_test_a1B2c3D4e5F6g7H8", userId: USER, packId: pack.id, amountTotal: pack.amountMinor, currency: "gbp" };
+    const input = { sessionId: "cs_test_a1B2c3D4e5F6g7H8", userId: USER, packId: pack.id, amountTotal: pack.amountMinor, currency: "usd" };
     const first = grantMilesForStripeCheckout(input);
     assert.deepEqual(first, { ok: true, granted: true, miles: pack.miles, balance: pack.miles });
     const again = grantMilesForStripeCheckout(input);
@@ -48,16 +49,16 @@ describe("Miles bought through Stripe", () => {
   });
 
   it("refuses a session whose amount or currency doesn't match the pack", () => {
-    const base = { userId: USER, packId: pack.id, currency: "gbp" };
+    const base = { userId: USER, packId: pack.id, currency: "usd" };
     const cheap = grantMilesForStripeCheckout({ ...base, sessionId: "cs_test_cheap0000000001", amountTotal: 1 });
     assert.equal(cheap.ok, false);
-    const usd = grantMilesForStripeCheckout({ ...base, sessionId: "cs_test_usd00000000001", amountTotal: pack.amountMinor, currency: "usd" });
-    assert.equal(usd.ok, false);
+    const gbp = grantMilesForStripeCheckout({ ...base, sessionId: "cs_test_gbp00000000001", amountTotal: pack.amountMinor, currency: "gbp" });
+    assert.equal(gbp.ok, false);
     assert.equal(getMilesBalance(USER), pack.miles);
   });
 
   it("refuses unknown packs and malformed ids", () => {
-    const ok = { sessionId: "cs_live_zZ9yY8xX7wW6vV5", userId: USER, packId: pack.id, amountTotal: pack.amountMinor, currency: "gbp" };
+    const ok = { sessionId: "cs_live_zZ9yY8xX7wW6vV5", userId: USER, packId: pack.id, amountTotal: pack.amountMinor, currency: "usd" };
     assert.equal(grantMilesForStripeCheckout({ ...ok, packId: "miles_999999" }).ok, false);
     assert.equal(grantMilesForStripeCheckout({ ...ok, sessionId: "pi_123" }).ok, false);
     assert.equal(grantMilesForStripeCheckout({ ...ok, userId: "nope" }).ok, false);

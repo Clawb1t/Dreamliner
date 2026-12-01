@@ -125,6 +125,12 @@ export async function exportUserPersonalData(userId: string): Promise<UserDataEx
         }),
       ),
     },
+    music_history: {
+      label: "Server music history",
+      description:
+        "Songs you requested that are in a server's listening history on the music web player, with the name and avatar you had when they played.",
+      rows: serializable((await import("../plugins/music/functions/history.js")).exportUserMusicHistory(userId)),
+    },
     site_notifications: {
       label: "Website notifications",
       description: "Which notifications from the navbar bell you saw, read or dismissed, and when.",

@@ -1,23 +1,16 @@
-import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
-import { PermissionFlagsBits, SlashCommandBuilder, type GuildMember } from "discord.js";
-import type { SlashCommandDefinition } from "../../core/types.js";
+import { ApplicationCommandType, ContextMenuCommandBuilder, PermissionFlagsBits, SlashCommandBuilder, type GuildMember } from "discord.js";
+import type { ContextMenuCommandDefinition, SlashCommandDefinition } from "../../core/types.js";
 import { requirePluginPermission } from "../../core/pluginCommand.js";
-import { deferReplyOptions, resultReply, resultEdit, slashResultOptions } from "../../core/responses.js";
-import { getClipUrl, getClipsGalleryUrl, siteLinkRow } from "../../core/docsUrl.js";
-import { getDb } from "../../db/client.js";
-import { voiceClips, voiceClipParticipants } from "../../db/schema.js";
-import { getLogger } from "../../core/logger.js";
+import { deferReplyOptions, guildResultOptions, resultReply, resultEdit, slashResultOptions } from "../../core/responses.js";
+import { getClipsGalleryUrl, siteLinkRow } from "../../core/docsUrl.js";
+import { resolveEphemeral } from "../../core/ephemeral.js";
+import { resolveEffectivePluginConfig } from "../../core/permissionRoles.js";
 import { CLIP_DURATION_CHOICES_SECONDS } from "../../config/schemas/clipping.js";
 import { getSession, startClipping, stopRecording } from "./functions/session.js";
 import { blockedByMessage } from "../../core/voiceSessionRegistry.js";
-import { playClipChime, playClipFailedChime } from "./functions/notify.js";
-import { mixWindow } from "./functions/mixer.js";
-import { exportClip } from "./functions/export.js";
-import { transcribeClipAudio } from "./functions/transcribe.js";
-import type { OpusFrame } from "./functions/buffer.js";
-
-const log = getLogger("clipping");
+import { exportClipAndReply, pluginNumber } from "./functions/clipActions.js";
+import { canStopRecording } from "./functions/panel.js";
+import { suppressAutoRecord } from "./functions/autoRecord.js";
 
 const DURATION_LABELS: Record<number, string> = {
   30: "30 seconds",
@@ -33,11 +26,6 @@ const TIME_CHOICES = CLIP_DURATION_CHOICES_SECONDS.map((seconds) => ({
   name: DURATION_LABELS[seconds] ?? `${seconds} seconds`,
   value: String(seconds),
 }));
-
-function pluginNumber(pluginConfig: Record<string, unknown>, key: string, fallback: number): number {
-  const value = Number(pluginConfig[key]);
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}
 
 export const clippingCommands: SlashCommandDefinition[] = [
   {
@@ -133,12 +121,7 @@ export const clippingCommands: SlashCommandDefinition[] = [
         // Only whoever started it, someone in that voice channel, or someone who can move members.
         const session = getSession(interaction.guildId!);
         const member = auth.member;
-        if (
-          session &&
-          session.startedBy !== member.id &&
-          member.voice.channelId !== session.channelId &&
-          !member.permissions.has(PermissionFlagsBits.MoveMembers)
-        ) {
+        if (session && !canStopRecording(session, member)) {
           await interaction.reply(
             resultReply(
               ctx.t("clipping.stopTitle", "Stop recording"),
@@ -151,6 +134,7 @@ export const clippingCommands: SlashCommandDefinition[] = [
         }
 
         const result = stopRecording(interaction.guildId!);
+        if (result.ok && session) suppressAutoRecord(interaction.guildId!, session.channelId);
         if (!result.ok) {
           await interaction.reply(
             resultReply(
@@ -234,115 +218,67 @@ export const clippingCommands: SlashCommandDefinition[] = [
       const maxBufferSeconds = pluginNumber(auth.pluginConfig, "clip_max_seconds", 300);
       const requestedSeconds = Number(interaction.options.getString("time") ?? "30");
       const windowSeconds = Math.min(requestedSeconds, maxBufferSeconds);
-      const windowMs = windowSeconds * 1000;
-      const windowStart = Date.now() - windowMs;
-
       await interaction.deferReply(deferReplyOptions(ctx.ephemeral));
-      playClipChime(session.player);
+      await exportClipAndReply({
+        interaction,
+        guild: channel.guild,
+        session,
+        ownerId: interaction.user.id,
+        windowSeconds,
+        pluginConfig: auth.pluginConfig,
+        t: ctx.t,
+        options: slashResultOptions(ctx),
+      });
+    },
+  },
+];
 
-      const perUserFrames = new Map<string, OpusFrame[]>();
-      for (const [userId, buffer] of session.buffers) {
-        const frames = buffer.getFramesInWindow(windowMs);
-        if (frames.length > 0) perUserFrames.set(userId, frames);
-      }
+/**
+ * "Clip this call": right-click a member, get the default length (30 seconds, capped at
+ * clip_max_seconds) of the voice channel they're in. Same rules as /clip (can_clip, and that
+ * channel must be the one being recorded).
+ */
+export const clippingContextMenus: ContextMenuCommandDefinition[] = [
+  {
+    plugin: "clipping",
+    permission: "can_clip",
+    data: new ContextMenuCommandBuilder().setName("Clip this call").setType(ApplicationCommandType.User),
+    execute: async (ctx) => {
+      const { interaction, guildConfig, t } = ctx;
+      if (!interaction.isUserContextMenuCommand() || !interaction.inCachedGuild()) return;
+      const options = guildResultOptions(ctx.client, guildConfig);
+      const ephemeral = resolveEphemeral(guildConfig);
 
-      if (perUserFrames.size === 0) {
-        await interaction.editReply(
-          resultEdit(
-            ctx.t("clipping.clipTitle", "Clip"),
-            ctx.t("clipping.nothingCapturedBody", "Nobody's spoken in the last {seconds}s, so there's nothing to clip yet.", {
-              seconds: windowSeconds,
-            }),
-            slashResultOptions(ctx, { tone: "warning" }),
+      const target = interaction.targetMember ?? (await interaction.guild.members.fetch(interaction.targetId).catch(() => null));
+      const channel = target?.voice.channel ?? null;
+      const session = getSession(interaction.guildId);
+      if (!channel || !session || !session.recording || session.channelId !== channel.id) {
+        await interaction.reply(
+          resultReply(
+            t("clipping.clipTitle", "Clip"),
+            channel
+              ? t("clipping.notRecordingThatBody", "Nobody's recording **{channel}** right now.", { channel: channel.name })
+              : t("clipping.targetNotInVoiceBody", "**{user}** isn't in a voice channel.", { user: target?.displayName ?? interaction.targetUser.username }),
+            true,
+            { ...options, tone: "warning" },
           ),
         );
         return;
       }
 
-      try {
-        const mixedPcm = mixWindow(perUserFrames, windowStart, windowMs);
-
-        const participants = await Promise.all(
-          [...perUserFrames.keys()].map(async (userId) => {
-            const guildMember = await channel.guild.members.fetch(userId).catch(() => null);
-            return {
-              userId,
-              displayName: guildMember?.displayName ?? userId,
-              username: guildMember?.user.username ?? userId,
-              avatarUrl: guildMember?.displayAvatarURL({ size: 256, extension: "png" }) ?? null,
-            };
-          }),
-        );
-
-        const clipId = randomUUID();
-        const exported = await exportClip({
-          guildId: interaction.guildId!,
-          clipId,
-          pcm: mixedPcm,
-        });
-
-        const retentionDays = pluginNumber(auth.pluginConfig, "retention_days", 30);
-        const createdAt = new Date();
-        const expiresAt = new Date(createdAt.getTime() + retentionDays * 24 * 60 * 60 * 1000);
-
-        const db = getDb();
-        await db.insert(voiceClips).values({
-          id: clipId,
-          guildId: interaction.guildId!,
-          channelId: channel.id,
-          ownerId: interaction.user.id,
-          durationMs: windowMs,
-          fileName: exported.fileName,
-          byteSize: exported.byteSize,
-          createdAt,
-          expiresAt,
-        });
-        if (participants.length > 0) {
-          await db.insert(voiceClipParticipants).values(
-            participants.map((p) => ({
-              clipId,
-              userId: p.userId,
-              displayName: p.displayName,
-              username: p.username,
-              avatarUrl: p.avatarUrl,
-            })),
-          );
-        }
-
-        await interaction.editReply(
-          resultEdit(
-            ctx.t("clipping.clipReadyTitle", "Clip ready"),
-            ctx.t("clipping.clipReadyBody", "Captured the last {seconds}s: {url}", { seconds: windowSeconds, url: getClipUrl(clipId) }),
-            slashResultOptions(ctx, { tone: "success", emoji: "<:icons_mic:1544417343252201552>" }),
-          ),
-        );
-
-        // Fire-and-forget: transcription can take a while and a missing transcript is always an
-        // acceptable degraded state, so it must never hold up the reply above.
-        void transcribeClipAudio(mixedPcm)
-          .then(async (segments) => {
-            if (!segments) return;
-            await db.update(voiceClips).set({ transcript: JSON.stringify(segments) }).where(eq(voiceClips.id, clipId));
-          })
-          .catch((err) => log.error(`Transcription failed for clip ${clipId}:`, err));
-      } catch (err) {
-        log.error(`/clip export failed in guild ${interaction.guildId}:`, err);
-        try {
-          // The session may have been torn down mid-export (channel emptied, /clipping stop) —
-          // the reply below still tells the user either way, so a chime failure here shouldn't
-          // mask the real error.
-          playClipFailedChime(session.player);
-        } catch {
-          // Ignore — see above.
-        }
-        await interaction.editReply(
-          resultEdit(
-            ctx.t("clipping.clipTitle", "Clip"),
-            ctx.t("clipping.exportFailedBody", "Something went wrong exporting that clip. Try again in a moment."),
-            slashResultOptions(ctx, { tone: "error" }),
-          ),
-        );
-      }
+      const pluginConfig = await resolveEffectivePluginConfig(interaction.guildId, "clipping", interaction.member, guildConfig);
+      const maxSeconds = pluginNumber(pluginConfig, "clip_max_seconds", 300);
+      await interaction.deferReply(deferReplyOptions(ephemeral));
+      await exportClipAndReply({
+        interaction,
+        guild: interaction.guild,
+        session,
+        ownerId: interaction.user.id,
+        windowSeconds: Math.min(30, maxSeconds),
+        pluginConfig,
+        t,
+        options,
+      });
     },
   },
 ];

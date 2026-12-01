@@ -81,6 +81,8 @@ const USER_BUCKETS = {
   wrapped: new SlidingWindowLimiter(30, MINUTE),
   /** Stripe Checkout and Customer Portal sessions (Dreamliner One on the web). */
   billing: new SlidingWindowLimiter(20, 10 * MINUTE),
+  /** Clips v2 writes: edits and re-renders, reactions, favourites, collections, opt-out. */
+  clips: new SlidingWindowLimiter(120, MINUTE),
 };
 
 /** Per server, for writes that don't say who's asking (or carry it in the body): 4x the above. */
@@ -93,7 +95,11 @@ const GUILD_BUCKETS = {
   search: new SlidingWindowLimiter(360, MINUTE),
   wrapped: new SlidingWindowLimiter(120, MINUTE),
   billing: new SlidingWindowLimiter(80, 10 * MINUTE),
+  clips: new SlidingWindowLimiter(480, MINUTE),
 };
+
+/** Clip writes that carry the user in the body (/bridge/clips/:id/...): capped per clip instead. */
+const CLIP_WRITES = new SlidingWindowLimiter(300, MINUTE);
 
 type Bucket = keyof typeof USER_BUCKETS;
 
@@ -106,6 +112,9 @@ const SERVER_AUTOPILOT_AI = /\/server-autopilot\/generate$/;
 const SERVER_AUTOPILOT_HEAVY = /\/server-autopilot\/(?:build|backups(?:\/\d+\/restore)?)$/;
 
 export function bucketFor(method: string, pathname: string): Bucket {
+  // Clips v2: a view is counted on every page load (deduped per viewer), so it's limited like a read.
+  if (method === "POST" && /^\/bridge\/clips\/[a-zA-Z0-9-]+\/view$/.test(pathname)) return "read";
+  if (method !== "GET" && method !== "HEAD" && /^\/bridge\/(?:clips\/[a-zA-Z0-9-]+\/|users\/\d+\/clips\/)/.test(pathname)) return "clips";
   if (/^\/bridge\/users\/\d+\/ghost-mode\/people$/.test(pathname)) return "search";
   if (/^\/bridge\/users\/\d+\/wrapped$/.test(pathname)) return "wrapped";
   if (method === "POST" && /^\/bridge\/users\/\d+\/billing\/one\/session$/.test(pathname)) return "billing";
@@ -149,7 +158,7 @@ export function bridgeRateLimit(method: string, url: URL): number | null {
   // Hangar, Ghost Mode, dashboard pin and billing routes carry the signed-in user in the path (/bridge/users/:id/hangar/...),
   // not the query.
   const userId =
-    url.searchParams.get("userId")?.trim() || /^\/bridge\/users\/(\d{15,22})\/(?:hangar|ghost-mode|dashboard-pins|wrapped|notifications|billing)(?:\/|$)/.exec(url.pathname)?.[1];
+    url.searchParams.get("userId")?.trim() || /^\/bridge\/users\/(\d{15,22})\/(?:hangar|ghost-mode|dashboard-pins|wrapped|notifications|billing|clips)(?:\/|$)/.exec(url.pathname)?.[1];
   if (userId && /^\d{15,22}$/.test(userId)) {
     const result = USER_BUCKETS[bucket].take(userId);
     return result.ok ? null : Math.ceil(result.retryAfterMs / 1000);
@@ -157,6 +166,11 @@ export function bridgeRateLimit(method: string, url: URL): number | null {
   // Anonymous reads (public server pages, leaderboards) aren't capped per server: a popular page
   // would hit it with real visitors. Those are cached and limited per IP on the website instead.
   if (bucket === "read") return null;
+  const clipId = bucket === "clips" ? /^\/bridge\/clips\/([a-zA-Z0-9-]+)\//.exec(url.pathname)?.[1] : undefined;
+  if (clipId) {
+    const result = CLIP_WRITES.take(clipId);
+    return result.ok ? null : Math.ceil(result.retryAfterMs / 1000);
+  }
   const guildId = /^\/bridge\/guilds\/(\d+)/.exec(url.pathname)?.[1];
   if (guildId) {
     const result = GUILD_BUCKETS[bucket].take(guildId);

@@ -208,8 +208,23 @@ export const voiceClips = sqliteTable(
      * transcription is still running or failed — generated in the background after export so it
      * never blocks /clip's reply. */
     transcript: text("transcript"),
+    /** Clips v2 edit settings: JSON `{trimStartMs, trimEndMs, mutedUserIds}` on the original
+     * window's timeline, or null for the original. Every edit re-renders from the stems. */
+    editJson: text("edit_json"),
+    /** "ready" | "rendering" | "failed". While rendering, media still serves the previous file. */
+    renderState: text("render_state").notNull().default("ready"),
+    /** Bumped on every finished render; the website uses it to cache-bust media. */
+    renderVersion: integer("render_version", { mode: "number" }).notNull().default(1),
+    captionsRendered: integer("captions_rendered", { mode: "boolean" }).notNull().default(false),
+    /** Length of the captured window. Null on clips made before stems existed (v1). */
+    originalDurationMs: integer("original_duration_ms", { mode: "number" }),
+    viewCount: integer("view_count", { mode: "number" }).notNull().default(0),
   },
-  (table) => [index("voice_clips_owner").on(table.ownerId), index("voice_clips_expires").on(table.expiresAt)],
+  (table) => [
+    index("voice_clips_owner").on(table.ownerId),
+    index("voice_clips_expires").on(table.expiresAt),
+    index("voice_clips_render_state").on(table.renderState),
+  ],
 );
 
 /** A participant captured in a voice clip, snapshotted at export time (avatar/name/username can
@@ -223,12 +238,90 @@ export const voiceClipParticipants = sqliteTable(
     displayName: text("display_name").notNull(),
     username: text("username").notNull(),
     avatarUrl: text("avatar_url"),
+    /** Set when the participant took their voice out of the clip ("Remove me"). Removed
+     * participants never appear in participants, speakers, avatars or search. */
+    removedAt: integer("removed_at", { mode: "timestamp" }),
+    /** True when this participant's own audio is saved as a stem in the clip's folder. */
+    hasStem: integer("has_stem", { mode: "boolean" }).notNull().default(false),
   },
   (table) => [
     index("voice_clip_participants_clip").on(table.clipId),
     index("voice_clip_participants_user").on(table.userId),
   ],
 );
+
+/** A viewer's starred clips (Clips v2). Any viewer who can see a clip can star it. */
+export const voiceClipFavourites = sqliteTable(
+  "voice_clip_favourites",
+  {
+    userId: text("user_id").notNull(),
+    clipId: text("clip_id").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("voice_clip_favourites_user_clip").on(table.userId, table.clipId),
+    index("voice_clip_favourites_clip").on(table.clipId),
+  ],
+);
+
+/** A user's private, named collection of clips they can see. */
+export const voiceClipCollections = sqliteTable(
+  "voice_clip_collections",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [index("voice_clip_collections_user").on(table.userId)],
+);
+
+export const voiceClipCollectionItems = sqliteTable(
+  "voice_clip_collection_items",
+  {
+    collectionId: text("collection_id").notNull(),
+    clipId: text("clip_id").notNull(),
+    addedAt: integer("added_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("voice_clip_collection_items_unique").on(table.collectionId, table.clipId),
+    index("voice_clip_collection_items_clip").on(table.clipId),
+  ],
+);
+
+/** One emoji reaction (from a fixed set) per user per emoji per clip. */
+export const voiceClipReactions = sqliteTable(
+  "voice_clip_reactions",
+  {
+    clipId: text("clip_id").notNull(),
+    userId: text("user_id").notNull(),
+    emoji: text("emoji").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [uniqueIndex("voice_clip_reactions_unique").on(table.clipId, table.userId, table.emoji)],
+);
+
+/** Recent views, only for the 12 hour dedupe; rows older than that are pruned. The running total
+ * lives on voice_clips.view_count. `viewerKey` is a hash, never a raw user id. */
+export const voiceClipViews = sqliteTable(
+  "voice_clip_views",
+  {
+    clipId: text("clip_id").notNull(),
+    viewerKey: text("viewer_key").notNull(),
+    viewedAt: integer("viewed_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [
+    index("voice_clip_views_clip_viewer").on(table.clipId, table.viewerKey),
+    index("voice_clip_views_viewed").on(table.viewedAt),
+  ],
+);
+
+/** Members who turned off being recorded everywhere. Their audio is dropped at receive time. */
+export const clipRecordingOptouts = sqliteTable("clip_recording_optouts", {
+  userId: text("user_id").primaryKey(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
 
 export const guildMessageCounts = sqliteTable(
   "guild_message_counts",
@@ -4269,6 +4362,34 @@ export const musicPlayLog = sqliteTable(
     playedAt: integer("played_at", { mode: "number" }).notNull(),
   },
   (table) => [index("music_play_log_user_time").on(table.userId, table.playedAt)],
+);
+
+/** Server listening history for the music web player (newest 100 per guild, pruned on insert).
+ *  Requester fields are exported with the user's data and set to NULL on erase. */
+export const musicHistory = sqliteTable(
+  "music_history",
+  {
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    guildId: text("guild_id").notNull(),
+    /** Lavalink encoded track: what the web player's queue route takes for "play again". */
+    encoded: text("encoded").notNull(),
+    title: text("title").notNull(),
+    author: text("author"),
+    uri: text("uri"),
+    artworkUrl: text("artwork_url"),
+    durationMs: integer("duration_ms", { mode: "number" }).notNull().default(0),
+    sourceName: text("source_name").notNull(),
+    requesterId: text("requester_id"),
+    requesterUsername: text("requester_username"),
+    requesterDisplayName: text("requester_display_name"),
+    requesterAvatarUrl: text("requester_avatar_url"),
+    /** Unix ms. */
+    playedAt: integer("played_at", { mode: "number" }).notNull(),
+  },
+  (table) => [
+    index("music_history_guild_time").on(table.guildId, table.playedAt),
+    index("music_history_requester").on(table.requesterId),
+  ],
 );
 
 /** Dreamliner commands a user ran, per user per UTC year (command_usage_* are per server only). */

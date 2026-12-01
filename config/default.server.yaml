@@ -831,6 +831,12 @@ plugins:
       can_clip: false
       clip_max_seconds: 300
       retention_days: 30
+      auto_record: false
+      auto_record_min_members: 2
+      auto_record_channels: []
+      clip_channel_id: null
+      post_public_clips: true
+      panel_enabled: true
   name_history:
     enabled: false
     config:

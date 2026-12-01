@@ -27,15 +27,15 @@ export type MilesPackDef = {
   price: string;
   /** The web (Stripe) price in the currency's smallest unit: must match `price`. */
   amountMinor: number;
-  currency: "gbp";
+  currency: "usd";
   envKey: string;
 };
 
 export const MILES_PACK_DEFS: readonly MilesPackDef[] = [
-  { id: "miles_2000", miles: 2000, price: "£1.99", amountMinor: 199, currency: "gbp", envKey: "DISCORD_MILES_SKU_2000" },
-  { id: "miles_5500", miles: 5500, price: "£4.99", amountMinor: 499, currency: "gbp", envKey: "DISCORD_MILES_SKU_5500" },
-  { id: "miles_12000", miles: 12000, price: "£9.99", amountMinor: 999, currency: "gbp", envKey: "DISCORD_MILES_SKU_12000" },
-  { id: "miles_26000", miles: 26000, price: "£39.99", amountMinor: 3999, currency: "gbp", envKey: "DISCORD_MILES_SKU_26000" },
+  { id: "miles_2000", miles: 2000, price: "$1.99", amountMinor: 199, currency: "usd", envKey: "DISCORD_MILES_SKU_2000" },
+  { id: "miles_5500", miles: 5500, price: "$4.99", amountMinor: 499, currency: "usd", envKey: "DISCORD_MILES_SKU_5500" },
+  { id: "miles_12000", miles: 12000, price: "$9.99", amountMinor: 999, currency: "usd", envKey: "DISCORD_MILES_SKU_12000" },
+  { id: "miles_26000", miles: 26000, price: "$39.99", amountMinor: 3999, currency: "usd", envKey: "DISCORD_MILES_SKU_26000" },
 ];
 
 export type MilesPack = {

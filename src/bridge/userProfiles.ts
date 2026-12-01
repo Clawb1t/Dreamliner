@@ -493,6 +493,12 @@ export async function previewUserPersonalData(userId: string): Promise<UserDataI
       total: import("../core/wrapped/store.js").then((m) => m.countUserWrappedData(userId).music),
     },
     {
+      key: "music_history",
+      label: "Server music history",
+      description: "Your name and avatar on songs you requested in a server's listening history. The songs stay in the history, just without who asked for them.",
+      total: import("../plugins/music/functions/history.js").then((m) => m.countUserMusicHistory(userId)),
+    },
+    {
       key: "wrapped_commands",
       label: "Command counts",
       description: "How many times you used each Dreamliner command, per year, for Dreamliner Wrapped.",
@@ -677,6 +683,8 @@ export async function deleteUserPersonalData(userId: string): Promise<DeleteUser
   deleted.wrapped_emoji = wrappedDeleted.emoji;
   deleted.music_play_log = wrappedDeleted.music;
   deleted.wrapped_commands = wrappedDeleted.commands;
+  // Server music history: the songs stay, who requested them is removed.
+  deleted.music_history = (await import("../plugins/music/functions/history.js")).anonymiseUserMusicHistory(userId);
   (await import("./responseCache.js")).invalidateCached(`wrapped:${userId}:`);
   deleted.site_notifications = (await import("./siteNotifications.js")).deleteUserNotificationState(userId);
   deleted.site_notification_prefs = (await import("./siteNotifications.js")).deleteUserNotificationPrefs(userId);

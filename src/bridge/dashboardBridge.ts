@@ -1971,6 +1971,16 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         // ownership/privacy checks rather than trusting the path, since audio content is more
         // sensitive than what that thinner convention was built for.
 
+        // The servers a member shares with Dreamliner, worked out by the bot itself (no Discord
+        // OAuth token needed), for the website's app windows when Discord's own guild list
+        // can't be read. Membership checks are remembered by fetchMemberCached.
+        const userGuildsMatch = /^\/bridge\/users\/(\d{15,22})\/guilds$/.exec(url.pathname);
+        if (userGuildsMatch && req.method === "GET") {
+          const { listMemberGuilds } = await import("./memberGuilds.js");
+          sendJson(res, 200, { guilds: await listMemberGuilds(client, userGuildsMatch[1]!) });
+          return;
+        }
+
         if (clipsGalleryMatch && req.method === "GET") {
           const { listClipsGallery } = await import("./webClips.js");
           const result = await listClipsGallery(clipsGalleryMatch[1]!);
@@ -2141,13 +2151,20 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             return;
           }
           const { listGuildPublicClips } = await import("./webClips.js");
-          const result = await listGuildPublicClips(guildId);
+          const result = await listGuildPublicClips(guildId, userId);
           if (!result.ok) {
             sendJson(res, result.status, { error: result.error });
             return;
           }
           sendJson(res, 200, result);
           return;
+        }
+
+        // Clips v2: edits, remove-me, waveform, downloads, reactions, views, favourites,
+        // collections, transcript search and the recording opt-out (see docs/clips-v2.md).
+        {
+          const { handleClipsV2Route } = await import("./clipRoutes.js");
+          if (await handleClipsV2Route(req, res, url, { sendJson, readBody })) return;
         }
 
         if (clipVerifyPasswordMatch && req.method === "POST") {
@@ -4100,6 +4117,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         const musicActionMatch =
           /^\/bridge\/guilds\/(\d+)\/music\/(skip|pause|stop|shuffle|loop|volume|filter|join|autoplay)$/.exec(url.pathname);
         const musicMatch = /^\/bridge\/guilds\/(\d+)\/music$/.exec(url.pathname);
+        const musicHistoryMatch = /^\/bridge\/guilds\/(\d+)\/music\/history$/.exec(url.pathname);
         const musicRadioMatch = /^\/bridge\/guilds\/(\d+)\/music\/(radios|radio\/tune|radio\/leave)$/.exec(url.pathname);
         const guildMatch = /^\/bridge\/guilds\/(\d+)\/(config|entities|stats)$/.exec(
           url.pathname,
@@ -4237,6 +4255,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           !musicQueueActionMatch &&
           !musicActionMatch &&
           !musicMatch &&
+          !musicHistoryMatch &&
           !musicRadioMatch &&
           !guildMatch &&
           !aiActionMatch &&
@@ -4378,6 +4397,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           musicQueueActionMatch?.[1] ??
           musicActionMatch?.[1] ??
           musicMatch?.[1] ??
+          musicHistoryMatch?.[1] ??
           musicRadioMatch?.[1] ??
           guildMatch?.[1] ??
           aiActionMatch?.[1] ??
@@ -7466,9 +7486,10 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
-        if (musicMatch || musicSearchMatch || musicQueueMatch || musicQueueActionMatch || musicActionMatch) {
+        if (musicMatch || musicHistoryMatch || musicSearchMatch || musicQueueMatch || musicQueueActionMatch || musicActionMatch) {
           const {
             getWebMusicState,
+            getWebMusicHistory,
             searchWebMusic,
             queueWebTrack,
             webSkip,
@@ -7496,6 +7517,18 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
               return;
             }
             sendJson(res, 200, await getWebMusicState(guild, userId));
+            return;
+          }
+
+          // Server listening history (newest first, at most 50). Same viewer check as the state
+          // route above; rate limited per user like it (bridgeRateLimit's "read" bucket).
+          if (musicHistoryMatch && req.method === "GET") {
+            const userId = url.searchParams.get("userId")?.trim();
+            if (!userId || !(await memberIsInGuild(guild, userId))) {
+              sendJson(res, 403, { error: "You need to be a member of this server." });
+              return;
+            }
+            sendJson(res, 200, await getWebMusicHistory(guild));
             return;
           }
 

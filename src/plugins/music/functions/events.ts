@@ -19,6 +19,7 @@ import { radioTag } from "../radio/tags.js";
 import { getExistingPlayer } from "./manager.js";
 import { markRadioTrackFailed } from "../radio/controller.js";
 import { recordMusicPlay } from "../../../core/wrapped/musicPlays.js";
+import { recordTrackStartHistory } from "./history.js";
 
 /** destroy() reasons issued by our own commands/bridge - playerDestroy already gets its own
  *  music_stop log at those call sites, so the generic handler below skips these to avoid a
@@ -110,6 +111,12 @@ export function registerPlayerEvents(client: Client, manager: LavalinkManager): 
         isStream: Boolean(track.info.isStream),
       });
     }
+
+    // Server listening history for the web player. Radio entries are skipped, and a station
+    // firing trackStart twice for the same song (see below) is deduped in recordMusicHistory.
+    void recordTrackStartHistory(client, player.guildId, track).catch((error: unknown) =>
+      log.warn(`Failed to record music history for guild ${player.guildId}:`, error),
+    );
 
     void (async () => {
       const guildConfig = await configManager.getEffectiveConfig(player.guildId).catch(() => null);

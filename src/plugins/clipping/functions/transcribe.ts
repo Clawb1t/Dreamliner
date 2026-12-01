@@ -68,12 +68,37 @@ function pcmToWhisperInput(pcm: Buffer): Float32Array {
   return resampled;
 }
 
+/** Mono 16-bit samples at any rate to mono Float32 at 16kHz (linear interpolation). */
+export function monoToWhisperInput(samples: Int16Array, sampleRate: number): Float32Array {
+  const ratio = sampleRate / WHISPER_SAMPLE_RATE;
+  const outLength = Math.floor(samples.length / ratio);
+  const resampled = new Float32Array(outLength);
+  for (let i = 0; i < outLength; i++) {
+    const srcPos = i * ratio;
+    const srcIndex = Math.floor(srcPos);
+    const frac = srcPos - srcIndex;
+    const a = (samples[srcIndex] ?? 0) / 32768;
+    const b = (samples[srcIndex + 1] ?? samples[srcIndex] ?? 0) / 32768;
+    resampled[i] = a + (b - a) * frac;
+  }
+  return resampled;
+}
+
 /** Returns null (not an error) when transcription fails or produces nothing — a missing
  *  transcript is always an acceptable degraded state, never a reason to fail the clip. */
 export async function transcribeClipAudio(pcm: Buffer): Promise<TranscriptSegment[] | null> {
+  return transcribeWhisperInput(() => pcmToWhisperInput(pcm));
+}
+
+/** Same as transcribeClipAudio, for mono samples (Clips v2 mixes stems in mono). */
+export async function transcribeMonoAudio(samples: Int16Array, sampleRate: number): Promise<TranscriptSegment[] | null> {
+  return transcribeWhisperInput(() => monoToWhisperInput(samples, sampleRate));
+}
+
+async function transcribeWhisperInput(makeInput: () => Float32Array): Promise<TranscriptSegment[] | null> {
   try {
     const transcriber = await getPipeline();
-    const input = pcmToWhisperInput(pcm);
+    const input = makeInput();
 
     const output = await transcriber(input, {
       return_timestamps: true,

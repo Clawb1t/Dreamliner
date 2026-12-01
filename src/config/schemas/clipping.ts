@@ -21,6 +21,35 @@ export const zClippingConfig = z.strictObject({
     .max(365)
     .default(30)
     .describe("Days an exported clip is kept before automatic deletion, unless its owner marks it to keep forever from the website."),
+  auto_record: z
+    .boolean()
+    .default(false)
+    .describe("Start recording on its own when enough members join a voice channel, and stop when it empties."),
+  auto_record_min_members: z
+    .number()
+    .int()
+    .min(1)
+    .max(10)
+    .default(2)
+    .describe("How many members (not counting bots) need to be in a voice channel before auto-record starts."),
+  auto_record_channels: z
+    .array(z.string())
+    .max(50)
+    .default([])
+    .describe("Voice channels auto-record watches. Leave empty to watch every voice channel."),
+  clip_channel_id: z
+    .string()
+    .nullable()
+    .default(null)
+    .describe("Channel where new public clips are posted with their video. Leave empty to not post them."),
+  post_public_clips: z
+    .boolean()
+    .default(true)
+    .describe("Post every new public clip in the clip channel. Only matters when a clip channel is set."),
+  panel_enabled: z
+    .boolean()
+    .default(true)
+    .describe("Post a recording panel with Clip buttons in the voice channel's chat while recording."),
 });
 
 export type ClippingConfig = z.infer<typeof zClippingConfig>;

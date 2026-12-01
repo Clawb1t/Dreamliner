@@ -66,6 +66,49 @@ function mixUserFrames(
   mixed: Int32Array,
   contributions: Uint16Array,
 ): void {
+  placeUserFrames(frames, windowStart, (destStart, pcm, frameSampleCount) => {
+    for (let i = 0; i < frameSampleCount; i++) {
+      const destSample = destStart + i;
+      if (destSample < 0) continue;
+      if (destSample >= totalSamples) break;
+      contributions[destSample]!++;
+      for (let ch = 0; ch < CHANNELS; ch++) {
+        const srcOffset = i * OUTPUT_FRAME_BYTES + ch * BYTES_PER_SAMPLE;
+        mixed[destSample * CHANNELS + ch] += pcm.readInt16LE(srcOffset);
+      }
+    }
+  });
+}
+
+/**
+ * One speaker's audio for the window as mono 48kHz 16-bit samples, placed exactly the way
+ * mixWindow places it (same jitter gluing), so a stem lines up sample for sample with the mix.
+ * Mono because Discord voice is effectively mono and it halves the memory for long windows.
+ */
+export function renderUserTrackMono(frames: OpusFrame[], windowStart: number, windowMs: number): Int16Array {
+  const totalSamples = Math.round((SAMPLE_RATE * windowMs) / 1000);
+  const out = new Int16Array(totalSamples);
+  placeUserFrames(frames, windowStart, (destStart, pcm, frameSampleCount) => {
+    for (let i = 0; i < frameSampleCount; i++) {
+      const destSample = destStart + i;
+      if (destSample < 0) continue;
+      if (destSample >= totalSamples) break;
+      const offset = i * OUTPUT_FRAME_BYTES;
+      const mono = (pcm.readInt16LE(offset) + pcm.readInt16LE(offset + BYTES_PER_SAMPLE)) / 2;
+      out[destSample] = Math.max(-32768, Math.min(32767, Math.round(out[destSample]! + mono)));
+    }
+  });
+  return out;
+}
+
+/** Decodes a speaker's frames and hands each decoded frame to `onFrame` with its destination
+ *  sample index on the window's timeline. */
+function placeUserFrames(
+  frames: OpusFrame[],
+  windowStart: number,
+  onFrame: (destStart: number, pcm: Buffer, frameSampleCount: number) => void,
+): void {
+  if (frames.length === 0) return;
   const decoder = new OpusScript(SAMPLE_RATE, CHANNELS, OpusScript.Application.AUDIO);
   try {
     // Placing every frame independently at its own wall-clock receivedAt bakes in a few ms of
@@ -91,16 +134,7 @@ function mixUserFrames(
         nextSample !== null && lastReceivedAt !== null && frame.receivedAt - lastReceivedAt <= JITTER_TOLERANCE_MS;
       const destStart: number = isContinuation ? nextSample! : wallClockSample;
 
-      for (let i = 0; i < frameSampleCount; i++) {
-        const destSample = destStart + i;
-        if (destSample < 0) continue;
-        if (destSample >= totalSamples) break;
-        contributions[destSample]!++;
-        for (let ch = 0; ch < CHANNELS; ch++) {
-          const srcOffset = i * OUTPUT_FRAME_BYTES + ch * BYTES_PER_SAMPLE;
-          mixed[destSample * CHANNELS + ch] += pcm.readInt16LE(srcOffset);
-        }
-      }
+      onFrame(destStart, pcm, frameSampleCount);
 
       nextSample = destStart + frameSampleCount;
       lastReceivedAt = frame.receivedAt;
