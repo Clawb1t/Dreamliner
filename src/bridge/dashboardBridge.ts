@@ -1573,6 +1573,42 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
+        // Miles bought on the web (Stripe). The website only forwards Checkout sessions Stripe
+        // reports as paid; the pack decides the Miles and the amount must match (miles.ts).
+        if (url.pathname === "/bridge/billing/stripe/miles") {
+          if (req.method !== "POST") {
+            sendJson(res, 405, { error: "Method not allowed" });
+            return;
+          }
+          let body: Record<string, unknown>;
+          try {
+            body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+          } catch {
+            sendJson(res, 400, { error: "Invalid JSON body" });
+            return;
+          }
+          const { grantMilesForStripeCheckout, milesReceiptText } = await import("../core/store/miles.js");
+          const result = grantMilesForStripeCheckout({
+            sessionId: String(body.sessionId ?? ""),
+            userId: String(body.userId ?? ""),
+            packId: String(body.packId ?? ""),
+            amountTotal: Number(body.amountTotal),
+            currency: String(body.currency ?? ""),
+          });
+          if (!result.ok) {
+            sendJson(res, result.status, { error: result.error });
+            return;
+          }
+          if (result.granted) {
+            const userId = String(body.userId);
+            void client.users
+              .send(userId, milesReceiptText(result.miles, result.balance))
+              .catch(() => undefined);
+          }
+          sendJson(res, 200, { granted: result.granted, miles: result.miles, balance: result.balance });
+          return;
+        }
+
         // Dreamliner One on the web (Stripe; webOneBilling.ts). The website verifies each webhook and
         // forwards a fresh subscription snapshot; the bot never holds a Stripe key.
         if (url.pathname === "/bridge/billing/stripe/sync") {

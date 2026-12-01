@@ -11,24 +11,40 @@ const log = getLogger("store");
  * entitlement id, enforced by a unique index), consumes the entitlement so it can be bought again,
  * then DMs a receipt. A reconcile pass on boot and every 10 minutes picks up anything the gateway
  * event missed (the bot was down, or consuming failed).
+ *
+ * Miles can also be bought on the website through Stripe. There are no Stripe products for them:
+ * the site builds each Checkout line from the pack below (amountMinor, currency), and once Stripe
+ * says the session is paid the website forwards it here (grantMilesForStripeCheckout), keyed by
+ * the Checkout session id in the same unique column, so a redelivery never pays twice.
  */
 
 /** Discord's own app id for Dreamliner (the store page links to it). Same as the One SKU's app. */
 const DEFAULT_APPLICATION_ID = "1524053555114151946";
 
-export type MilesPackDef = { id: string; miles: number; price: string; envKey: string };
+export type MilesPackDef = {
+  id: string;
+  miles: number;
+  price: string;
+  /** The web (Stripe) price in the currency's smallest unit: must match `price`. */
+  amountMinor: number;
+  currency: "gbp";
+  envKey: string;
+};
 
 export const MILES_PACK_DEFS: readonly MilesPackDef[] = [
-  { id: "miles_2000", miles: 2000, price: "£1.99", envKey: "DISCORD_MILES_SKU_2000" },
-  { id: "miles_5500", miles: 5500, price: "£4.99", envKey: "DISCORD_MILES_SKU_5500" },
-  { id: "miles_12000", miles: 12000, price: "£9.99", envKey: "DISCORD_MILES_SKU_12000" },
-  { id: "miles_26000", miles: 26000, price: "£39.99", envKey: "DISCORD_MILES_SKU_26000" },
+  { id: "miles_2000", miles: 2000, price: "£1.99", amountMinor: 199, currency: "gbp", envKey: "DISCORD_MILES_SKU_2000" },
+  { id: "miles_5500", miles: 5500, price: "£4.99", amountMinor: 499, currency: "gbp", envKey: "DISCORD_MILES_SKU_5500" },
+  { id: "miles_12000", miles: 12000, price: "£9.99", amountMinor: 999, currency: "gbp", envKey: "DISCORD_MILES_SKU_12000" },
+  { id: "miles_26000", miles: 26000, price: "£39.99", amountMinor: 3999, currency: "gbp", envKey: "DISCORD_MILES_SKU_26000" },
 ];
 
 export type MilesPack = {
   id: string;
   miles: number;
   price: string;
+  /** What the website charges through Stripe for this pack (smallest currency unit). */
+  amountMinor: number;
+  currency: string;
   skuId: string | null;
   /** Discord's app-directory store page for this SKU, or null without one. */
   url: string | null;
@@ -48,6 +64,8 @@ export function getMilesPacks(): MilesPack[] {
       id: def.id,
       miles: def.miles,
       price: def.price,
+      amountMinor: def.amountMinor,
+      currency: def.currency,
       skuId: valid,
       url: valid ? `https://discord.com/application-directory/${appId}/store/${valid}` : null,
     };
@@ -56,6 +74,10 @@ export function getMilesPacks(): MilesPack[] {
 
 export function milesPackForSku(skuId: string): MilesPack | null {
   return getMilesPacks().find((pack) => pack.skuId === skuId) ?? null;
+}
+
+export function milesPackById(id: string): MilesPack | null {
+  return getMilesPacks().find((pack) => pack.id === id) ?? null;
 }
 
 export function milesSkuIds(): string[] {
@@ -91,6 +113,44 @@ export function grantMilesForEntitlement(input: {
     .onConflictDoNothing()
     .run();
   return { granted: result.changes > 0, balance: getMilesBalance(input.userId) };
+}
+
+export type StripeMilesInput = {
+  sessionId: string;
+  userId: string;
+  packId: string;
+  /** What Stripe actually charged (Checkout session amount_total) and in which currency. */
+  amountTotal: number;
+  currency: string;
+  now?: Date;
+};
+
+export type StripeMilesResult =
+  | { ok: true; granted: boolean; miles: number; balance: number }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Pays a paid Stripe Checkout for a Miles pack. The pack (not anything the buyer sent) decides the
+ * Miles, and the amount Stripe charged must be the pack's full price, so a tampered or discounted
+ * session pays nothing. Idempotent by session id.
+ */
+export function grantMilesForStripeCheckout(input: StripeMilesInput): StripeMilesResult {
+  if (!/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(input.sessionId)) return { ok: false, status: 400, error: "Invalid checkout session id." };
+  if (!/^\d{15,22}$/.test(input.userId)) return { ok: false, status: 400, error: "Invalid user id." };
+  const pack = milesPackById(input.packId);
+  if (!pack) return { ok: false, status: 400, error: "Unknown Miles pack." };
+  if (input.currency.toLowerCase() !== pack.currency || input.amountTotal !== pack.amountMinor) {
+    log.warn(`[miles] Stripe checkout ${input.sessionId} charged ${input.amountTotal} ${input.currency} for ${pack.id}; not paying it.`);
+    return { ok: false, status: 409, error: "The amount paid doesn't match the pack." };
+  }
+  const { granted, balance } = grantMilesForEntitlement({
+    entitlementId: `stripe:${input.sessionId}`,
+    userId: input.userId,
+    miles: pack.miles,
+    now: input.now,
+  });
+  if (granted) log.info(`[miles] ${input.userId} bought ${pack.miles} Miles on the web (Stripe ${input.sessionId}).`);
+  return { ok: true, granted, miles: pack.miles, balance };
 }
 
 export function isMilesEntitlementPaid(entitlementId: string): boolean {
