@@ -473,12 +473,14 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
 
         // Public status page (no Bearer). Used by the website /status surface.
         if (req.method === "GET" && url.pathname === "/bridge/public/status") {
-          const { buildPublicBotStatus } = await import("../core/statusMonitor.js");
-          const rangeRaw = (url.searchParams.get("pingRange") ?? "24h").trim().toLowerCase();
-          const pingRange = rangeRaw === "7d" ? "7d" : "24h";
+          const { buildPublicBotStatus, parseStatusRange } = await import("../core/statusMonitor.js");
+          // 24h, 7d, 30d or 90d (anything else is 24h).
+          const pingRange = parseStatusRange(url.searchParams.get("pingRange"));
           // Public and unauthenticated, so anyone (or a status poller) can hit it as often as they like.
+          // The longer windows read more samples and change slowly, so they are cached for longer.
           const { cached } = await import("./responseCache.js");
-          sendJson(res, 200, await cached(`public-status:${pingRange}`, 15_000, () => buildPublicBotStatus(client, pingRange)));
+          const ttl = pingRange === "24h" ? 15_000 : pingRange === "7d" ? 30_000 : 120_000;
+          sendJson(res, 200, await cached(`public-status:${pingRange}`, ttl, () => buildPublicBotStatus(client, pingRange)));
           return;
         }
 

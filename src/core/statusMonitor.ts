@@ -65,7 +65,7 @@ export type PublicBotStatusPayload = {
   pingStats: { minMs: number; avgMs: number; p50Ms: number; p95Ms: number; maxMs: number; samples: number } | null;
   /** Process health per bucket over the chart range. */
   system: {
-    range: "24h" | "7d";
+    range: StatusRange;
     points: Array<{ at: string; ramUsageMb: number | null; heapUsedMb: number | null; cpuPct: number | null; eventLoopMs: number | null; commands: number | null }>;
   };
   usage: {
@@ -84,21 +84,21 @@ export type PublicBotStatusPayload = {
     durationSeconds: number;
   }>;
   ping: {
-    range: "24h" | "7d";
+    range: StatusRange;
     points: Array<{ at: string; pingMs: number }>;
   };
   servers: {
-    range: "24h" | "7d";
+    range: StatusRange;
     points: Array<{ at: string; guildCount: number }>;
   };
   ram: {
-    range: "24h" | "7d";
+    range: StatusRange;
     points: Array<{ at: string; ramUsageMb: number }>;
   };
   /** null when the bot isn't configured for music at all — not shown as a failure, just omitted. */
   lavalink: LavalinkStatusSummary | null;
   lavalinkSeries: {
-    range: "24h" | "7d";
+    range: StatusRange;
     points: Array<{
       at: string;
       players: number;
@@ -111,6 +111,21 @@ export type PublicBotStatusPayload = {
 
 const SAMPLE_INTERVAL_MS = 60_000;
 const RETAIN_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** The windows the public status series come in (samples are kept for 90 days). */
+export type StatusRange = "24h" | "7d" | "30d" | "90d";
+export const STATUS_RANGES: readonly StatusRange[] = ["24h", "7d", "30d", "90d"];
+export function parseStatusRange(raw: string | null | undefined): StatusRange {
+  const value = (raw ?? "").trim().toLowerCase();
+  return (STATUS_RANGES as readonly string[]).includes(value) ? (value as StatusRange) : "24h";
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+const RANGE_WINDOW_MS: Record<StatusRange, number> = { "24h": 24 * HOUR_MS, "7d": 7 * 24 * HOUR_MS, "30d": 30 * 24 * HOUR_MS, "90d": 90 * 24 * HOUR_MS };
+/** Bucket sizes keep each series to a few hundred points at most. */
+const RANGE_BUCKET_MS: Record<StatusRange, number> = { "24h": 5 * 60 * 1000, "7d": HOUR_MS, "30d": 4 * HOUR_MS, "90d": 12 * HOUR_MS };
+const windowOf = (range: StatusRange) => RANGE_WINDOW_MS[range];
+const bucketOf = (range: StatusRange) => RANGE_BUCKET_MS[range];
 const DEGRADED_PING_MS = 500;
 const processStartedAt = Date.now();
 
@@ -260,11 +275,11 @@ async function recordSample(client: Client): Promise<void> {
 }
 
 async function loadPingSeries(
-  range: "24h" | "7d",
+  range: StatusRange,
 ): Promise<Array<{ at: string; pingMs: number }>> {
   const now = Date.now();
-  const windowMs = range === "24h" ? 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
-  const bucketMs = range === "24h" ? 5 * 60 * 1000 : 60 * 60 * 1000;
+  const windowMs = windowOf(range);
+  const bucketMs = bucketOf(range);
   const since = now - windowMs;
 
   const rows = await getDb()
@@ -301,11 +316,11 @@ async function loadPingSeries(
  *  way a down/degraded ping sample gets dropped. Only excludes rows from before the guildCount
  *  column existed (null). */
 async function loadServerSeries(
-  range: "24h" | "7d",
+  range: StatusRange,
 ): Promise<Array<{ at: string; guildCount: number }>> {
   const now = Date.now();
-  const windowMs = range === "24h" ? 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
-  const bucketMs = range === "24h" ? 5 * 60 * 1000 : 60 * 60 * 1000;
+  const windowMs = windowOf(range);
+  const bucketMs = bucketOf(range);
   const since = now - windowMs;
 
   const rows = await getDb()
@@ -340,11 +355,11 @@ async function loadServerSeries(
  *  state, so this isn't gated on `ok` either. Only excludes rows from before the ramUsageMb
  *  column existed (null). */
 async function loadRamSeries(
-  range: "24h" | "7d",
+  range: StatusRange,
 ): Promise<Array<{ at: string; ramUsageMb: number }>> {
   const now = Date.now();
-  const windowMs = range === "24h" ? 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
-  const bucketMs = range === "24h" ? 5 * 60 * 1000 : 60 * 60 * 1000;
+  const windowMs = windowOf(range);
+  const bucketMs = bucketOf(range);
   const since = now - windowMs;
 
   const rows = await getDb()
@@ -379,10 +394,10 @@ async function loadRamSeries(
  *  node wasn't connected at sample time) the same way loadPingSeries skips down samples. Memory
  *  and CPU are averaged separately from player counts since a node can report a player count
  *  without (yet) having pushed a stats packet with memory/CPU in it. */
-async function loadLavalinkSeries(range: "24h" | "7d"): Promise<PublicBotStatusPayload["lavalinkSeries"]["points"]> {
+async function loadLavalinkSeries(range: StatusRange): Promise<PublicBotStatusPayload["lavalinkSeries"]["points"]> {
   const now = Date.now();
-  const windowMs = range === "24h" ? 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
-  const bucketMs = range === "24h" ? 5 * 60 * 1000 : 60 * 60 * 1000;
+  const windowMs = windowOf(range);
+  const bucketMs = bucketOf(range);
   const since = now - windowMs;
 
   const rows = await getDb()
@@ -439,8 +454,6 @@ async function loadLavalinkSeries(range: "24h" | "7d"): Promise<PublicBotStatusP
     }));
 }
 
-const windowOf = (range: "24h" | "7d") => (range === "24h" ? 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000);
-const bucketOf = (range: "24h" | "7d") => (range === "24h" ? 5 * 60 * 1000 : 60 * 60 * 1000);
 
 function percentile(sorted: number[], p: number): number {
   if (!sorted.length) return 0;
@@ -448,7 +461,7 @@ function percentile(sorted: number[], p: number): number {
   return sorted[idx]!;
 }
 
-async function loadPingStats(range: "24h" | "7d"): Promise<PublicBotStatusPayload["pingStats"]> {
+async function loadPingStats(range: StatusRange): Promise<PublicBotStatusPayload["pingStats"]> {
   const rows = await getDb()
     .select({ wsPingMs: botStatusSamples.wsPingMs })
     .from(botStatusSamples)
@@ -470,7 +483,7 @@ async function loadPingStats(range: "24h" | "7d"): Promise<PublicBotStatusPayloa
 }
 
 /** RAM, heap, CPU, event loop (averaged) and commands (summed) per bucket. */
-async function loadSystemSeries(range: "24h" | "7d"): Promise<PublicBotStatusPayload["system"]["points"]> {
+async function loadSystemSeries(range: StatusRange): Promise<PublicBotStatusPayload["system"]["points"]> {
   const bucketMs = bucketOf(range);
   const rows = await getDb()
     .select({
@@ -646,7 +659,7 @@ function databaseCheck(): { status: StatusLevel; ms: number | null } {
 
 export async function buildPublicBotStatus(
   client: Client,
-  pingRange: "24h" | "7d" = "24h",
+  pingRange: StatusRange = "24h",
 ): Promise<PublicBotStatusPayload> {
   const live = readLive(client);
   const gatewayStatus = classifyGateway(live.ready, live.wsPingMs);
