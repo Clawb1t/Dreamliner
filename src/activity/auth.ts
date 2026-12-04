@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { getLogger } from "../core/logger.js";
+
+const log = getLogger("activity");
 
 /*
  * Discord sign-in for the Activity (the Embedded App SDK flow): the page asks Discord for an
@@ -33,8 +36,17 @@ export async function exchangeCode(code: string): Promise<{ accessToken: string 
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: clientId, client_secret: secret, grant_type: "authorization_code", code }),
     signal: AbortSignal.timeout(10_000),
-  }).catch(() => null);
-  if (!res?.ok) return { error: "Discord didn't accept the sign-in. Close the game and open it again." };
+  }).catch((error: unknown) => {
+    log.warn("Activity sign-in: couldn't reach Discord's token endpoint:", error);
+    return null;
+  });
+  if (!res) return { error: "Couldn't reach Discord to sign in. Try again in a moment." };
+  if (!res.ok) {
+    // Discord's OAuth error code only (e.g. invalid_grant, invalid_client), never the request.
+    const body = (await res.json().catch(() => null)) as { error?: unknown; error_description?: unknown } | null;
+    log.warn(`Activity sign-in rejected by Discord (${res.status}): ${String(body?.error ?? "unknown")} ${String(body?.error_description ?? "")}`.trim());
+    return { error: `Discord didn't accept the sign-in (${String(body?.error ?? res.status)}).` };
+  }
   const data = (await res.json().catch(() => null)) as { access_token?: unknown } | null;
   return typeof data?.access_token === "string" ? { accessToken: data.access_token } : { error: "Discord didn't return a sign-in." };
 }

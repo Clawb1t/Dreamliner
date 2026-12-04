@@ -139,6 +139,19 @@ export async function startActivityServer(client: Client): Promise<void> {
           return "error" in result ? send(res, 401, result) : send(res, 200, { access_token: result.accessToken });
         }
 
+        // The page reports where it failed to start, so it shows up in the bot log (no secrets sent).
+        if (method === "POST" && path === "/api/client-error") {
+          if (limited(`clienterr:${ip}`, 10)) {
+            res.writeHead(204).end();
+            return;
+          }
+          const body = await readBody(req);
+          const clean = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").slice(0, 300) : "");
+          log.warn(`Activity page failed at "${clean(body.step)}": ${clean(body.message)}`);
+          res.writeHead(204).end();
+          return;
+        }
+
         const avatarMatch = /^\/api\/avatar\/(\d{17,20})$/.exec(path);
         if (method === "GET" && avatarMatch) {
           const avatar = await getAvatar(client, avatarMatch[1]);
@@ -165,6 +178,9 @@ export async function startActivityServer(client: Client): Promise<void> {
           if (limited(`share:${user.id}`, 5)) return send(res, 429, { error: "Slow down a little." });
           result = await postWordlinerShare(client, user, await readBody(req));
         } else result = { status: 404, body: { error: "Not found" } };
+        if (result.status >= 400 && path === "/api/session") {
+          log.info(`Activity session refused for ${user.id} (${result.status}): ${JSON.stringify(result.body)}`);
+        }
         send(res, result.status, result.body);
       } catch (error) {
         log.error(`Request error (${method} ${path}):`, error);

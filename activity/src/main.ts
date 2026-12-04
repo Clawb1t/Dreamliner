@@ -71,6 +71,15 @@ function toast(text: string): void {
 // ---------------------------------------------------------------------------------------------
 // Boot
 
+/** Which start-up step is running, shown and reported if starting fails. */
+let step = "loading";
+
+function errorText(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === "object" && "message" in error) return String((error as { message: unknown }).message);
+  return String(error);
+}
+
 async function boot(): Promise<void> {
   let sdk: DiscordSDK;
   try {
@@ -80,11 +89,16 @@ async function boot(): Promise<void> {
     message("Open this in Discord", "Dreamliner Minigames run inside Discord. Use /minigames in a server to play.");
     return;
   }
+  step = "connecting to Discord";
   await sdk.ready();
+  step = "asking Discord to sign you in";
   const { code } = await sdk.commands.authorize({ client_id: clientId, response_type: "code", state: "", prompt: "none", scope: ["identify"] });
+  step = "signing in";
   const auth = await api<{ access_token: string }>("/token", { method: "POST", body: { code } });
   token = auth.access_token;
+  step = "confirming the sign-in with Discord";
   await sdk.commands.authenticate({ access_token: token });
+  step = "loading this server's games";
 
   guildId = sdk.guildId ?? "";
   channelId = sdk.channelId ?? "";
@@ -384,5 +398,11 @@ async function wordliner(session: Session): Promise<void> {
 
 boot().catch((error) => {
   console.error(error);
-  message("Couldn't start", "Close the game and open it again.");
+  const text = errorText(error);
+  message("Couldn't start", `${text || "Something went wrong"} (while ${step}). Close the game and open it again.`);
+  void fetch("/.proxy/api/client-error", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ step, message: text }),
+  }).catch(() => undefined);
 });
