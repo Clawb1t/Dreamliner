@@ -8,3 +8,5 @@ data/
 .cursor/plans/
 .claude/
 piper/voices/
+
+activity/dist/

@@ -152,7 +152,7 @@ export function getAccountConnectionsUrl(): string {
   return `${resolveSiteUrl()}/account?tab=connections`;
 }
 
-/** The Dreamliner Store: store credits from votes, spent on Dreamliner One and other products. */
+/** The Dreamliner Store: store credits from votes, spent on Premium and other products. */
 export function getStoreUrl(): string {
   return `${resolveSiteUrl()}/store`;
 }

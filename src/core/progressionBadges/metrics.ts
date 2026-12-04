@@ -749,7 +749,7 @@ const dreamlinerDays: BadgeMetric = {
   },
 };
 
-/** Servers each user owns that have active Dreamliner One. */
+/** Servers each user owns that have active Premium. */
 async function oneServersByOwner(client: Client): Promise<Map<string, number>> {
   const { listActiveOneGuildsSince } = await import("../../bridge/dreamlinerOne.js");
   const counts = new Map<string, number>();
@@ -762,11 +762,11 @@ async function oneServersByOwner(client: Client): Promise<Map<string, number>> {
 
 const oneServers: BadgeMetric = {
   id: "one_servers",
-  label: "Dreamliner One servers owned",
-  unit: "One servers",
-  unitOne: "One server",
-  description: "Servers they own with active Dreamliner One",
-  levelUp: "Subscribe a server you own to Dreamliner One.",
+  label: "Premium servers owned",
+  unit: "Premium servers",
+  unitOne: "Premium server",
+  description: "Servers they own with active Premium",
+  levelUp: "Subscribe a server you own to Premium.",
   category: "support",
   icon: "bolt",
   suggestedTiers: ladder([1, "Subscriber"], [2, "Network"], [5, "Fleet owner"]),

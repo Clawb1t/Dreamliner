@@ -12,7 +12,7 @@ export type ExtendOneGrantResult =
   | { ok: false; reason: "forever" };
 
 /**
- * Adds days of Dreamliner One to a server's grant row, inside the caller's transaction. Shared by
+ * Adds days of Premium to a server's grant row, inside the caller's transaction. Shared by
  * store-credit purchases and gift links so both stack the same way:
  * - days stack on top of an active grant; an expired or revoked grant starts fresh from now;
  * - extending a live grant keeps who granted it and its note (unless it becomes forever);

@@ -105,10 +105,10 @@ describe("starter catalog seed", () => {
     assert.deepEqual(
       catalog.milesPacks.map((pack) => [pack.id, pack.miles, pack.price]),
       [
-        ["miles_2000", 2000, "£1.99"],
-        ["miles_5500", 5500, "£4.99"],
-        ["miles_12000", 12000, "£9.99"],
-        ["miles_26000", 26000, "£39.99"],
+        ["miles_2000", 2000, "$1.99"],
+        ["miles_5500", 5500, "$4.99"],
+        ["miles_12000", 12000, "$9.99"],
+        ["miles_26000", 26000, "$39.99"],
       ],
     );
     const glow = catalog.products.find((product) => product.id === "glow-aurora")!;
@@ -159,7 +159,7 @@ describe("buying cosmetics", () => {
     assert.equal(miles.getMilesBalance("c-poor"), 100);
   });
 
-  it("refuses Dreamliner One for Miles with wrong_currency", () => {
+  it("refuses Premium for Miles with wrong_currency", () => {
     giveMiles("c-one", 5000);
     assert.throws(
       () => products.purchaseProduct({ userId: "c-one", productId: "dreamliner-one", input: { guildId: "g1", days: 2 }, currency: "miles" }),

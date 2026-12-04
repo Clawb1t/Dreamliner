@@ -21,7 +21,7 @@ import { invalidateAllCosmetics, invalidateUserCosmetics } from "../cosmetics/ca
  * the ledger charge and the entitlement rows all happen together or not at all.
  *
  * Two currencies: credits (earned by voting) and Miles (bought with real money as Discord
- * consumable purchases). Dreamliner One days are credits only; cosmetics and bundles are priced in
+ * consumable purchases). Premium days are credits only; cosmetics and bundles are priced in
  * Miles, and their credits price is ceil(priceMiles x creditsPerMile) (store_settings).
  */
 
@@ -340,7 +340,7 @@ const oneDaysHandler: ProductHandler<OneDaysInput> = {
       );
     }
     const guildId = typeof record.guildId === "string" ? record.guildId.trim() : "";
-    if (!guildId) throw new StorePurchaseError("invalid_input", "Pick a server to add Dreamliner One to.");
+    if (!guildId) throw new StorePurchaseError("invalid_input", "Pick a server to add Premium to.");
     return { guildId, days };
   },
 
@@ -352,7 +352,7 @@ const oneDaysHandler: ProductHandler<OneDaysInput> = {
     // Days stack on top of an active grant; an expired or revoked grant starts fresh from now.
     const result = extendOneGrant(tx, { guildId: input.guildId, days: input.days, actorId: userId, note: "Store credits", now });
     if (!result.ok) {
-      throw new StorePurchaseError("one_forever", "This server already has Dreamliner One for good.");
+      throw new StorePurchaseError("one_forever", "This server already has Premium for good.");
     }
     const expiresAt = result.expiresAt!;
     return { guildId: input.guildId, days: input.days, quantity: 1, expiresAt, grantedProductIds: [] };
@@ -531,7 +531,7 @@ export function findPurchaseByRequest(userId: string, requestId: string): Purcha
  * Buys a product. With a requestId, a repeat of the same purchase (a double click, a retried
  * request) returns the original receipt instead of charging again; reusing a requestId for a
  * different product throws duplicate_request. `currency` defaults to the product type's own
- * (Miles for cosmetics and bundles, credits for Dreamliner One).
+ * (Miles for cosmetics and bundles, credits for Premium).
  */
 export function purchaseProduct(params: {
   userId: string;
@@ -690,7 +690,7 @@ export type ParsedPurchaseBody =
 
 /**
  * The website's purchase body: { productId, input: { guildId, days }, requestId, currency? }. The
- * older { guildId, days } body (from before the catalog) still works and buys Dreamliner One.
+ * older { guildId, days } body (from before the catalog) still works and buys Premium.
  */
 export function parsePurchaseBody(body: unknown): ParsedPurchaseBody {
   if (!body || typeof body !== "object" || Array.isArray(body)) return { ok: false, error: "Invalid JSON body" };

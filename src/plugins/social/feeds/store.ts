@@ -17,7 +17,7 @@ import {
 } from "../../../config/schemas/social.js";
 import type { FeedItemInput, FeedSourceRecord } from "./types.js";
 
-/** Free-tier cap, shared by every feed type. Dreamliner One servers get ONE_WATCHERS_LIMIT. */
+/** Free-tier cap, shared by every feed type. Premium servers get ONE_WATCHERS_LIMIT. */
 export const FREE_WATCHERS_LIMIT = 10;
 export const ONE_WATCHERS_LIMIT = 50;
 
@@ -31,7 +31,7 @@ export function feedLimitError(count: number, oneActive: boolean): string | null
   if (count < max) return null;
   return oneActive
     ? `This server already has ${max} feeds. Remove one first.`
-    : `This server already has ${max} feeds on the free plan. Remove one, or get Dreamliner One for up to ${ONE_WATCHERS_LIMIT}.`;
+    : `This server already has ${max} feeds on the free plan. Remove one, or get Premium for up to ${ONE_WATCHERS_LIMIT}.`;
 }
 
 /** Items first seen longer ago than this are never delivered (a resubscribed old item stays quiet). */

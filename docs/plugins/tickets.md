@@ -125,8 +125,8 @@ pinged when it hands the ticket over.
   review* is on).
 - **Autotrain:** reads recent messages (up to 300 per channel) in up to 10 chosen channels on a schedule (every 6 hours
   or more) and keeps short facts, updating or removing the ones it kept before. The messages themselves are not stored.
-- **Limits:** 20 AI replies a day per server, or 1,000 with Dreamliner One. Each reply counts once; the greeting and
-  hand-offs don't. Learning and Autotrain have their own smaller daily budget (15, or 300 with One). Limits reset at
+- **Limits:** 20 AI replies a day per server, or 1,000 with Premium. Each reply counts once; the greeting and
+  hand-offs don't. Learning and Autotrain have their own smaller daily budget (15, or 300 with Premium). Limits reset at
   midnight UTC.
 - **Model:** `gpt-4.1-mini` by default; set `OPENAI_TICKET_MODEL` to change it. Replies are checked before posting:
   pings are removed, links are only kept for Discord, Dreamliner, and sites found in the server's own knowledge, and

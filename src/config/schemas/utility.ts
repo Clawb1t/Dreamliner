@@ -93,7 +93,7 @@ export const zUtilityConfig = z.strictObject({
     .boolean()
     .default(true)
     .describe(
-      "When someone posts a Dreamliner One gift link, reply with a card a server manager can use to claim it for this server.",
+      "When someone posts a Premium gift link, reply with a card a server manager can use to claim it for this server.",
     ),
   info_on_single_result: z
     .boolean()
@@ -142,7 +142,7 @@ export const zUtilityConfig = z.strictObject({
   can_quote_to_discofy: boolPerm("use the Quote to Discofy message context command"),
   can_listening_to: boolPerm("use the Listening to user context command"),
   can_discofy: boolPerm("use /discofy to pull a random or searched Discofy avatar/banner"),
-  can_one: boolPerm("check Dreamliner One status and see the subscribe button for this server"),
+  can_one: boolPerm("check Premium status and see the subscribe button for this server"),
 });
 
 export type UtilityConfig = z.infer<typeof zUtilityConfig>;

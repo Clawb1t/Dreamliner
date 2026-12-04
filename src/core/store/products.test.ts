@@ -45,14 +45,15 @@ function buyOne(userId: string, guildId: string, days: number, requestId?: strin
 }
 
 describe("catalog seed", () => {
-  it("seeds Dreamliner One from STORE_PRICING", () => {
+  it("seeds the Premium product from STORE_PRICING", () => {
     const one = products.getProduct("dreamliner-one");
     assert.ok(one);
     assert.equal(one.type, "one_days");
-    assert.equal(one.name, "Dreamliner One");
+    // Name and section are seed data (migration 0125, renamed in 0171), editable in the store admin.
+    assert.equal(one.name, "Premium");
     assert.equal(one.priceCredits, STORE_PRICING.creditsPerDay);
     assert.deepEqual(one.config, { dayStep: STORE_PRICING.dayStep, maxDays: STORE_PRICING.maxDaysPerPurchase });
-    assert.equal(one.section, "Dreamliner One");
+    assert.equal(one.section, "Premium");
     assert.equal(one.featured, true);
     assert.equal(one.active, true);
     assert.equal(one.badge, null);
@@ -173,7 +174,7 @@ describe("purchaseProduct", () => {
 });
 
 describe("parsePurchaseBody", () => {
-  it("maps the legacy { guildId, days } body to Dreamliner One", () => {
+  it("maps the legacy { guildId, days } body to Premium", () => {
     assert.deepEqual(products.parsePurchaseBody({ guildId: "123", days: 4 }), {
       ok: true,
       productId: "dreamliner-one",

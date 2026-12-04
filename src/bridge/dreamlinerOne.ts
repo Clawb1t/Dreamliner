@@ -15,7 +15,7 @@ import {
 } from "./oneEntitlements.js";
 
 export const DREAMLINER_ONE_REQUIRED =
-  "Custom Branding requires Dreamliner One.";
+  "Custom Branding requires Premium.";
 
 export type DreamlinerOnePublicStatus = {
   active: boolean;
@@ -190,7 +190,7 @@ export function mergeStripeSeat(status: DreamlinerOneAdminStatus, seat: ActiveSt
       active: true,
       forever: false,
       expiresAt: seatEnd,
-      note: "Dreamliner One on the web",
+      note: "Premium on the web",
       status: "active",
       grantedBy: seat.ownerUserId ?? "stripe",
       grantedAt: seat.assignedAt ? new Date(seat.assignedAt).toISOString() : null,
@@ -303,7 +303,7 @@ export async function getOtherOneSources(guildId: string, userId: string): Promi
  */
 let oneSinceMemo: { value: Map<string, string>; until: number } | null = null;
 
-/** Every server with an active Dreamliner One, and since when. Asked for on nearly every status,
+/** Every server with an active Premium, and since when. Asked for on nearly every status,
  *  profile and leaderboard request, so the answer is reused for a few seconds. */
 export async function listActiveOneGuildsSince(): Promise<Map<string, string>> {
   if (oneSinceMemo && oneSinceMemo.until > Date.now()) return oneSinceMemo.value;

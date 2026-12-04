@@ -29,7 +29,7 @@ export async function guildHasOne(guildId: string): Promise<boolean> {
   return active;
 }
 
-/** Commands a server may have: 25 free, 100 with Dreamliner One, never more than Discord allows. */
+/** Commands a server may have: 25 free, 100 with Premium, never more than Discord allows. */
 export function commandCap(oneActive: boolean): number {
   const product = oneActive ? LIMITS.oneCommands : LIMITS.freeCommands;
   return Math.min(product, LIMITS.discordGuildCommands - OTHER_GUILD_COMMANDS);

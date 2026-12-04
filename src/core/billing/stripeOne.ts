@@ -1,5 +1,5 @@
 /**
- * Dreamliner One bought on the website through Stripe.
+ * Premium bought on the website through Stripe.
  *
  * Where things happen:
  * - The website holds the Stripe keys. It creates Checkout and Customer Portal sessions, verifies
@@ -8,7 +8,7 @@
  *   to Stripe and never sees a Stripe secret.
  * - This module is the bot's record of those snapshots: which Discord user owns which Stripe
  *   customer and subscription, how many seats (the subscription quantity) each has, and which
- *   server each seat gives Dreamliner One to. `isDreamlinerOneActive` (bridge/dreamlinerOne.ts)
+ *   server each seat gives Premium to. `isDreamlinerOneActive` (bridge/dreamlinerOne.ts)
  *   asks `getActiveStripeSeatForGuild` as its third source, beside Discord entitlements and
  *   credit/manual days.
  *
@@ -68,7 +68,7 @@ type SeatRow = typeof stripeOneSeats.$inferSelect;
 type OneWindowInput = Pick<SubscriptionRow, "status" | "currentPeriodEnd" | "pastDueSince">;
 
 /**
- * Until when (unix ms) a subscription in this state gives its seats Dreamliner One, or null when
+ * Until when (unix ms) a subscription in this state gives its seats Premium, or null when
  * it gives none. Pure, so the state transitions are easy to test.
  */
 export function subscriptionOneUntil(sub: OneWindowInput, now = Date.now(), graceMs = pastDueGraceMs()): number | null {
@@ -475,7 +475,7 @@ export function assignStripeSeat(input: {
         ok: false,
         status: 409,
         code: "already_one",
-        error: "This server already has Dreamliner One. Adding a seat here would pay for it twice.",
+        error: "This server already has Premium. Adding a seat here would pay for it twice.",
         sources: input.existingSources,
       };
     }

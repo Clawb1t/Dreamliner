@@ -18,7 +18,7 @@ export function buildVotePayload(t: Translator = defaultTranslator): MessageCrea
             type: ComponentType.TextDisplay,
             content: `<:dreamlinerlogo:1536010087468892161> ${t(
               "utility.vote.bodyCredits",
-              "If Dreamliner has been useful for your server, we'd really appreciate your vote. Every vote earns you **{credits} store credits** to spend on Dreamliner One for a server you manage.",
+              "If Dreamliner has been useful for your server, we'd really appreciate your vote. Every vote earns you **{credits} store credits** to spend on Premium for a server you manage.",
               { credits: STORE_PRICING.creditsPerVote },
             )}`,
           },

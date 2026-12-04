@@ -572,7 +572,7 @@
                 "gift_link_embeds": {
                   "type": "boolean",
                   "default": true,
-                  "description": "When someone posts a Dreamliner One gift link, reply with a card a server manager can use to claim it for this server.",
+                  "description": "When someone posts a Premium gift link, reply with a card a server manager can use to claim it for this server.",
                   "title": "Gift Link Embeds"
                 },
                 "info_on_single_result": {
@@ -1219,8 +1219,8 @@
                 "can_one": {
                   "type": "boolean",
                   "default": false,
-                  "description": "Allow members to check Dreamliner One status and see the subscribe button for this server.",
-                  "title": "One",
+                  "description": "Allow members to check Premium status and see the subscribe button for this server.",
+                  "title": "Premium",
                   "x-dreamliner": {
                     "kind": "permission",
                     "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
@@ -2067,7 +2067,7 @@
                 "auto_translate": {
                   "type": "boolean",
                   "default": false,
-                  "description": "Dreamliner One exclusive. When true, react with the server default-language flag on messages that are not in that language. Members can press the reaction for a translation reply.",
+                  "description": "Premium only. When true, react with the server default-language flag on messages that are not in that language. Members can press the reaction for a translation reply.",
                   "title": "Auto Translate",
                   "x-dreamliner": {
                     "oneExclusive": true
@@ -14277,6 +14277,54 @@
           "default": {},
           "title": "Quizzes"
         },
+        "minigames": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "Turn this plugin on or off for the server.",
+              "title": "Enabled"
+            },
+            "config": {
+              "type": "object",
+              "properties": {
+                "wordliner_enabled": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Wordliner: the daily five-letter word, the same for everyone. Open it with /minigames wordliner.",
+                  "title": "Wordliner Enabled"
+                },
+                "share_results": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Members can share their finished result (coloured squares only, never the letters) to the channel the game is open in.",
+                  "title": "Share Results"
+                },
+                "can_play": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Allow members to open and play minigames.",
+                  "title": "Play",
+                  "x-dreamliner": {
+                    "kind": "permission",
+                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "default": {
+                "wordliner_enabled": true,
+                "share_results": true,
+                "can_play": false
+              },
+              "title": "Config"
+            }
+          },
+          "additionalProperties": false,
+          "default": {},
+          "title": "Minigames"
+        },
         "social": {
           "type": "object",
           "properties": {
@@ -14478,7 +14526,7 @@
                   },
                   "maxItems": 50,
                   "default": [],
-                  "description": "Daily image sends. Each one posts a fresh image into its channel once a day. Free servers run the first 10, Dreamliner One servers up to 50.",
+                  "description": "Daily image sends. Each one posts a fresh image into its channel once a day. Free servers run the first 10, Premium servers up to 50.",
                   "title": "Daily"
                 }
               },
@@ -17509,7 +17557,7 @@
                         "minimum": 0,
                         "maximum": 100000,
                         "default": 0,
-                        "description": "Points needed per period in points mode (Dreamliner One). 0 = none.",
+                        "description": "Points needed per period in points mode (Premium). 0 = none.",
                         "title": "Points Quota"
                       }
                     },
@@ -17968,13 +18016,13 @@
                     "scheduled_reports": {
                       "type": "boolean",
                       "default": false,
-                      "description": "Post a report at the end of every period (Dreamliner One).",
+                      "description": "Post a report at the end of every period (Premium).",
                       "title": "Scheduled Reports"
                     },
                     "points_mode": {
                       "type": "boolean",
                       "default": false,
-                      "description": "Measure quotas in weighted points instead of per-metric targets (Dreamliner One).",
+                      "description": "Measure quotas in weighted points instead of per-metric targets (Premium).",
                       "title": "Points Mode"
                     },
                     "show_overturned_cases": {

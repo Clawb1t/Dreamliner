@@ -51,7 +51,7 @@ export async function getAiStatus(guildId: string) {
   return getAiGateStatus(guildId);
 }
 
-/** Gives back the free use a failed request charged (pass charged=false for Dreamliner One
+/** Gives back the free use a failed request charged (pass charged=false for Premium
  *  guilds, which weren't charged), and returns the guild's up-to-date remaining count. */
 async function refundFailedUse(guildId: string, charged: boolean): Promise<number> {
   if (charged) await refundFreeAiUse(guildId).catch(() => null);
@@ -523,7 +523,7 @@ export async function runDreamCommandAutopilot(
         ok: false,
         error:
           cap < LIMITS.oneCommands
-            ? `This server has ${cap} custom commands, the free limit. Delete one to make room, or Dreamliner One raises it to ${LIMITS.oneCommands}.`
+            ? `This server has ${cap} custom commands, the free limit. Delete one to make room, or Premium raises it to ${LIMITS.oneCommands}.`
             : `This server has ${cap} custom commands, the most Discord allows.`,
         status: 400,
         code: "cap",

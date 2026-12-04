@@ -3,7 +3,7 @@ import type { TeamControlConfig } from "../../../config/schemas/teamControl.js";
 import { DAY_MS } from "./config.js";
 
 /**
- * Free core, Dreamliner One extras. Config validation never rejects a One-only value (the schema
+ * Free core, Premium extras. Config validation never rejects a One-only value (the schema
  * allows One's limits); without One the runtime just ignores what's over the free limits.
  */
 export type TeamLimits = { ranks: number; shiftTypes: number; checklist: number; historyDays: number | null };

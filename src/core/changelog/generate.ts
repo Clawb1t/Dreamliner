@@ -30,7 +30,7 @@ const BRAND_NAMES = [
   "Avia (the help centre and dashboard assistant)",
   "Ghost Mode",
   "The Hangar (formerly Plane Cards)",
-  "Dreamliner One (the premium plan)",
+  "Premium (the paid plan, formerly Dreamliner One; always call it Premium)",
   "Server Files",
   "Server Autopilot",
   "Custom Commands",

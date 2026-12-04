@@ -167,7 +167,7 @@ export async function redeemOneDiscountCode(input: {
 
   const current = await getDreamlinerOneAdminStatus(input.guildId);
   if (current.active && current.forever) {
-    throw new Error("That server already has Dreamliner One forever.");
+    throw new Error("That server already has Premium forever.");
   }
 
   let start = Date.now();

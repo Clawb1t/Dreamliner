@@ -63,7 +63,7 @@ export const utilityPlugin = definePlugin({
               : 0;
           await handleExpandMessageLinks(msg, maxLength).catch(() => null);
         }
-        // Dreamliner One gift links: a claim card (checks gift_link_embeds itself).
+        // Premium gift links: a claim card (checks gift_link_embeds itself).
         await handleGiftLinks(msg, guildConfig).catch((err) => log.warn("Gift link card error:", err));
       },
     },

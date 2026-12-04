@@ -286,7 +286,7 @@ async function setupSubscriptionOn(sourceId: number) {
 }
 
 describe("cap", () => {
-  it("is 10 free and 50 with Dreamliner One, shared across every feed type", async () => {
+  it("is 10 free and 50 with Premium, shared across every feed type", async () => {
     assert.equal(store.resolveMaxWatchers(false), 10);
     assert.equal(store.resolveMaxWatchers(true), 50);
     assert.equal(store.feedLimitError(9, false), null);

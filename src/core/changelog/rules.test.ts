@@ -122,7 +122,7 @@ describe("leak checks", () => {
   it("flags camelCase identifiers and internal jargon but not brand names", () => {
     assert.deepEqual(findLeaks("Updated webSwitch integration"), ["code identifier"]);
     assert.deepEqual(findLeaks("New dashboard bridge routes"), ["internal jargon"]);
-    assert.deepEqual(findLeaks("YouTube, Twitch and Dreamliner One with Autopilot"), []);
+    assert.deepEqual(findLeaks("YouTube, Twitch and Premium with Autopilot"), []);
   });
 });
 

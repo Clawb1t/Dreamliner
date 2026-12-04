@@ -85,7 +85,7 @@ Each feed has these settings:
 | Tier | Feeds |
 |------|-------|
 | Free | 10 |
-| Dreamliner One | 50 |
+| Premium | 50 |
 
 ## Configuration
 

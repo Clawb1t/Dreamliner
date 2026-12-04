@@ -87,7 +87,7 @@ export function buildVoteReminder(balance: number, t: Translator = defaultTransl
     `${LOGO} **${t("store.reminder.title", "You can vote again")}**`,
     t(
       "store.reminder.body",
-      "It's been 12 hours since your last vote for Dreamliner. Vote again to earn **{credits} store credits** to spend on Dreamliner One for a server you manage.",
+      "It's been 12 hours since your last vote for Dreamliner. Vote again to earn **{credits} store credits** to spend on Premium for a server you manage.",
       { credits: STORE_PRICING.creditsPerVote },
     ),
     `-# ${UPVOTE} ${t("store.reminder.balance", "You have {balance} credits. [Open the store]({url})", {

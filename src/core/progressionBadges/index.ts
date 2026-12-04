@@ -20,7 +20,7 @@ import {
  * bridge/userBadges.ts are retired (their rows are kept, but nothing displays them).
  *
  * Two sources:
- *   - Built-ins, defined here with art in assets/badges/progression/ (Dreamliner One).
+ *   - Built-ins, defined here with art in assets/badges/progression/ (Premium).
  *   - Badges made on the superuser dashboard (store.ts): a tracked stat (metrics.ts) plus up to
  *     ten tiers, each with its own uploaded art and goal.
  * Any badge can also be assigned by hand at a chosen tier; a user shows the higher of their
@@ -112,8 +112,8 @@ async function oneOwnerSinceByUser(client: Client): Promise<Map<string, string>>
 export const BUILT_IN_BADGES: BuiltInBadge[] = [
   {
     key: "dreamliner_one",
-    name: "Dreamliner One",
-    description: "Owns a server subscribed to Dreamliner One",
+    name: "Premium",
+    description: "Owns a server subscribed to Premium",
     async resolve(client, userIds) {
       const byOwner = await oneOwnerSinceByUser(client);
       return new Map(userIds.filter((id) => byOwner.has(id)).map((id) => [id, byOwner.get(id)!]));
@@ -343,7 +343,7 @@ export async function getPublicBadgeInfo(client: Client, key: string): Promise<P
           threshold: 1,
           label: null,
           requirement:
-            builtIn.key === "dreamliner_one" ? "Own a server with an active Dreamliner One subscription" : builtIn.description,
+            builtIn.key === "dreamliner_one" ? "Own a server with an active Premium subscription" : builtIn.description,
           imageKey: image?.key ?? null,
           imageVersion: image?.version ?? null,
           holders,

@@ -9,7 +9,7 @@ import { handleCharacterMessage, handleCharacterRoleDelete } from "./functions/l
  * Characters: AI roleplay characters made on the dashboard (bridge/webCharacters.ts). Members talk
  * to one by @mentioning its role, replying to it, saying its name or writing in its dedicated
  * channel; it answers through a webhook with its own name and avatar (DeepSeek, see
- * core/ai/deepseek.ts). Free servers get 2 characters and 100 replies a day; Dreamliner One raises
+ * core/ai/deepseek.ts). Free servers get 2 characters and 100 replies a day; Premium raises
  * that to 25 and 3000.
  */
 export const charactersPlugin = definePlugin({

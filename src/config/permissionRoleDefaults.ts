@@ -25,6 +25,8 @@ export const BUILT_IN_ROLE_GRANTS: Record<BuiltInTier, string[]> = {
     "birthdays.can_view",
     // quizzes (taking quizzes, own results, leaderboards)
     "quizzes.can_take",
+    // minigames (opening and playing them)
+    "minigames.can_play",
     // team_control (the roster and staff profiles, and rating staff)
     "team_control.can_view_team",
     "team_control.can_rate",

@@ -6,7 +6,7 @@ import { zPluginSection } from "./pluginSection.js";
 export const IMAGE_SOURCES = ["anime", "blahaj", "cat", "dog", "fox", "duck", "capybara", "bird"] as const;
 export type ImageSource = (typeof IMAGE_SOURCES)[number];
 
-/** Free-tier cap. Dreamliner One servers get ONE_IMAGE_DAILY_SENDS instead (see resolveMaxDailySends). */
+/** Free-tier cap. Premium servers get ONE_IMAGE_DAILY_SENDS instead (see resolveMaxDailySends). */
 export const FREE_IMAGE_DAILY_SENDS = 10;
 export const ONE_IMAGE_DAILY_SENDS = 50;
 
@@ -54,7 +54,7 @@ export const zImagesConfig = z.strictObject({
     .default([])
     .describe(
       `Daily image sends. Each one posts a fresh image into its channel once a day. Free servers run the ` +
-        `first ${FREE_IMAGE_DAILY_SENDS}, Dreamliner One servers up to ${ONE_IMAGE_DAILY_SENDS}.`,
+        `first ${FREE_IMAGE_DAILY_SENDS}, Premium servers up to ${ONE_IMAGE_DAILY_SENDS}.`,
     ),
 });
 

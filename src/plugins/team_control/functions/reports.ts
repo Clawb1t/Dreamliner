@@ -56,7 +56,7 @@ export function reportFor(guild: Guild, config: TeamControlConfig, one: boolean,
   return { range, members: summarizeTeam(guild.id, config, range, one) };
 }
 
-/** Scheduled reports (Dreamliner One): posts last period's report once, after it ends. */
+/** Scheduled reports (Premium): posts last period's report once, after it ends. */
 export async function postScheduledReport(client: Client, guild: Guild, guildConfig: GuildConfig, config: TeamControlConfig, one: boolean): Promise<boolean> {
   if (!config.activity.enabled || !config.activity.scheduled_reports) return false;
   const channelId = channelOr(config, config.activity.report_channel_id);

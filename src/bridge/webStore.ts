@@ -258,17 +258,17 @@ export async function purchaseWebStoreProduct(
 
   if (product.type === "one_days") {
     const guildId = typeof request.input.guildId === "string" ? request.input.guildId : "";
-    if (!guildId) return { ok: false, status: 400, error: "Pick a server to add Dreamliner One to." };
+    if (!guildId) return { ok: false, status: 400, error: "Pick a server to add Premium to." };
     const guild = client.guilds.cache.get(guildId);
     if (!guild) return { ok: false, status: 404, error: "Dreamliner isn't in that server." };
     if (!(await canManage(guild, userId))) {
-      return { ok: false, status: 403, error: "You need Manage Server in that server to add Dreamliner One to it." };
+      return { ok: false, status: 403, error: "You need Manage Server in that server to add Premium to it." };
     }
     if (await getActiveDiscordEntitlement(guildId)) {
       return {
         ok: false,
         status: 409,
-        error: "That server already has a Dreamliner One subscription, so credits can't add to it.",
+        error: "That server already has a Premium subscription, so credits can't add to it.",
       };
     }
   }
@@ -295,7 +295,7 @@ export async function purchaseWebStoreProduct(
   }
 }
 
-/** The pre-catalog purchase: days of Dreamliner One for a server. */
+/** The pre-catalog purchase: days of Premium for a server. */
 export async function purchaseWebStoreOne(
   client: Client,
   userId: string,

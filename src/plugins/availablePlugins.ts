@@ -41,6 +41,7 @@ import { economyPlugin } from "../plugins/economy/index.js";
 import { ticketsPlugin } from "../plugins/tickets/index.js";
 import { giveawaysPlugin } from "../plugins/giveaways/index.js";
 import { quizzesPlugin } from "../plugins/quizzes/index.js";
+import { minigamesPlugin } from "../plugins/minigames/index.js";
 import { socialPlugin } from "../plugins/social/index.js";
 import { blueskyPlugin } from "../plugins/bluesky/index.js";
 import { imagesPlugin } from "../plugins/images/index.js";
@@ -100,6 +101,7 @@ export const availablePlugins: DreamlinerPlugin[] = [
   ticketsPlugin,
   giveawaysPlugin,
   quizzesPlugin,
+  minigamesPlugin,
   socialPlugin,
   blueskyPlugin,
   imagesPlugin,

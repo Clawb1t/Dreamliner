@@ -44,15 +44,15 @@ above every rank role, and the actor must be able to give the role themselves. D
 suspended roles are handed out automatically, so they must be below Dreamliner and have no staff
 permissions (the dashboard warns when one doesn't qualify).
 
-## Dreamliner One
+## Premium
 
 Free: up to 10 ranks, 3 shift types, 10 checklist items, a 90-day history window in commands and on the
 dashboard (data is kept 400 days), and manual reports with `/team report`.
 
-Dreamliner One: up to 25 ranks, 15 shift types, 40 checklist items, unlimited history (kept 3 years),
+Premium: up to 25 ranks, 15 shift types, 40 checklist items, unlimited history (kept 3 years),
 **points mode** (weighted points per metric with a points quota per rank), **scheduled reports** posted
-at the end of every period, and CSV export of activity. A config saved with One-only values stays valid
-without One; the extra values are simply ignored.
+at the end of every period, and CSV export of activity. A config saved with Premium-only values stays valid
+without Premium; the extra values are simply ignored.
 
 ## Commands
 
@@ -89,7 +89,7 @@ plugins:
           name: Trial Mod
           role_id: "111111111111111111"
           quota: { shift_hours: 2, mod_actions: 5, tickets: 0, messages: 0, voice_hours: 0 }
-          points_quota: 0          # points mode only (Dreamliner One)
+          points_quota: 0          # points mode only (Premium)
         - id: mod
           name: Moderator
           role_id: "222222222222222222"
@@ -138,8 +138,8 @@ plugins:
         staff_channel_ids: []      # empty = staff messages aren't counted
         inactivity_days: 7         # 0 = off
         report_channel_id: null
-        scheduled_reports: false   # Dreamliner One
-        points_mode: false         # Dreamliner One
+        scheduled_reports: false   # Premium
+        points_mode: false         # Premium
         weights: { shift_hour: 10, mod_action: 2, ticket: 3, message: 0.1, voice_hour: 2 }
       roster: { enabled: false, channel_id: null, show_buttons: true, title: Team roster }
       kiosk:

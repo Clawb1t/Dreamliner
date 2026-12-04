@@ -34,7 +34,7 @@ after(() => {
   }
 });
 
-// No guilds cached: Dreamliner One is only ever reached by hand assignment here.
+// No guilds cached: Premium is only ever reached by hand assignment here.
 const client = { guilds: { cache: new Map() } } as unknown as Client;
 
 function pngDataUrl(color: string): string {
@@ -93,7 +93,7 @@ describe("images", () => {
     assert.equal(ok.contentType, "image/png");
   });
 
-  it("ships the Dreamliner One art and never serves unknown files", async () => {
+  it("ships the Premium art and never serves unknown files", async () => {
     const image = findBadgeImage("dreamliner_one", null);
     assert.ok(image);
     const loaded = await badges.loadBadgeImage(image.key);

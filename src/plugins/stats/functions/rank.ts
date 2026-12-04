@@ -57,7 +57,7 @@ async function progressionIconBuffers(
 ): Promise<Array<{ image: Buffer; accentTint?: boolean }>> {
   const images = await Promise.all(badges.map((badge) => loadBadgeImage(badge.imageKey).catch(() => null)));
   // Art that has gone missing since the badge list was read is just left off the card. The
-  // Dreamliner One bolt is drawn in the user's accent, like on the site (and /profile).
+  // Premium bolt is drawn in the user's accent, like on the site (and /profile).
   return badges.flatMap((badge, index) => {
     const image = images[index];
     return image ? [{ image: image.buffer, accentTint: badge.id === "dreamliner_one" }] : [];

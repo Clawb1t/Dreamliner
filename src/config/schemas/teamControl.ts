@@ -16,7 +16,7 @@ export const TEAM_KIOSK_CLOCK_FORMATS = ["auto", "12h", "24h"] as const;
 
 const colorInt = (help: string, fallback: number) => z.number().int().min(0).max(0xffffff).default(fallback).describe(help);
 
-/** The most anything can be with Dreamliner One. Free servers get lower limits at runtime (see
+/** The most anything can be with Premium. Free servers get lower limits at runtime (see
  *  the plugin's oneGate.ts), so a config saved while One was active never fails validation. */
 export const TEAM_MAX_RANKS = 25;
 export const TEAM_MAX_SHIFT_TYPES = 15;
@@ -51,7 +51,7 @@ export const zTeamRank = z.strictObject({
       voice_hours: quotaNumber(500, "Hours in voice per period."),
     })
     .default({}),
-  points_quota: z.number().min(0).max(100_000).default(0).describe("Points needed per period in points mode (Dreamliner One). 0 = none."),
+  points_quota: z.number().min(0).max(100_000).default(0).describe("Points needed per period in points mode (Premium). 0 = none."),
 });
 
 export const zTeamControlConfig = z.strictObject({
@@ -136,8 +136,8 @@ export const zTeamControlConfig = z.strictObject({
       staff_channel_ids: z.array(z.string()).max(50).default([]).describe("Channels whose messages count as staff messages."),
       inactivity_days: z.number().int().min(0).max(60).default(7).describe("Alert after this many days without activity. 0 = off."),
       report_channel_id: nullableChannelId("Channel activity reports are posted in."),
-      scheduled_reports: z.boolean().default(false).describe("Post a report at the end of every period (Dreamliner One)."),
-      points_mode: z.boolean().default(false).describe("Measure quotas in weighted points instead of per-metric targets (Dreamliner One)."),
+      scheduled_reports: z.boolean().default(false).describe("Post a report at the end of every period (Premium)."),
+      points_mode: z.boolean().default(false).describe("Measure quotas in weighted points instead of per-metric targets (Premium)."),
       show_overturned_cases: z
         .boolean()
         .default(false)

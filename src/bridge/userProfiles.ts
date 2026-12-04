@@ -15,6 +15,7 @@ import {
   birthdayWishes,
   userBirthdays,
   guildBirthdays,
+  wordlinerPlays,
   memberIdentity,
   reminders,
   reviews,
@@ -306,6 +307,14 @@ export async function previewUserPersonalData(userId: string): Promise<UserDataI
       ),
     },
     {
+      key: "wordliner",
+      label: "Wordliner",
+      description: "Your daily Wordliner games: your guesses, results, streaks and shares.",
+      total: countRows(() =>
+        db.select({ total: count() }).from(wordlinerPlays).where(eq(wordlinerPlays.userId, userId)).get(),
+      ),
+    },
+    {
       key: "bluesky_account",
       label: "Bluesky connection",
       description:
@@ -494,8 +503,8 @@ export async function previewUserPersonalData(userId: string): Promise<UserDataI
     },
     {
       key: "one_gift_redemptions",
-      label: "Dreamliner One gifts",
-      description: "Which server you redeemed each Dreamliner One gift link on. The server keeps its days; erasing removes your name from the redemption.",
+      label: "Premium gifts",
+      description: "Which server you redeemed each Premium gift link on. The server keeps its days; erasing removes your name from the redemption.",
       total: import("./oneGifts.js").then((m) => m.countUserGiftRedemptions(userId)),
     },
     {
@@ -542,12 +551,12 @@ export async function previewUserPersonalData(userId: string): Promise<UserDataI
       {
         label: "Store credits",
         description:
-          "Your top.gg votes, credits, Miles and store purchases (Dreamliner One and the cosmetics you own) are kept as transaction records, so the same vote or purchase can never be paid out twice.",
+          "Your top.gg votes, credits, Miles and store purchases (Premium and the cosmetics you own) are kept as transaction records, so the same vote or purchase can never be paid out twice.",
       },
       {
-        label: "Dreamliner One billing",
+        label: "Premium billing",
         description:
-          "Subscriptions bought on the website are billing records, so they're kept. Payments are processed by Stripe, which keeps invoices for accounting. Once nothing is live, the link between your Discord account and those records is removed. A live subscription stays linked so its servers keep One; cancel it in Manage billing first.",
+          "Subscriptions bought on the website are billing records, so they're kept. Payments are processed by Stripe, which keeps invoices for accounting. Once nothing is live, the link between your Discord account and those records is removed. A live subscription stays linked so its servers keep Premium; cancel it in Manage billing first.",
       },
       {
         label: "Message content retention",
@@ -609,6 +618,7 @@ export async function deleteUserPersonalData(userId: string): Promise<DeleteUser
   );
   await wipe("birthday", db.delete(userBirthdays).where(eq(userBirthdays.userId, userId)).returning());
   await wipe("guild_birthdays", db.delete(guildBirthdays).where(eq(guildBirthdays.userId, userId)).returning());
+  await wipe("wordliner", db.delete(wordlinerPlays).where(eq(wordlinerPlays.userId, userId)).returning());
   await wipe(
     "birthday_optouts",
     db.delete(birthdayOptouts).where(eq(birthdayOptouts.userId, userId)).returning(),
@@ -705,11 +715,11 @@ export async function deleteUserPersonalData(userId: string): Promise<DeleteUser
   deleted.bluesky_account = (await disconnectBluesky(userId)) ? 1 : 0;
   deleted.bluesky_actions = Number(actions?.total ?? 0);
 
-  // Dreamliner One on the web: billing records stay (Stripe keeps the invoices), but the link to
+  // Premium on the web: billing records stay (Stripe keeps the invoices), but the link to
   // this account is removed once no subscription is live. A live one keeps its link so its seats
   // keep working; it can be cancelled from Manage billing first.
   deleted.one_billing_link = (await import("../core/billing/stripeOne.js")).anonymiseStripeBilling(userId).anonymised;
-  // Dreamliner One gift links: the server keeps its days and the link keeps its use; who redeemed
+  // Premium gift links: the server keeps its days and the link keeps its use; who redeemed
   // it is removed.
   deleted.one_gift_redemptions = (await import("./oneGifts.js")).anonymiseUserGiftRedemptions(userId);
 

@@ -814,7 +814,7 @@ export type RankCardRow = {
   /** Displayed badges, in order — at most 3 are drawn, matching the site. */
   badges?: RankCardBadge[];
   /** Progression badge art (SVG/PNG buffers), drawn as bare icons right after the name.
-   *  `accentTint` recolors single-color art (the Dreamliner One bolt) in the card's accent, the
+   *  `accentTint` recolors single-color art (the Premium bolt) in the card's accent, the
    *  same color as the "% of server traffic" text, as the site does. */
   progressionIcons?: Array<{ image: Buffer; accentTint?: boolean }>;
   /** Equipped store cosmetics (background, glow, frame, name font/colour, title, icon, bar). */
@@ -833,7 +833,7 @@ export async function loadImageMaybeDataUri(url: string) {
   return loadImageSafe(url);
 }
 
-/** Single-color art (like the Dreamliner One bolt) redrawn in `color`, fitted into a square. */
+/** Single-color art (like the Premium bolt) redrawn in `color`, fitted into a square. */
 export function tintedImage(image: import("@napi-rs/canvas").Image, color: string, size: number): import("@napi-rs/canvas").Canvas {
   const canvas = createCanvas(size, size);
   const ctx = canvas.getContext("2d");

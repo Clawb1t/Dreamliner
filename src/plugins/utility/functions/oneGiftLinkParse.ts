@@ -1,5 +1,5 @@
 /**
- * Pure helpers for Dreamliner One gift link cards (oneGiftLinks.ts): finding gift codes in a
+ * Pure helpers for Premium gift link cards (oneGiftLinks.ts): finding gift codes in a
  * message and remembering which ones a channel has already seen. No Discord or database imports,
  * so they're cheap to unit-test.
  */

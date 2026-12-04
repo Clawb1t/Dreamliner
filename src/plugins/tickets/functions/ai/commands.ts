@@ -30,8 +30,8 @@ export async function handleTicketAiCommand(ctx: SlashCommandContext, sub: strin
         `Background learning: ${usage.background.used} / ${usage.background.limit}`,
         `Resets <t:${resets}:R>.`,
         usage.oneActive
-          ? "This server has Dreamliner One: 1,000 AI replies a day."
-          : "Free servers get 20 AI replies a day. Dreamliner One raises that to 1,000.",
+          ? "This server has Premium: 1,000 AI replies a day."
+          : "Free servers get 20 AI replies a day. Premium raises that to 1,000.",
         pluginConfig.ai_responder.enabled ? "" : "The AI Responder is turned off for this server.",
       ]
         .filter(Boolean)

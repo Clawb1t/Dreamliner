@@ -295,7 +295,7 @@ describe("runDreamCommandAutopilot gate", () => {
     assert.equal((await getAiGateStatus(guildId)).freeUsesRemaining, AI_FREE_USES_LIMIT);
   });
 
-  it("refuses once the free uses are gone (Dreamliner One required)", async () => {
+  it("refuses once the free uses are gone (Premium required)", async () => {
     const guildId = "100000000000000015";
     const { consumeAiGate } = await import("./gate.js");
     for (let i = 0; i < AI_FREE_USES_LIMIT; i += 1) await consumeAiGate(guildId);

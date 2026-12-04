@@ -9,7 +9,7 @@ import { capMap } from "../../../../core/mapPrune.js";
 import { getUsage, refundUsage, takeUsage, usageDay } from "./store.js";
 
 /**
- * Daily limits for the AI Responder: 20 replies a day, or 1000 with Dreamliner One (per UTC day).
+ * Daily limits for the AI Responder: 20 replies a day, or 1000 with Premium (per UTC day).
  * Background work (Autotrain, learning from staff) has its own smaller budget so it never eats
  * into the replies members see.
  */

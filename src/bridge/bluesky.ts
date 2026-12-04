@@ -253,7 +253,7 @@ export async function createBridgeBlueskyFeed(
       ok: false,
       error: oneActive
         ? `This server already follows ${maxFeeds} Bluesky accounts. Remove one first.`
-        : `This server already follows ${maxFeeds} Bluesky accounts on the free plan. Remove one, or get Dreamliner One for up to ${ONE_FEEDS_LIMIT}.`,
+        : `This server already follows ${maxFeeds} Bluesky accounts on the free plan. Remove one, or get Premium for up to ${ONE_FEEDS_LIMIT}.`,
       status: 400,
     };
   }
@@ -477,7 +477,7 @@ export async function searchBridgeBlueskyActors(
 // Import from a list or starter pack
 // ---------------------------------------------------------------------------------------------
 
-/** Members read from one list or starter pack at most (above the Dreamliner One feed cap on purpose). */
+/** Members read from one list or starter pack at most (above the Premium feed cap on purpose). */
 const IMPORT_MEMBER_CAP = 150;
 
 export type BridgeBlueskyImportPreview = {
@@ -581,7 +581,7 @@ export async function importBridgeBlueskyFeeds(
         ok: false,
         error: oneActive
           ? `This server already follows ${maxFeeds} Bluesky accounts. Remove some first.`
-          : `This server already follows ${maxFeeds} Bluesky accounts on the free plan. Remove some, or get Dreamliner One for up to ${ONE_FEEDS_LIMIT}.`,
+          : `This server already follows ${maxFeeds} Bluesky accounts on the free plan. Remove some, or get Premium for up to ${ONE_FEEDS_LIMIT}.`,
         status: 400,
       };
     }

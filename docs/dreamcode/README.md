@@ -3,7 +3,7 @@
 Guild slash commands built on the dashboard like a shortcut: a command has typed **options**, **access rules**, **cooldowns / daily limits**, and an ordered list of **steps**. Steps are actions (reply, give a role, create a channel, random image...) or blocks with nested steps (If, Repeat, Random branch, Buttons, Menu, Form). Code: `src/plugins/dream_commands/` (`engine/` is the builder runtime).
 
 ## Limits
-- 25 commands per server, 100 with Dreamliner One (Discord's guild limit is 100; Dreamliner registers no other guild commands). Commands over the cap stay saved but aren't registered (dashboard shows "over the limit").
+- 25 commands per server, 100 with Premium (Discord's guild limit is 100; Dreamliner registers no other guild commands). Commands over the cap stay saved but aren't registered (dashboard shows "over the limit").
 - Per program: 120 steps, nesting depth 6, 64 KB JSON, 25 options.
 - Per run: 50 executed steps, 25 s of work (waits excluded), 25 Discord API calls, 3 created channels/roles/threads, 3 DMs, 15 minutes of waiting in total. Repeat ≤ 10, for-each ≤ 25.
 - Per server: 20 created channels/roles/threads per hour, 5 concurrent runs, 60 runs/minute; per user 10 runs/minute. 500 stored follow-ups, 100 paused runs.

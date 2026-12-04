@@ -29,7 +29,7 @@ These routes **replace** every `/bridge/guilds/:id/social/*` route (`resolve`, `
 - **Rate limits**: the bridge's per-user buckets apply (reads: `GET` and `POST /feeds/preview`;
   writes: create/update/delete/bulk; `POST /feeds/:id/test` uses the small "send" bucket). On top of
   that, previews are capped at 30/min and searches at 90/min per user (`429`, code `rate_limited`).
-- The feed cap comes from the bot: `maxFeeds` in `GET /feeds` (10 free, 50 with Dreamliner One),
+- The feed cap comes from the bot: `maxFeeds` in `GET /feeds` (10 free, 50 with Premium),
   shared by every feed type. Don't hard-code it.
 
 ### Errors

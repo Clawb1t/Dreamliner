@@ -197,7 +197,7 @@ async function create(r: CommandsRequest, rawName: unknown, program: unknown, en
   if (await getDreamCommand(r.guild.id, name)) return bad(`/${name} already exists.`, 409, { issues: [{ path: "name", stepId: null, message: "A command with this name already exists." }] });
   const cap = commandCap(await guildHasOne(r.guild.id));
   if ((await countDreamCommands(r.guild.id)) >= cap) {
-    return bad(cap < 100 ? `This server has ${cap} custom commands, the free limit. Dreamliner One raises it to 100.` : `This server has ${cap} custom commands, the most Discord allows.`, 400, { code: "cap" });
+    return bad(cap < 100 ? `This server has ${cap} custom commands, the free limit. Premium raises it to 100.` : `This server has ${cap} custom commands, the most Discord allows.`, 400, { code: "cap" });
   }
   const check = await checkSave(r.guild, r.userId, program);
   if (!check.ok) return check.reply;

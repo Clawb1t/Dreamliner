@@ -1,23 +1,23 @@
-# Dreamliner One gift links and the claim window: shared contract (bot + website)
+# Premium gift links and the claim window: shared contract (bot + website)
 
 Copy rules: calm, British spelling, no exclamation marks, no em dashes.
 
 ## What it is
 
 - **Gift links:** platform superusers (the people `isDashboardSuperuser` allows) create links that give
-  Dreamliner One to a server.
+  Premium to a server.
   - Each link has a length (days, 1 to 3650, or "forever"), a number of uses (1 to 1000, default 1),
     an optional expiry date, and an optional private note.
   - The link is `https://<site>/gift/<code>`. The code is 20+ random URL-safe characters, and only a
     hash is stored.
   - Opening it shows the **claim window**: a gift-unwrapping animation, then "Choose a server".
-    Redeeming gives that server One for the gift's length.
+    Redeeming gives that server Premium for the gift's length.
   - The redeemer must be signed in and have Manage Server (or Administrator) on the server they
     pick, and Dreamliner must be in it. Each user can redeem a given link once.
-  - A server that already has One gets the days added on top where the source allows it. If it has
-    One for good (forever), the window says so and the gift isn't used up.
+  - A server that already has Premium gets the days added on top where the source allows it. If it has
+    Premium for good (forever), the window says so and the gift isn't used up.
 - **Claim window after a web purchase:** after a successful Stripe checkout the buyer lands on the
-  **same claim window** (same animation, "Dreamliner One is yours"). They pick a server for each seat
+  **same claim window** (same animation, "Premium is yours"). They pick a server for each seat
   they bought (seats a checkout already auto-assigned show as done), instead of being sent to
   Settings › Billing. Settings › Billing still works for changes later.
 
@@ -30,8 +30,8 @@ Copy rules: calm, British spelling, no exclamation marks, no em dashes.
 - `one_gift_redemptions`:
   - `link_id`, `user_id`, `guild_id`, `redeemed_at`
   - Unique (`link_id`, `user_id`).
-- Grants go through the existing Dreamliner One storage in `src/bridge/dreamlinerOne.ts` (the
-  "grant" source or the closest existing fit), so every One check, badge and the admin list see them
+- Grants go through the existing Premium storage in `src/bridge/dreamlinerOne.ts` (the
+  "grant" source or the closest existing fit), so every Premium check, badge and the admin list see them
   with no special cases. Record the source as a gift so the admin list can say "Gift".
 
 ## Bridge API (Bearer secret; the website passes the signed-in user's id from its session)
@@ -42,13 +42,13 @@ Copy rules: calm, British spelling, no exclamation marks, no em dashes.
 | `GET /bridge/one/gifts?actorId=` | | Superuser only. `{gifts: GiftAdmin[]}`, newest first. |
 | `POST /bridge/one/gifts/:id/revoke` | `{actorId}` | Superuser only. |
 | `GET /bridge/one/gifts/lookup?code=&userId=` | | Public state for the claim window: `{state: "ok"\|"used_up"\|"expired"\|"revoked"\|"not_found"\|"already_redeemed", days, expiresAt}`. Never reveals the creator or note. Rate limited per user and per code. |
-| `POST /bridge/one/gifts/redeem` | `{code, userId, guildId}` | Checks the state, Manage Server live (as Stripe seat assignment does), bot presence and One for good. Grants, records the redemption and increments uses in one transaction. Returns `{ok: true, guildId, expiresAt}` or `{error, code: "forever"\|"not_manager"\|"not_in_server"\|...}`. |
+| `POST /bridge/one/gifts/redeem` | `{code, userId, guildId}` | Checks the state, Manage Server live (as Stripe seat assignment does), bot presence and Premium for good. Grants, records the redemption and increments uses in one transaction. Returns `{ok: true, guildId, expiresAt}` or `{error, code: "forever"\|"not_manager"\|"not_in_server"\|...}`. |
 
 `GiftAdmin` = `{id, days, maxUses, uses, expiresAt, revokedAt, note, createdAt, createdBy, redemptions: [{userId, guildId, redeemedAt}]}`.
 
 ### Details settled while building the bot side (migration 0170, `src/bridge/oneGifts.ts`)
 
-- **New source kind `"gift"`.** One status `sources[].kind` can now be `"gift"` as well as
+- **New source kind `"gift"`.** Premium status `sources[].kind` can now be `"gift"` as well as
   `"discord" | "web" | "credits" | "grant"`. A redeemed gift writes the grant row with the note
   `"Gift"`, and that row reports `kind: "gift"` (label it "Gift") in the admin list, public status
   and the store's server picker. Gift days added on top of an already active grant keep that
@@ -64,7 +64,7 @@ Copy rules: calm, British spelling, no exclamation marks, no em dashes.
   `expired` 410, `used_up` 409, `already_redeemed` 409, `forever` 409, `not_manager` 403,
   `not_in_server` 404. Rate limits answer 429 with `retryAfter` (seconds) and a `Retry-After` header.
 - Create errors are 400 `{error}`; `expiresAt` must be in the future; `note` is trimmed to 500 characters.
-- A server with One through a Discord or web subscription (but no forever grant) can still take a
+- A server with Premium through a Discord or web subscription (but no forever grant) can still take a
   gift: the gift's days go on the grant row alongside it.
 
 Seat assignment for the post-checkout claim window reuses the existing Stripe seat routes
@@ -74,7 +74,7 @@ No new bot routes are needed for it.
 ## Gift link cards in Discord (utility plugin, `src/plugins/utility/functions/oneGiftLinks.ts`)
 
 - Posting a gift link (`dreamliner.site`, `www.dreamliner.site` or the dev site host) in a server
-  channel gets a reply with an embed (the Dreamliner logo emoji, the gift's length and what One
+  channel gets a reply with an embed (the Dreamliner logo emoji, the gift's length and what Premium
   includes) and a "Claim for this server" button (`onegift:claim:<code>`). At most
   3 links per message; bots, webhooks and system messages are ignored; a channel ignores a repeat of
   the same code for 10 minutes.

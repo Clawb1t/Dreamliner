@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import { createCanvas, GlobalFonts, Path2D, type SKRSContext2D } from "@napi-rs/canvas";
 
 /**
- * The Dreamliner One gift card image, in the spirit of Discord's Nitro gift card: the website's One
+ * The Premium gift card image, in the spirit of Discord's Nitro gift card: the website's One
  * gradient (deep navy, a blurple wash and a violet accent, as on the claim window's left pane), the
- * One bolt in a soft tile on the left, then the eyebrow, "Dreamliner One" and the length. Claimed,
+ * One bolt in a soft tile on the left, then the eyebrow, "Premium" and the length. Claimed,
  * used up, expired and withdrawn states are drawn in; the preview card carries a "Preview" tag.
  *
  * 550x180 logical at 2x (a 1100x360 PNG), rounded with a transparent outside. Flat colours, no
@@ -198,12 +198,12 @@ function draw(ctx: SKRSContext2D, input: GiftCardInput): void {
   ctx.font = font("semi", 11);
   setSpacing(ctx, 1.6);
   ctx.fillStyle = "#b8bdfa";
-  ctx.fillText("A DREAMLINER ONE GIFT", left, 46);
+  ctx.fillText("A DREAMLINER GIFT", left, 46);
   setSpacing(ctx, 0);
 
   ctx.font = font("bold", 31);
   ctx.fillStyle = done ? "rgba(255, 255, 255, 0.72)" : "#ffffff";
-  ctx.fillText("Dreamliner One", left, 84);
+  ctx.fillText("Premium", left, 84);
 
   ctx.font = font("semi", 17);
   ctx.fillStyle = done ? "rgba(215, 218, 255, 0.6)" : "#d7daff";

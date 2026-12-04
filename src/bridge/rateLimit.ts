@@ -79,7 +79,7 @@ const USER_BUCKETS = {
   search: new SlidingWindowLimiter(90, MINUTE),
   /** Dreamliner Wrapped: a year of per-user aggregates whenever the cache is cold. */
   wrapped: new SlidingWindowLimiter(30, MINUTE),
-  /** Stripe Checkout and Customer Portal sessions (Dreamliner One on the web). */
+  /** Stripe Checkout and Customer Portal sessions (Premium on the web). */
   billing: new SlidingWindowLimiter(20, 10 * MINUTE),
   /** Clips v2 writes: edits and re-renders, reactions, favourites, collections, opt-out. */
   clips: new SlidingWindowLimiter(120, MINUTE),
@@ -183,7 +183,7 @@ export function bridgeRateLimit(method: string, url: URL): number | null {
 export const clipPasswordFailures = new SlidingWindowLimiter(20, 10 * MINUTE);
 
 /**
- * Dreamliner One gift links (oneGifts.ts): the claim window's lookup and redeem, per signed-in user
+ * Premium gift links (oneGifts.ts): the claim window's lookup and redeem, per signed-in user
  * and per code (hashed), on top of the user buckets above. Codes are long and random, so this only
  * keeps a script from hammering one link or one account.
  */

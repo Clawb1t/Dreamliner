@@ -14,7 +14,7 @@ By inviting Dreamliner to a server, using its commands or dashboard, visiting dr
 
 This Policy applies to:
 
-- **Server owners and administrators** who invite Dreamliner, configure it, subscribe to Dreamliner One, or manage its dashboard for a server
+- **Server owners and administrators** who invite Dreamliner, configure it, subscribe to Premium, or manage its dashboard for a server
 - **Moderators and staff** who are granted elevated permissions inside Dreamliner
 - **Members** of any server where Dreamliner is present, whether or not they ever run a command
 - **Visitors** to dreamliner.site, including anyone completing a Passport verification, viewing public stats pages, or browsing documentation
@@ -82,6 +82,7 @@ Depending on which plugins a server has enabled, we may create and store:
 - **Economy** balances, transaction history, and collectible card inventories, where the Economy plugin is enabled
 - **Custom voice preferences** (a chosen TTS voice) tied to a Discord user ID, where TTS is used
 - **Birthdays** a member chooses to share with `/birthday set` (day and month, and optionally birth year and timezone), the servers they asked not to be celebrated in, a record of each celebration (to celebrate once a year and remove the birthday role on time), and who pressed the birthday wish button
+- **Minigames** a member plays in Discord's Activities (currently Wordliner): their guesses for each daily word, whether they solved it, the server they first played that day's word from (so that server's "Today" list can show their squares, never their letters) and when they shared a result. Opening a minigame signs the member in with Discord's `identify` scope (user ID, username and avatar) only; the access token is held in memory for a short time and never stored
 - **Image and avatar fingerprints** (16-character perceptual hashes, see 3.4), never the underlying image
 - **Impersonation Detection watchlist entries** (a label, optionally a real member's Discord user ID kept live-synced, or a manual name and/or avatar fingerprint for a persona with no real account)
 - **Impersonation Detection alerts** (the flagged member's ID/username, which protected identity or watchlist entry it resembled, a name-similarity score and/or avatar fingerprint distance, what triggered the check, any automatic action taken, and staff resolution status)
@@ -119,15 +120,15 @@ Where a server enables the Passport plugin, a joining member is directed to a pu
 
 The result (pass/fail, and which roles were subsequently granted) is sent back to the bot and logged as a `passport_verify` or `passport_kick` event as described in section 3.3.
 
-### 3.7 Dreamliner One (premium subscriptions) and payments
+### 3.7 Premium subscriptions and payments
 
-Dreamliner One is a **per-server subscription** sold and billed entirely through **Discord's own monetization system** (a Discord "SKU"). **We do not process, receive, or store your payment card number, billing address, or any other payment instrument.** Discord is the payment processor and merchant of record for these subscriptions; Discord's own Privacy Policy and billing terms govern that transaction. We only receive a subscription **status** (active/inactive, and which server it applies to) from Discord's API, which we use to enable or disable premium-gated features for that server.
+Premium is a **per-server subscription** sold and billed entirely through **Discord's own monetization system** (a Discord "SKU"). **We do not process, receive, or store your payment card number, billing address, or any other payment instrument.** Discord is the payment processor and merchant of record for these subscriptions; Discord's own Privacy Policy and billing terms govern that transaction. We only receive a subscription **status** (active/inactive, and which server it applies to) from Discord's API, which we use to enable or disable premium-gated features for that server.
 
 Billing questions, invoices, refunds, and payment disputes must be directed to Discord, not to us; see section 10 of the [Terms of Service](terms-of-service.md).
 
 ### 3.8 Custom bot branding submissions (human review)
 
-Where a Dreamliner One server submits a custom bot avatar, banner, or display name style through the Custom Branding feature, the submitted image is queued and **reviewed by a human Dreamliner operator** before it is applied, to screen for NSFW content, hateful or extremist imagery, impersonation of real people or brands, and other policy violations. Submitted images are retained for as long as necessary to complete that review and to keep a record of what was approved or rejected, and may be viewed by Dreamliner operators performing that review.
+Where a Premium server submits a custom bot avatar, banner, or display name style through the Custom Branding feature, the submitted image is queued and **reviewed by a human Dreamliner operator** before it is applied, to screen for NSFW content, hateful or extremist imagery, impersonation of real people or brands, and other policy violations. Submitted images are retained for as long as necessary to complete that review and to keep a record of what was approved or rejected, and may be viewed by Dreamliner operators performing that review.
 
 ### 3.9 Third-party services our features call out to
 
@@ -141,7 +142,7 @@ A small number of features send limited, feature-specific data to third-party AP
 | **Tickets AI Responder** (only on servers that turn it on) | OpenAI | For each AI reply: the ticket's messages and form answers, the opening member's display name, join date, account age and roles, their recent ticket history and (only if the server enables it) their recent moderation cases without the moderator's identity, plus the server's public channel, role and category names and its knowledge base. When a ticket closes, its transcript is sent once to extract reusable answers. If Autotrain is on, recent messages from the channels the server picked are sent to extract short facts; only the facts are stored by Dreamliner, not the messages |
 | **Switch** (importing a setup from MEE6 or Dyno) | OpenAI, and MEE6's public leaderboard | Screenshots an admin uploads of their MEE6 or Dyno dashboard are sent to OpenAI through Autopilot to read the settings, and are not stored by Dreamliner. For MEE6 Levels, Dreamliner reads the server's public MEE6 leaderboard (member IDs and XP) and keeps only the resulting message progress |
 | **Bluesky** (feeds, profiles, link cards) | Bluesky's public API and Jetstream event stream | The Bluesky handles/accounts your server follows or that a member looks up; no Discord data is sent |
-| **Store credits** (votes for Dreamliner, spent on Dreamliner One) | top.gg | Nothing is sent to top.gg. top.gg tells Dreamliner when someone votes (their Discord ID and the time), and Dreamliner reads its own vote history from top.gg so members can claim past votes. Dreamliner keeps each vote, the credits it paid, and any Dreamliner One days bought with them. 12 hours after a vote, Dreamliner DMs the voter a reminder that they can vote again, unless they turned reminders off (from the DM or Account → Store), and keeps that on/off choice |
+| **Store credits** (votes for Dreamliner, spent on Premium) | top.gg | Nothing is sent to top.gg. top.gg tells Dreamliner when someone votes (their Discord ID and the time), and Dreamliner reads its own vote history from top.gg so members can claim past votes. Dreamliner keeps each vote, the credits it paid, and any Premium days bought with them. 12 hours after a vote, Dreamliner DMs the voter a reminder that they can vote again, unless they turned reminders off (from the DM or Account → Store), and keeps that on/off choice |
 | **Bluesky account connection** (likes, reposts, follows) | The member's own Bluesky server (PDS) and authorization server, via AT Protocol OAuth | Only the like, repost or follow the member asked for, sent from their connected account. Dreamliner stores the account's handle and DID, an encrypted session token, and a record of the likes/reposts/follows it made so they can be undone. It never sees the member's Bluesky password |
 | **Text-to-speech** (`/tts`) | None. Voice synthesis runs locally on our own infrastructure via the open-source Piper engine. Message text used for speech is **not** sent to any third-party voice/AI provider. | N/A |
 
@@ -168,7 +169,7 @@ We use the information described above to:
 - Detect, log, and (where configured) automatically act on rule violations, scam content, and impersonation attempts
 - Send command replies, embeds, DMs, and website pages requested by your interactions
 - Maintain moderation case history, identity history, and archives your staff rely on for ongoing server operations
-- Process and administer Dreamliner One subscriptions (limited to subscription status; see 3.7)
+- Process and administer Premium subscriptions (limited to subscription status; see 3.7)
 - Operate, secure, debug, and improve the Service, including diagnosing outages and abuse
 - Communicate with you about the Service, including changes to these policies, where appropriate
 - Comply with legal obligations and enforce our [Terms of Service](terms-of-service.md)
@@ -182,7 +183,7 @@ We use the information described above to:
 Where laws such as the EU/UK GDPR apply, we rely on one or more of the following legal bases:
 
 - **Legitimate interests** in operating, securing, and improving a moderation and community-management bot for servers that invited it, including detecting abuse, scams, and impersonation
-- **Contractual necessity** to provide the specific features an administrator has configured and to administer a Dreamliner One subscription
+- **Contractual necessity** to provide the specific features an administrator has configured and to administer a Premium subscription
 - **Consent**, where Discord's own framework or local law requires it for certain privileged data processing (for example, an administrator's decision to enable Message Content–dependent features, or a member's choice to use a feature that sends data to a third party under 3.9)
 - **Legal obligation**, where we must retain, disclose, or delete data as required by applicable law or a valid legal process
 
@@ -194,7 +195,7 @@ We may share information with the following categories of recipients, and for th
 
 | Recipient | Why |
 |-----------|-----|
-| **Discord** | All bot traffic and dashboard sign-in flows go through Discord's API; channel logs you configure are posted into Discord channels you choose; Discord alone processes Dreamliner One billing |
+| **Discord** | All bot traffic and dashboard sign-in flows go through Discord's API; channel logs you configure are posted into Discord channels you choose; Discord alone processes Premium billing |
 | **Every server running Automod's Image Scanning rule** | The scam-image fingerprint blocklist (see 3.4) is a single platform-wide list, not scoped to one server; adding an entry makes that fingerprint (never the image itself) checked against in every server with the rule enabled |
 | **Third-party APIs described in 3.9** | Only the specific, feature-scoped data described there (translation text, a configured YouTube channel handle, or an anonymous image request), and only when that specific feature is used |
 | **Hosting and infrastructure providers** | To run the bot process, database, and website that make up the Service |
@@ -222,6 +223,7 @@ Retention depends on the feature involved and on whether administrators or membe
 | **Clean/source archives** | Kept until deleted by operators (no automatic short TTL); message *content* inside them is redacted per the server's content retention setting above |
 | **Name / username history** | Kept while the related plugins remain in use and records are not cleared |
 | **Birthdays** | Until the member removes it with `/birthday remove` or erases their data. Celebration records are kept per server until the member erases their data |
+| **Minigames** | Kept so streaks and stats keep working, until the member erases their data |
 | **Member identity snapshots** | Kept while Member Identity is in use (latest snapshot per member per server) until overwritten or deleted |
 | **Leaderboard identity cache and built leaderboards** | Identities are refreshed about daily and deleted when you erase your data; built leaderboards are replaced every few minutes and dropped after 30 days without a rebuild |
 | **Stats & counters** | Kept as aggregate history until cleared or removed |
@@ -231,9 +233,9 @@ Retention depends on the feature involved and on whether administrators or membe
 | **Passport verification/session data** | Kept only as long as needed to complete verification and for a limited anti-abuse window afterward |
 | **Custom branding submissions under human review** | Kept for as long as needed to review, apply, or reject the submission, and to retain a record of that decision |
 | **Bluesky account connection** | Until the member disconnects it (Account → Connections or `/bluesky account`), erases their data, or the session expires on their Bluesky server. Disconnecting also revokes the session there |
-| **Store credits** (votes, credits, Dreamliner One purchases) | Kept as transaction records, including after a member erases their data, so the same vote can never be paid out twice. Included in the member's data download |
+| **Store credits** (votes, credits, Premium purchases) | Kept as transaction records, including after a member erases their data, so the same vote can never be paid out twice. Included in the member's data download |
 | **Bluesky post cards** (which Discord message shows which Bluesky post) | About **180 days**, then pruned |
-| **Dreamliner One subscription status** | Mirrors Discord's own subscription record; we do not separately retain historical billing data of our own |
+| **Premium subscription status** | Mirrors Discord's own subscription record; we do not separately retain historical billing data of our own |
 | **Publicly shared moderation cases** | A moderation case a server's staff explicitly marks public gets a shareable link showing that case's details, evidence, and any uploaded screenshots to anyone with the link, until staff unpublish it |
 
 We may retain limited records for a longer period where necessary for security investigations, dispute resolution, or legal compliance, even if that exceeds the typical periods above.

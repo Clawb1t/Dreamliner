@@ -4,7 +4,7 @@
 
 These Terms of Service (the "Terms") are a binding legal agreement between you and the operators of **Dreamliner** ("we," "us," "our," or the "Dreamliner operators") governing your access to and use of the Dreamliner Discord bot, the Dreamliner dashboard and website at dreamliner.site, and any related features, documentation, or services (collectively, the "Service").
 
-**By inviting Dreamliner to a Discord server, signing in to the dashboard, configuring the Service, subscribing to Dreamliner One, or otherwise using any part of the Service, you accept and agree to be bound by these Terms and by our [Privacy Policy](privacy-policy.md), which is incorporated into these Terms by reference.**
+**By inviting Dreamliner to a Discord server, signing in to the dashboard, configuring the Service, subscribing to Premium, or otherwise using any part of the Service, you accept and agree to be bound by these Terms and by our [Privacy Policy](privacy-policy.md), which is incorporated into these Terms by reference.**
 
 If you do not agree to every part of these Terms, you must not invite, configure, subscribe to, or otherwise use the Service, and you should remove Dreamliner from any server where it is present.
 
@@ -14,7 +14,7 @@ If you do not agree to every part of these Terms, you must not invite, configure
 
 Dreamliner is a hosted, third-party Discord bot and companion website that provides moderation, automated content and identity screening, role management, logging, engagement, scheduling, and related server-operations tooling for Discord servers (the "Service"). Server settings are managed primarily through a web dashboard, and additionally through YAML configuration and slash commands, all described in our documentation.
 
-Dreamliner also offers **Dreamliner One**, an optional, paid, per-server subscription that unlocks certain premium features, billed and administered entirely through Discord's own monetization system (see section 10).
+Dreamliner also offers **Premium**, an optional, paid, per-server subscription that unlocks certain extra features, billed and administered entirely through Discord's own monetization system (see section 10).
 
 The Service is provided **only** as the hosted instance operated by us and reachable through the official invite link and dreamliner.site. **Self-hosting, forking, or operating your own copy of any part of the Service is not authorized, supported, or covered by these Terms**, even where portions of the underlying source code are made available under an open-source license (see section 12).
 
@@ -128,13 +128,13 @@ Human review of submitted Custom Branding images, described in our Privacy Polic
 
 ---
 
-## 10. Dreamliner One and payments
+## 10. Premium and payments
 
-Dreamliner One is an optional, paid subscription tied to a specific Discord server, purchased and billed **exclusively through Discord's own guild-subscription/monetization system**. **We are not a party to the payment transaction, do not process or store your payment card or billing details, and are not the merchant of record.** Discord is solely responsible for billing, invoicing, tax handling, payment security, and refunds for Dreamliner One.
+Premium is an optional, paid subscription tied to a specific Discord server, purchased and billed **exclusively through Discord's own guild-subscription/monetization system**. **We are not a party to the payment transaction, do not process or store your payment card or billing details, and are not the merchant of record.** Discord is solely responsible for billing, invoicing, tax handling, payment security, and refunds for Premium.
 
 **Any billing dispute, refund request, failed payment, unauthorized charge, or similar payment issue must be directed to Discord**, through Discord's own support channels, and not to us. We will not be liable for any payment processing failure, billing error, unauthorized charge, or refund decision made by Discord.
 
-We may change which features are included in Dreamliner One, discontinue Dreamliner One entirely, or change its price (subject to Discord's own mechanisms for communicating pricing changes) at any time. If we discontinue a specific Dreamliner One feature, we do not guarantee any refund, credit, or other compensation, though we may, at our sole discretion, work with Discord where feasible to reduce disruption.
+We may change which features are included in Premium, discontinue Premium entirely, or change its price (subject to Discord's own mechanisms for communicating pricing changes) at any time. If we discontinue a specific Premium feature, we do not guarantee any refund, credit, or other compensation, though we may, at our sole discretion, work with Discord where feasible to reduce disruption.
 
 ---
 
@@ -214,7 +214,7 @@ We reserve the right, at our own expense, to assume the exclusive defense and co
 
 ## 20. Termination
 
-You may stop using the Service at any time by removing Dreamliner from your server, discontinuing use of its commands and dashboard, and (if applicable) canceling Dreamliner One through Discord.
+You may stop using the Service at any time by removing Dreamliner from your server, discontinuing use of its commands and dashboard, and (if applicable) canceling Premium through Discord.
 
 **We may suspend or terminate your, or your server's, access to all or part of the Service at any time, with or without notice, for any reason or no reason, in our sole discretion**, including but not limited to a suspected violation of these Terms, abuse of the Service or of Discord's platform, a request or requirement from Discord, or a legal requirement.
 

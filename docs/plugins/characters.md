@@ -52,7 +52,7 @@ Characters never talk in age-restricted (NSFW) channels.
 
 ## Limits
 
-| | Free | Dreamliner One |
+| | Free | Premium |
 |---|---|---|
 | Characters | 2 | 25 |
 | Replies per day (whole server, UTC day) | 100 | 3000 |

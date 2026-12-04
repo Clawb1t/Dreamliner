@@ -842,7 +842,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             const { revokeDreamlinerOne } = await import("./dreamlinerOne.js");
             const one = await revokeDreamlinerOne(guildId, userId);
             if (!one) {
-              sendJson(res, 404, { error: "No Dreamliner One subscription for that server." });
+              sendJson(res, 404, { error: "No Premium subscription for that server." });
               return;
             }
             sendJson(res, 200, { ok: true, one });
@@ -1611,7 +1611,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
-        // Dreamliner One gift links (oneGifts.ts, contract docs/one-gifts.md). Creating, listing and
+        // Premium gift links (oneGifts.ts, contract docs/one-gifts.md). Creating, listing and
         // revoking are superuser only; lookup and redeem serve the website's claim window, with the
         // signed-in user's id from its session.
         if (url.pathname === "/bridge/one/gifts/lookup" || url.pathname === "/bridge/one/gifts/redeem") {
@@ -1711,7 +1711,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
-        // Dreamliner One on the web (Stripe; webOneBilling.ts). The website verifies each webhook and
+        // Premium on the web (Stripe; webOneBilling.ts). The website verifies each webhook and
         // forwards a fresh subscription snapshot; the bot never holds a Stripe key.
         if (url.pathname === "/bridge/billing/stripe/sync") {
           if (req.method !== "POST") {

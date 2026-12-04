@@ -1067,6 +1067,12 @@ plugins:
       can_host_live: false
       can_view_results: false
       can_manage: false
+  minigames:
+    enabled: false
+    config:
+      wordliner_enabled: true
+      share_results: true
+      can_play: false
   social:
     enabled: false
     config:

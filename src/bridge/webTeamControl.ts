@@ -599,7 +599,7 @@ function csvCell(value: unknown): string {
 }
 
 async function exportActivity(guild: Guild, runtime: Runtime, query: URLSearchParams): Promise<TeamBridgeResponse> {
-  if (!runtime.one) return { status: 403, json: { error: "Dreamliner One required" } };
+  if (!runtime.one) return { status: 403, json: { error: "Premium required" } };
   const range = periodOf(runtime, query);
   const rows = await memberRows(guild, summarizeTeam(guild.id, runtime.config, range, true));
   const header = ["user_id", "name", "rank", "status", "shift_minutes", "mod_actions", "tickets_closed", "staff_messages", "voice_minutes", "points", "quota_met", "excused", "progress"];

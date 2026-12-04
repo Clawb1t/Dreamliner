@@ -1,5 +1,5 @@
 /**
- * Dreamliner One gift link cards (contract: docs/one-gifts.md, "Gift link cards in Discord").
+ * Premium gift link cards (contract: docs/one-gifts.md, "Gift link cards in Discord").
  * When someone posts a gift link in a server, Dreamliner replies with an embed (the Dreamliner logo
  * emoji, the gift's length and what One includes) and a "Claim for this server" button, a little
  * like a Nitro gift. Claiming edits the same message into its new state.
@@ -91,14 +91,14 @@ function discordDate(iso: string): string {
  */
 async function buildCardMessage(input: GiftCardInput, customId: string, t: Translator = defaultTranslator) {
   const length = input.days === null ? t("utility.oneGift.forGood", "for good") : giftLengthText(input.days);
-  const headline = `## ${LOGO} Dreamliner One`;
+  const headline = `## ${LOGO} Premium`;
   let body: string;
   switch (input.state.kind) {
     case "open":
       body =
         input.days === null
-          ? t("utility.oneGift.openForever", "A gift of **Dreamliner One for good**.")
-          : t("utility.oneGift.openDays", "A gift of **{length}** of Dreamliner One.", { length });
+          ? t("utility.oneGift.openForever", "A gift of **Premium for good**.")
+          : t("utility.oneGift.openDays", "A gift of **{length}** of Premium.", { length });
       body += "\n" + t("utility.oneGift.openHint", "A server manager can claim it for this server.");
       break;
     case "claimed": {
@@ -137,7 +137,7 @@ async function buildCardMessage(input: GiftCardInput, customId: string, t: Trans
   embed.setFooter({
     text: input.preview
       ? t("utility.oneGift.previewFooter", "Preview. Claiming this gives nothing.")
-      : t("utility.oneGift.footer", "Dreamliner One gift"),
+      : t("utility.oneGift.footer", "Premium gift"),
   });
 
   const labels: Record<GiftCardState["kind"], string> = {
@@ -224,7 +224,7 @@ function failMessage(code: GiftFailCode, t: Translator): string {
     case "forever":
       return t(
         "utility.oneGift.failForever",
-        "This server already has Dreamliner One for good, so the gift wasn't used. It can still go to another server.",
+        "This server already has Premium for good, so the gift wasn't used. It can still go to another server.",
       );
     case "not_manager":
       return t("utility.oneGift.notManager", "Only server managers can claim this for the server.");
@@ -250,7 +250,7 @@ export async function handleGiftButton(interaction: ButtonInteraction): Promise<
   const guildConfig = await configManager.getEffectiveConfig(interaction.guildId);
   const options = guildResultOptions(interaction.client, guildConfig);
   const ephemeral = (text: string, tone: "warning" | "error" | "neutral" = "warning") =>
-    resultReply(t("utility.oneGift.title", "A Dreamliner One gift"), text, true, { ...options, tone });
+    resultReply(t("utility.oneGift.title", "A Premium gift"), text, true, { ...options, tone });
 
   if (!pluginEnabled(guildConfig, "utility")) {
     await interaction.reply(ephemeral(t("utility.oneGift.pluginOff", "Utility is turned off in this server, so gifts can't be claimed here.")));

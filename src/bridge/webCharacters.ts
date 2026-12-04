@@ -352,7 +352,7 @@ export async function createWebCharacter(guild: Guild, userId: string, body: Rec
       409,
       oneActive
         ? `This server has reached the limit of ${characterLimit} characters.`
-        : `Free servers can have ${characterLimit} characters. Dreamliner One raises that to 25.`,
+        : `Free servers can have ${characterLimit} characters. Premium raises that to 25.`,
     );
   }
 

@@ -88,7 +88,7 @@ describe("votes", () => {
   });
 });
 
-describe("buying Dreamliner One", () => {
+describe("buying Premium", () => {
   it("charges 20 credits a day and grants the days", () => {
     earn("u-buy", 8); // 80 credits
     const now = new Date("2026-04-01T00:00:00Z");

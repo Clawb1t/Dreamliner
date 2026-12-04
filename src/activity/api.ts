@@ -1,0 +1,155 @@
+import { PermissionFlagsBits, type Client, type Guild, type GuildMember } from "discord.js";
+import { configManager } from "../config/manager.js";
+import { hasPermission, resolveEffectivePluginConfig } from "../core/permissionRoles.js";
+import { pluginEnabled } from "../core/pluginCommand.js";
+import { MINIGAMES, enabledGames, takeLaunch, type MinigameId } from "../plugins/minigames/games.js";
+import { MAX_GUESSES, scoreGuess, shareGrid } from "../plugins/minigames/wordliner/game.js";
+import { getStats, getTodayInGuild, getTodayState, markShared, submitGuess, unmarkShared } from "../plugins/minigames/wordliner/store.js";
+import type { ActivityUser } from "./auth.js";
+
+/*
+ * The Activity's game API. Every call is made by a signed-in Discord user (see auth.ts) from inside
+ * a server; each one checks the bot is in that server, the member is in it, Minigames is on, the
+ * game is on and the member may play. Nothing here is reachable from the website.
+ */
+
+export type ApiResult = { status: number; body: unknown };
+
+const ok = (body: unknown): ApiResult => ({ status: 200, body });
+const fail = (status: number, error: string): ApiResult => ({ status, body: { error } });
+
+const SNOWFLAKE = /^\d{17,20}$/;
+
+type Access =
+  | { ok: true; guild: Guild; member: GuildMember; games: MinigameId[]; shareResults: boolean }
+  | { ok: false; result: ApiResult };
+
+async function resolveAccess(client: Client, user: ActivityUser, guildId: unknown): Promise<Access> {
+  if (typeof guildId !== "string" || !SNOWFLAKE.test(guildId)) {
+    return { ok: false, result: fail(400, "Open the game from a server to play.") };
+  }
+  const guild = client.guilds.cache.get(guildId);
+  if (!guild) return { ok: false, result: fail(404, "Dreamliner isn't in this server.") };
+  const member = await guild.members.fetch(user.id).catch(() => null);
+  if (!member) return { ok: false, result: fail(403, "You're not a member of this server.") };
+
+  const guildConfig = await configManager.getEffectiveConfig(guildId);
+  if (!pluginEnabled(guildConfig, "minigames")) {
+    return { ok: false, result: fail(403, "Minigames are turned off in this server.") };
+  }
+  if (!(await hasPermission(guildId, "minigames", "can_play", member, guildConfig))) {
+    return { ok: false, result: fail(403, "You don't have permission to play minigames here.") };
+  }
+  const pluginConfig = await resolveEffectivePluginConfig(guildId, "minigames", member, guildConfig);
+  return { ok: true, guild, member, games: enabledGames(pluginConfig), shareResults: pluginConfig.share_results !== false };
+}
+
+function displayName(member: GuildMember | null, fallback: string): string {
+  return member?.displayName || fallback;
+}
+
+/** GET /api/session: who's playing, where, which games are on and which one to open. */
+export async function getSession(client: Client, user: ActivityUser, q: URLSearchParams): Promise<ApiResult> {
+  const access = await resolveAccess(client, user, q.get("guildId"));
+  if (!access.ok) return access.result;
+  const channelId = q.get("channelId");
+  const asked = channelId && SNOWFLAKE.test(channelId) ? takeLaunch(user.id, channelId) : null;
+  const open = asked && access.games.includes(asked) ? asked : access.games.length === 1 ? access.games[0] : null;
+  return ok({
+    user: { id: user.id, name: displayName(access.member, user.globalName || user.username) },
+    guild: { id: access.guild.id, name: access.guild.name },
+    games: MINIGAMES.filter((g) => access.games.includes(g.id)).map((g) => ({ id: g.id, name: g.name, blurb: g.blurb })),
+    open,
+  });
+}
+
+async function requireGame(client: Client, user: ActivityUser, guildId: unknown, game: MinigameId): Promise<Access> {
+  const access = await resolveAccess(client, user, guildId);
+  if (access.ok && !access.games.includes(game)) return { ok: false, result: fail(403, "This game is turned off in this server.") };
+  return access;
+}
+
+/** GET /api/wordliner: today's game and the member's stats. */
+export async function getWordliner(client: Client, user: ActivityUser, q: URLSearchParams): Promise<ApiResult> {
+  const access = await requireGame(client, user, q.get("guildId"), "wordliner");
+  if (!access.ok) return access.result;
+  const [state, stats] = await Promise.all([getTodayState(user.id), getStats(user.id)]);
+  return ok({ state, stats, maxGuesses: MAX_GUESSES, shareResults: access.shareResults });
+}
+
+/** POST /api/wordliner/guess { guildId, guess } */
+export async function postWordlinerGuess(client: Client, user: ActivityUser, body: Record<string, unknown>): Promise<ApiResult> {
+  const access = await requireGame(client, user, body.guildId, "wordliner");
+  if (!access.ok) return access.result;
+  const result = await submitGuess(user.id, String(body.guess ?? ""), access.guild.id);
+  if (!result.ok) return fail(422, result.error);
+  const stats = result.state.finished ? await getStats(user.id) : null;
+  return ok({ state: result.state, stats });
+}
+
+/** GET /api/wordliner/today: who has finished today's puzzle in this server (squares only). */
+export async function getWordlinerToday(client: Client, user: ActivityUser, q: URLSearchParams): Promise<ApiResult> {
+  const access = await requireGame(client, user, q.get("guildId"), "wordliner");
+  if (!access.ok) return access.result;
+  const rows = await getTodayInGuild(access.guild.id);
+  const ids = rows.map((r) => r.userId);
+  const members = ids.length ? await access.guild.members.fetch({ user: ids }).catch(() => null) : null;
+  return ok({
+    players: rows
+      .filter((r) => members?.has(r.userId))
+      .map((r) => ({
+        userId: r.userId,
+        name: displayName(members?.get(r.userId) ?? null, "Member"),
+        solved: r.solved,
+        guesses: r.scores.length,
+        scores: r.scores,
+      })),
+  });
+}
+
+/** POST /api/wordliner/share { guildId, channelId }: posts the member's squares to the channel. */
+export async function postWordlinerShare(client: Client, user: ActivityUser, body: Record<string, unknown>): Promise<ApiResult> {
+  const access = await requireGame(client, user, body.guildId, "wordliner");
+  if (!access.ok) return access.result;
+  if (!access.shareResults) return fail(403, "Sharing results is turned off in this server.");
+  const channelId = typeof body.channelId === "string" && SNOWFLAKE.test(body.channelId) ? body.channelId : null;
+  const channel = channelId ? await access.guild.channels.fetch(channelId).catch(() => null) : null;
+  if (!channel || !channel.isTextBased()) return fail(400, "Results can only be shared to a text channel.");
+  const me = access.guild.members.me;
+  const memberPerms = channel.permissionsFor(access.member);
+  if (!memberPerms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
+    return fail(403, "You can't send messages in this channel.");
+  }
+  if (!me || !channel.permissionsFor(me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
+    return fail(403, "Dreamliner can't send messages in this channel.");
+  }
+
+  const state = await getTodayState(user.id);
+  if (!state.finished || !state.answer) return fail(422, "Finish today's puzzle first.");
+  const marked = await markShared(user.id);
+  if (!marked.ok) return fail(422, marked.error);
+  const grid = shareGrid(state.rows.map((r) => scoreGuess(r.word, state.answer!)));
+  const score = state.solved ? `${state.rows.length}/${MAX_GUESSES}` : `X/${MAX_GUESSES}`;
+  try {
+    await channel.send({
+      content: `**${access.member.displayName}** played Wordliner #${state.day}: ${score}\n${grid}`,
+      allowedMentions: { parse: [] },
+    });
+  } catch {
+    // Not posted, so it doesn't count as today's share.
+    await unmarkShared(user.id).catch(() => null);
+    return fail(502, "Couldn't post the result. Try again in a moment.");
+  }
+  return ok({ state: marked.state });
+}
+
+/** GET /api/avatar/:userId: a member's Discord avatar, through this server (the Activity can't load the CDN directly). */
+export async function getAvatar(client: Client, userId: string): Promise<{ status: number; type?: string; data?: Buffer }> {
+  if (!SNOWFLAKE.test(userId)) return { status: 400 };
+  const target = await client.users.fetch(userId).catch(() => null);
+  if (!target) return { status: 404 };
+  const res = await fetch(target.displayAvatarURL({ extension: "png", size: 128 }), { signal: AbortSignal.timeout(8_000) }).catch(() => null);
+  if (!res?.ok) return { status: 502 };
+  return { status: 200, type: res.headers.get("content-type") ?? "image/png", data: Buffer.from(await res.arrayBuffer()) };
+}
+

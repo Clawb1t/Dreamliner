@@ -114,7 +114,7 @@ export type ProfileCardData = {
   accountCreatedAt?: Date | null;
   /** First UTC day Dreamliner saw them anywhere ("YYYY-MM-DD"), as this viewer may see it. */
   firstSeenAt?: string | null;
-  /** ISO time they've had Dreamliner One since, from its progression badge. */
+  /** ISO time they've had Premium since, from its progression badge. */
   oneSince?: string | null;
   /** The user's Discord avatar decoration (static PNG URL), drawn over the avatar. Null when they
    *  have none or turned it off in their profile settings. */
@@ -748,7 +748,7 @@ async function composeProfileCard(
   }
   const oneSince = formatProfileDate(data.oneSince ?? null);
   if (oneSince) {
-    addSection("Dreamliner One", sectionRowH, (top) => {
+    addSection("Premium", sectionRowH, (top) => {
       const centerY = top + sectionRowH / 2;
       if (oneIcon) ctx.drawImage(oneIcon.draw, contentX, centerY - 8, 16, 16);
       rowText(contentX + (oneIcon ? 23 : 0), centerY, `Since ${oneSince}`);
@@ -1564,7 +1564,7 @@ export async function renderUserProfileCard(client: Client, user: User, viewerId
   for (const badge of progression) {
     const art = await withTimeout("badge art", 3_000, loadBadgeImage(badge.imageKey), null);
     if (!art) continue;
-    // The site draws Dreamliner One as its own bolt glyph (0.8rem, accent colored) and every
+    // The site draws Premium as its own bolt glyph (0.8rem, accent colored) and every
     // other badge as its art at 13.2px (.lb-hero-name-row .progression-badge-img).
     const details = { id: badge.id, name: badge.name, tierName: badge.tierName, since: badge.since };
     progressionIcons.push(

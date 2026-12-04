@@ -57,7 +57,7 @@ describe("consumeAiGate", () => {
     assert.equal((await getAiGateStatus("guild-free-2")).freeUsesRemaining, AI_FREE_USES_LIMIT - 1);
   });
 
-  it("never blocks a Dreamliner One guild", async () => {
+  it("never blocks a Premium guild", async () => {
     await upsertDreamlinerOne({ guildId: "guild-one-1", actorId: "tester", expiresAt: null });
 
     for (let i = 0; i < 3; i += 1) {
@@ -79,7 +79,7 @@ describe("Autopilot refunds", () => {
     assert.equal((await getAiGateStatus("guild-refund-1")).freeUsesRemaining, before);
   });
 
-  it("doesn't touch the free-use count of a Dreamliner One guild when a call fails", async () => {
+  it("doesn't touch the free-use count of a Premium guild when a call fails", async () => {
     await consumeAiGate("guild-refund-one");
     await upsertDreamlinerOne({ guildId: "guild-refund-one", actorId: "tester", expiresAt: null });
     const result = await generateAiCopy("guild-refund-one", { task: "welcome_join_message", context: {} });

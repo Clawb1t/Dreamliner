@@ -128,6 +128,7 @@ import { loadDefaultConfig } from "./config/default.js";
 import type { BotContext, ContextMenuCommandDefinition, SlashCommandDefinition } from "./core/types.js";
 import { handleDreamCommandSlash, handleDreamCommandAutocomplete, handleDreamCommandComponent, isDreamCommandComponent } from "./plugins/dream_commands/index.js";
 import { startDashboardBridge } from "./bridge/dashboardBridge.js";
+import { startActivityServer } from "./activity/server.js";
 import { setStatusInventory, startStatusMonitor } from "./core/statusMonitor.js";
 import { getLogger } from "./core/logger.js";
 const log = getLogger("bot");
@@ -233,6 +234,8 @@ export async function createBot(configManager: ConfigManager): Promise<{ client:
     log.info(`Dreamliner ready as ${c.user.tag}`);
     startStatusMonitor(c);
     startDashboardBridge(c, configManager);
+    // Minigames: the Discord Activity page and its API (only when ACTIVITY_PORT is set).
+    void startActivityServer(c);
     // Stats is on by default now; turn it on for every existing server once.
     void import("./core/oneTimeTasks.js").then(({ runOnce, enableStatsEverywhere }) =>
       runOnce("stats-on-by-default-2026-11", enableStatsEverywhere),
@@ -536,7 +539,7 @@ export async function createBot(configManager: ConfigManager): Promise<{ client:
         if (handled) return;
       }
       if (interaction.customId.startsWith(ONE_GIFT_PREFIX)) {
-        const handled = await safeHandle(interaction, "One gift button", () => handleGiftButton(interaction));
+        const handled = await safeHandle(interaction, "Premium gift button", () => handleGiftButton(interaction));
         if (handled) return;
       }
       if (isHangarComponent(interaction.customId)) {
@@ -1186,14 +1189,34 @@ async function handleSearchButtonInteraction(
   return handleSearchInteraction(interaction, guildConfig, guildMember);
 }
 
+/**
+ * The Activity's Entry Point command (type 4, the "launch" button in Discord's App Launcher).
+ * Discord makes one when Activities are turned on in the Developer Portal, and refuses a bulk
+ * overwrite that leaves it out, so an existing one is always carried over. If none exists yet and
+ * the Activity server is configured (ACTIVITY_PORT), one is added. Discord launches the Activity
+ * itself for it (handler 2), so the bot never receives it as an interaction.
+ */
+async function activityEntryPoint(rest: REST, clientId: string): Promise<Record<string, unknown> | null> {
+  const existing = (await rest.get(Routes.applicationCommands(clientId)).catch(() => [])) as Array<Record<string, unknown>>;
+  const current = Array.isArray(existing) ? existing.find((c) => c.type === 4) : undefined;
+  if (current) {
+    const { id, name, description, handler, integration_types, contexts } = current;
+    return { id, name, description, type: 4, handler: handler ?? 2, integration_types, contexts };
+  }
+  if (!process.env.ACTIVITY_PORT) return null;
+  return { name: "launch", description: "Open Dreamliner Minigames.", type: 4, handler: 2, integration_types: [0], contexts: [0] };
+}
+
 export async function registerApplicationCommands(token: string, clientId: string) {
   const slashBody = availablePlugins.flatMap((p) => p.slashCommands.map((cmd) => cmd.data.toJSON()));
   const contextBody = availablePlugins.flatMap((p) =>
     (p.contextMenuCommands ?? []).map((cmd) => cmd.data.toJSON()),
   );
-  const body = [...slashBody, ...contextBody];
+  const body: unknown[] = [...slashBody, ...contextBody];
 
   const rest = new REST({ version: "10", agent: discordRestAgent }).setToken(token);
+  const entryPoint = await activityEntryPoint(rest, clientId);
+  if (entryPoint) body.push(entryPoint);
   await rest.put(Routes.applicationCommands(clientId), { body });
   log.info(`Registered ${slashBody.length} slash commands and ${contextBody.length} context menu commands.`);
 }

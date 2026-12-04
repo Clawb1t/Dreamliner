@@ -20,8 +20,8 @@ export const oneCommands: SlashCommandDefinition[] = [
     plugin: "utility",
     permission: "can_one",
     data: new SlashCommandBuilder()
-      .setName("one")
-      .setDescription("Check whether Dreamliner One is active for this server, or subscribe"),
+      .setName("premium")
+      .setDescription("Check whether Premium is active for this server, or subscribe"),
     execute: async (ctx) => {
       const auth = await requireUtilityPermission(ctx, "can_one");
       if (!auth) return;
@@ -30,7 +30,7 @@ export const oneCommands: SlashCommandDefinition[] = [
       if (!guildId) {
         await ctx.interaction.reply(
           resultReply(
-            ctx.t("utility.one.title", "Dreamliner One"),
+            ctx.t("utility.one.title", "Premium"),
             ctx.t("utility.one.serverOnlyBody", "This command only works in a server."),
             ctx.ephemeral,
             slashResultOptions(ctx, { tone: "warning" }),
@@ -51,7 +51,7 @@ export const oneCommands: SlashCommandDefinition[] = [
 
         const embed = setEmbedAuthor(
           baseEmbed(),
-          ctx.t("utility.one.title", "Dreamliner One"),
+          ctx.t("utility.one.title", "Premium"),
           ctx.client,
           commandHeader(ctx.guildConfig, { tone: "success" }),
         ).addFields(
@@ -75,7 +75,7 @@ export const oneCommands: SlashCommandDefinition[] = [
 
       const embed = setEmbedAuthor(
         baseEmbed(),
-        ctx.t("utility.one.title", "Dreamliner One"),
+        ctx.t("utility.one.title", "Premium"),
         ctx.client,
         commandHeader(ctx.guildConfig, { tone: "neutral" }),
       ).addFields(

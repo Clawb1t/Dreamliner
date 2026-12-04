@@ -5,7 +5,7 @@
 export const STORE_PRICING = {
   /** Credits paid for each top.gg vote. */
   creditsPerVote: 10,
-  /** Credits for one day of Dreamliner One. */
+  /** Credits for one day of Premium. */
   creditsPerDay: 20,
   /** Days are bought in steps of this size, starting at one step. */
   dayStep: 2,

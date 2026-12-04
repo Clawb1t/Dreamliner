@@ -23,7 +23,7 @@ export async function getAiGateStatus(guildId: string): Promise<AiGateStatus> {
   return { oneActive, freeUsesRemaining: await getFreeUsesRemaining(guildId) };
 }
 
-/** Free uses a guild has left, ignoring Dreamliner One. */
+/** Free uses a guild has left, ignoring Premium. */
 export async function getFreeUsesRemaining(guildId: string): Promise<number> {
   const row = await getUsageRow(guildId);
   return Math.max(0, AI_FREE_USES_LIMIT - (row?.freeUsesConsumed ?? 0));

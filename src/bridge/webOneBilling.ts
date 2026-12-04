@@ -1,5 +1,5 @@
 /**
- * Dashboard bridge for Dreamliner One bought on the website (Stripe). See
+ * Dashboard bridge for Premium bought on the website (Stripe). See
  * src/core/billing/stripeOne.ts for the model. Every user route takes the signed-in user's id
  * from the website's session (in the path), and seat changes re-check Manage Server live.
  */

@@ -69,7 +69,7 @@ Tokens: `{title}`, `{url}`, `{summary}`, `{image}`, `{source}`, `{source_url}`, 
 | Tier | Feeds (every type counts) |
 |------|---------------------------|
 | Free | 10 |
-| Dreamliner One | 50 |
+| Premium | 50 |
 
 Deliveries are kept for 180 days; the all-time count lives on each feed.
 

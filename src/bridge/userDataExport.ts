@@ -23,6 +23,7 @@ import {
   birthdayOptouts,
   birthdayWishes,
   userBirthdays,
+  wordlinerPlays,
   reminders,
   reviews,
   suggestionBlocks,
@@ -147,14 +148,14 @@ export async function exportUserPersonalData(userId: string): Promise<UserDataEx
       rows: serializable((await import("../core/avia/usage.js")).aviaUsageForUser(userId)),
     },
     one_billing: {
-      label: "Dreamliner One billing",
+      label: "Premium billing",
       description:
-        "Dreamliner One bought on the website: your Stripe customer reference, your subscriptions (plan, seats, status, renewal dates) and which server each seat is on. Card details are held by Stripe and never reach Dreamliner.",
+        "Premium bought on the website: your Stripe customer reference, your subscriptions (plan, seats, status, renewal dates) and which server each seat is on. Card details are held by Stripe and never reach Dreamliner.",
       rows: serializable((await import("../core/billing/stripeOne.js")).exportStripeBilling(userId)),
     },
     one_gift_redemptions: {
-      label: "Dreamliner One gifts",
-      description: "Dreamliner One gift links you redeemed, which server you picked and when.",
+      label: "Premium gifts",
+      description: "Premium gift links you redeemed, which server you picked and when.",
       rows: serializable((await import("./oneGifts.js")).exportUserGiftRedemptions(userId)),
     },
     bluesky_account: {
@@ -213,6 +214,11 @@ export async function exportUserPersonalData(userId: string): Promise<UserDataEx
         ...(await db.select().from(birthdayCelebrations).where(eq(birthdayCelebrations.userId, userId)).all()),
         ...(await db.select().from(birthdayWishes).where(eq(birthdayWishes.userId, userId)).all()),
       ]),
+    },
+    wordliner: {
+      label: "Wordliner",
+      description: "Your daily Wordliner games: the words you guessed, whether you solved them, the server you first played from and when you shared your result.",
+      rows: serializable(await db.select().from(wordlinerPlays).where(eq(wordlinerPlays.userId, userId)).all()),
     },
     ghost_mode: {
       label: "Ghost Mode",

@@ -1,5 +1,5 @@
 /**
- * Dreamliner One gift links (contract: docs/one-gifts.md). Platform superusers create a link; the
+ * Premium gift links (contract: docs/one-gifts.md). Platform superusers create a link; the
  * person who opens it picks a server they manage, and that server gets One for the gift's length
  * through the grant row (note "Gift", so every One check, badge and the admin list see it).
  *
@@ -294,7 +294,7 @@ function runRedemption(input: { code: string; userId: string; guildId: string; n
       now,
     });
     if (!grant.ok) {
-      throw new GiftAbort(fail(409, "forever", "That server already has Dreamliner One for good, so the gift is still yours to use elsewhere."));
+      throw new GiftAbort(fail(409, "forever", "That server already has Premium for good, so the gift is still yours to use elsewhere."));
     }
     return { ok: true as const, guildId: input.guildId, expiresAt: iso(grant.expiresAt) };
   });

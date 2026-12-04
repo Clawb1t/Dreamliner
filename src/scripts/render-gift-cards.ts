@@ -1,5 +1,5 @@
 /**
- * Writes sample Dreamliner One gift card PNGs (the image Dreamliner replies with when a gift link
+ * Writes sample Premium gift card PNGs (the image Dreamliner replies with when a gift link
  * is posted) so they can be looked at without Discord:
  *   npx tsx src/scripts/render-gift-cards.ts [outDir]
  * Defaults to the system temp folder.

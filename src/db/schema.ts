@@ -4494,3 +4494,28 @@ export const siteNotificationPrefs = sqliteTable("site_notification_prefs", {
   mutedKinds: text("muted_kinds").notNull().default("[]"),
   updatedAt: integer("updated_at", { mode: "number" }).notNull(),
 });
+
+/**
+ * Minigames > Wordliner: one row per member per daily puzzle (the word is the same for everyone).
+ * Guesses are kept so the game can be resumed and scored again; the answer itself is never stored.
+ */
+export const wordlinerPlays = sqliteTable(
+  "wordliner_plays",
+  {
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    userId: text("user_id").notNull(),
+    /** Puzzle number (1 = the first day). */
+    day: integer("day", { mode: "number" }).notNull(),
+    /** JSON: string[] of lower-case five-letter guesses, oldest first. */
+    guesses: text("guesses").notNull().default("[]"),
+    solved: integer("solved", { mode: "boolean" }).notNull().default(false),
+    /** Set once solved or out of guesses. */
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+    /** The server the member first played this puzzle in (for "today in this server"). */
+    guildId: text("guild_id"),
+    sharedAt: integer("shared_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [uniqueIndex("wordliner_plays_user_day").on(table.userId, table.day), index("wordliner_plays_guild_day").on(table.guildId, table.day)],
+);

@@ -150,6 +150,14 @@ export function loadBridgeTls(dir = path.resolve("data", "bridge-tls")): BridgeT
     return describe(readPemSetting(envCert), readPemSetting(envKey), "env");
   }
 
+  return loadOrCreateSelfSigned(dir);
+}
+
+/**
+ * A self-signed certificate kept in `dir`, made (or remade when it's near expiry) on demand. Also
+ * used by the minigames Activity server, which sits behind Cloudflare in "Full" SSL mode.
+ */
+export function loadOrCreateSelfSigned(dir: string): BridgeTls {
   const certPath = path.join(dir, "cert.pem");
   const keyPath = path.join(dir, "key.pem");
   if (existsSync(certPath) && existsSync(keyPath)) {

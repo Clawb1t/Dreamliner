@@ -43,14 +43,14 @@ export type PublicProfileIdentity = {
   showTradingCards: boolean;
   /** Legacy platform badges: retired, always empty (kept so older site builds don't break). */
   badges: UserBadge[];
-  /** True when this user owns at least one guild with an active Dreamliner One subscription —
+  /** True when this user owns at least one guild with an active Premium subscription —
    *  powers the small One icon + "subscribed for X" tooltip next to their name on their public
    *  profile (same OneBadge component/tooltip used next to server names). */
   oneOwner: boolean;
   /** ISO timestamp of the earliest-started active subscription among guilds they own, null if
    *  `oneOwner` is false or unknown. */
   oneOwnerSince: string | null;
-  /** Automatic progression badges (Dreamliner One included), shown right after the name. */
+  /** Automatic progression badges (Premium included), shown right after the name. */
   progressionBadges: ProgressionBadge[];
   /** Store cosmetics the user has equipped, resolved (an empty object when none). */
   cosmetics: CosmeticStyle;
@@ -211,7 +211,7 @@ function safeCosmetics(userId: string): CosmeticStyle {
   }
 }
 
-/** Earliest `since` among active Dreamliner One subscriptions on guilds this user owns, null if
+/** Earliest `since` among active Premium subscriptions on guilds this user owns, null if
  *  they own none. `guild.ownerId` is read straight off the cache — no extra fetch needed. */
 async function resolveOneOwnerSince(client: Client, userId: string): Promise<string | null> {
   const { listActiveOneGuildsSince } = await import("./dreamlinerOne.js");

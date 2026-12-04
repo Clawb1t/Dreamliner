@@ -6,7 +6,7 @@ import { DREAMLINER_ONE_PRODUCT_ID, purchaseProduct } from "./products.js";
 
 /**
  * Store credits: members earn them by voting for Dreamliner on top.gg and spend them on days of
- * Dreamliner One for a server. Every movement is a ledger row, and a balance is the ledger's sum,
+ * Premium for a server. Every movement is a ledger row, and a balance is the ledger's sum,
  * so credits can't drift or be double-spent.
  */
 
@@ -153,7 +153,7 @@ export function listLedger(userId: string, limit = 25): LedgerEntry[] {
 export { StorePurchaseError } from "./products.js";
 
 /**
- * Spends credits on days of Dreamliner One for a server. A thin wrapper over purchaseProduct for
+ * Spends credits on days of Premium for a server. A thin wrapper over purchaseProduct for
  * the "dreamliner-one" product (price and day steps come from the catalog): the balance check, the
  * charge and the One extension happen together or not at all, and days stack on an active grant.
  */
