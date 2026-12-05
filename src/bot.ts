@@ -128,6 +128,7 @@ import { loadDefaultConfig } from "./config/default.js";
 import type { BotContext, ContextMenuCommandDefinition, SlashCommandDefinition } from "./core/types.js";
 import { handleDreamCommandSlash, handleDreamCommandAutocomplete, handleDreamCommandComponent, isDreamCommandComponent } from "./plugins/dream_commands/index.js";
 import { startDashboardBridge } from "./bridge/dashboardBridge.js";
+import { MINIGAMES_PLAY_PREFIX, handleMinigamesPlayButton } from "./plugins/minigames/functions.js";
 import { startActivityServer } from "./activity/server.js";
 import { setStatusInventory, startStatusMonitor } from "./core/statusMonitor.js";
 import { getLogger } from "./core/logger.js";
@@ -448,6 +449,10 @@ export async function createBot(configManager: ConfigManager): Promise<{ client:
       return;
     }
     if (interaction.isButton()) {
+      if (interaction.customId.startsWith(MINIGAMES_PLAY_PREFIX)) {
+        const handled = await safeHandle(interaction, "Minigames play button", () => handleMinigamesPlayButton(interaction));
+        if (handled) return;
+      }
       if (isDreamCommandComponent(interaction.customId)) {
         const handled = await safeHandle(interaction, "Custom command button", () => handleDreamCommandComponent(interaction));
         if (handled) return;

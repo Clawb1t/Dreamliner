@@ -1071,6 +1071,7 @@ plugins:
     enabled: false
     config:
       wordliner_enabled: true
+      altitude_enabled: true
       share_results: true
       can_play: false
   social:

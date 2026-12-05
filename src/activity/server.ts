@@ -8,6 +8,8 @@ import { activityAuthConfigured, activityClientId, exchangeCode, userForToken, t
 import { getAvatar, getSession, getWordliner, getWordlinerToday, postWordlinerGuess, postWordlinerShare, type ApiResult } from "./api.js";
 import { ACTIVITY_DIR, ACTIVITY_DIST, buildActivity } from "./build.js";
 import { loadOrCreateSelfSigned } from "../bridge/tls.js";
+import { attachRealtime } from "./realtime.js";
+import { getAltitude, getAltitudeLeaderboard, getAltitudeToday, postAltitudeAnswer, postAltitudeOpen, postAltitudeShare } from "./altitudeApi.js";
 
 /*
  * The Discord Activity server (docs/minigames.md): serves the minigames page Discord loads inside
@@ -177,6 +179,17 @@ export async function startActivityServer(client: Client): Promise<void> {
         } else if (method === "POST" && path === "/api/wordliner/share") {
           if (limited(`share:${user.id}`, 5)) return send(res, 429, { error: "Slow down a little." });
           result = await postWordlinerShare(client, user, await readBody(req));
+        } else if (method === "GET" && path === "/api/altitude") result = await getAltitude(client, user, url.searchParams);
+        else if (method === "GET" && path === "/api/altitude/today") result = await getAltitudeToday(client, user, url.searchParams);
+        else if (method === "POST" && path === "/api/altitude/open") result = await postAltitudeOpen(client, user, await readBody(req));
+        else if (method === "POST" && path === "/api/altitude/answer") {
+          if (limited(`answer:${user.id}`, 40)) return send(res, 429, { error: "Slow down a little." });
+          result = await postAltitudeAnswer(client, user, await readBody(req));
+        } else if (method === "GET" && path === "/api/altitude/leaderboard") {
+          result = await getAltitudeLeaderboard(client, user, url.searchParams);
+        } else if (method === "POST" && path === "/api/altitude/share") {
+          if (limited(`share:${user.id}`, 5)) return send(res, 429, { error: "Slow down a little." });
+          result = await postAltitudeShare(client, user, await readBody(req));
         } else result = { status: 404, body: { error: "Not found" } };
         if (result.status >= 400 && path === "/api/session") {
           log.info(`Activity session refused for ${user.id} (${result.status}): ${JSON.stringify(result.body)}`);
@@ -189,6 +202,7 @@ export async function startActivityServer(client: Client): Promise<void> {
     })();
   };
   const server = tls ? https.createServer({ cert: tls.cert, key: tls.key }, handler) : http.createServer(handler);
+  attachRealtime(server, client);
   server.headersTimeout = 30_000;
   server.requestTimeout = 20_000;
   server.on("error", (error) => log.error(`Activity server error on port ${port}:`, error));

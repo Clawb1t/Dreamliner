@@ -24,6 +24,8 @@ import {
   birthdayWishes,
   userBirthdays,
   wordlinerPlays,
+  altitudePlays,
+  minigamePartyStats,
   reminders,
   reviews,
   suggestionBlocks,
@@ -219,6 +221,14 @@ export async function exportUserPersonalData(userId: string): Promise<UserDataEx
       label: "Wordliner",
       description: "Your daily Wordliner games: the words you guessed, whether you solved them, the server you first played from and when you shared your result.",
       rows: serializable(await db.select().from(wordlinerPlays).where(eq(wordlinerPlays.userId, userId)).all()),
+    },
+    altitude: {
+      label: "Altitude",
+      description: "Your daily Altitude climbs: the answers you gave, their tiers and score, the server you started from and when you shared, plus your party mode games played and won in each server.",
+      rows: serializable([
+        ...(await db.select().from(altitudePlays).where(eq(altitudePlays.userId, userId)).all()),
+        ...(await db.select().from(minigamePartyStats).where(eq(minigamePartyStats.userId, userId)).all()),
+      ]),
     },
     ghost_mode: {
       label: "Ghost Mode",

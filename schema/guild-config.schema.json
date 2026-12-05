@@ -14295,10 +14295,16 @@
                   "description": "Wordliner: the daily five-letter word, the same for everyone. Open it with /minigames wordliner.",
                   "title": "Wordliner Enabled"
                 },
+                "altitude_enabled": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Altitude: name something nobody else would. Solo is five prompts a day, the same for everyone everywhere, with leaderboards; Party is a live game for everyone in the channel's Activity. Open it with /minigames altitude.",
+                  "title": "Altitude Enabled"
+                },
                 "share_results": {
                   "type": "boolean",
                   "default": true,
-                  "description": "Members can share their finished result (coloured squares only, never the letters) to the channel the game is open in.",
+                  "description": "Members can share finished results to the channel the game is open in (Wordliner squares and Altitude tiers only, never the answers), and Altitude parties post who won.",
                   "title": "Share Results"
                 },
                 "can_play": {
@@ -14315,6 +14321,7 @@
               "additionalProperties": false,
               "default": {
                 "wordliner_enabled": true,
+                "altitude_enabled": true,
                 "share_results": true,
                 "can_play": false
               },

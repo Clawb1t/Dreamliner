@@ -4519,3 +4519,66 @@ export const wordlinerPlays = sqliteTable(
   },
   (table) => [uniqueIndex("wordliner_plays_user_day").on(table.userId, table.day), index("wordliner_plays_guild_day").on(table.guildId, table.day)],
 );
+
+/** Minigames > Altitude: one row per member per daily climb (docs/minigames.md). */
+export const altitudePlays = sqliteTable(
+  "altitude_plays",
+  {
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    userId: text("user_id").notNull(),
+    /** Climb number (1 = the first day). */
+    day: integer("day", { mode: "number" }).notNull(),
+    /** JSON: AltitudeRound[] — per prompt: when it opened, the answer given, its tier and points. */
+    rounds: text("rounds").notNull().default("[]"),
+    score: integer("score", { mode: "number" }).notNull().default(0),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+    /** The server the member first climbed in today (for "today in this server"). */
+    guildId: text("guild_id"),
+    sharedAt: integer("shared_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [uniqueIndex("altitude_plays_user_day").on(table.userId, table.day), index("altitude_plays_guild_day").on(table.guildId, table.day)],
+);
+
+/** How often each answer has been given to each Altitude prompt, across every mode. Drives rarity
+ * once a prompt has enough answers. No user ids: just counts. */
+export const altitudeAnswerCounts = sqliteTable(
+  "altitude_answer_counts",
+  {
+    promptId: text("prompt_id").notNull(),
+    answerKey: text("answer_key").notNull(),
+    count: integer("count", { mode: "number" }).notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.promptId, table.answerKey] })],
+);
+
+/** Cached verdicts on answers that aren't in a prompt's list (checked once by the AI judge). */
+export const altitudeJudgements = sqliteTable(
+  "altitude_judgements",
+  {
+    promptId: text("prompt_id").notNull(),
+    answerKey: text("answer_key").notNull(),
+    valid: integer("valid", { mode: "boolean" }).notNull(),
+    /** How the answer is shown, e.g. its proper capitalisation. */
+    display: text("display"),
+    /** Estimated share of people who'd give this answer, in hundredths of a percent (0-10000). */
+    sharePercent: integer("share_percent", { mode: "number" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.promptId, table.answerKey] })],
+);
+
+/** Multiplayer minigame results per member per server (Altitude party wins, games played). */
+export const minigamePartyStats = sqliteTable(
+  "minigame_party_stats",
+  {
+    guildId: text("guild_id").notNull(),
+    userId: text("user_id").notNull(),
+    game: text("game").notNull(),
+    played: integer("played", { mode: "number" }).notNull().default(0),
+    wins: integer("wins", { mode: "number" }).notNull().default(0),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.guildId, table.userId, table.game] }), index("minigame_party_stats_guild_game").on(table.guildId, table.game, table.wins)],
+);

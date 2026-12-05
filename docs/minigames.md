@@ -3,8 +3,36 @@
 Minigames run inside Discord as the app's Activity. There is no way to play them on dreamliner.site;
 the dashboard page only explains how to open them and switches each game on or off.
 
-Today there is one game, **Wordliner**: a daily five-letter word, the same for everyone, new at
-midnight UTC (puzzle 1 is 1 December 2026).
+There are two games:
+
+- **Wordliner**: a daily five-letter word, the same for everyone, new at midnight UTC (puzzle 1 is
+  1 December 2026).
+- **Altitude**: name something nobody else would. Two modes:
+  - **Solo**: five prompts a day, the same for everyone in every server, 20 seconds each. The rarer
+    the answer, the higher you climb (84 ft a point, 42,000 ft for a perfect climb). Leaderboards:
+    everyone today, this server today, and party wins.
+  - **Party**: a live game for everyone in the channel's Activity. Players take turns answering; a
+    hidden gate timer takes a seat from whoever holds the turn when it closes; rare answers fill an
+    upgrade meter that wins a seat back; last one with a seat wins.
+
+## Altitude
+
+- Prompts and known answers live in `config/minigames/altitude-prompts.txt` (the file explains its
+  format). Each known answer has an authored tier.
+- Judging (`src/plugins/minigames/altitude/judge.ts`): known answers first, with a loose autocorrect
+  (plurals, spellings, swapped letters, one slip from 4 to 8 letters, two from 9; a typo that's
+  equally close to two answers isn't corrected). Unknown answers go to the AI judge (gpt-4.1-mini via
+  `generateStructured`) once each, cached in `altitude_judgements`; it also reads past obvious typos.
+  Capped at `ALTITUDE_AI_DAILY_CAP` calls a day (default 3000). Without `OPENAI_API_KEY`, only known
+  answers count.
+- Once a prompt has 60 accepted answers, real shares (`altitude_answer_counts`) replace the authored
+  and AI tiers.
+- Solo clocks run on the server (`altitude_plays`); a prompt's text is only sent when it opens.
+- Party runs over a WebSocket at `/api/rt` (`src/activity/realtime.ts`), one room per Discord
+  Activity instance, in memory. Wins go to `minigame_party_stats`. Party rounds never use today's
+  solo prompts.
+- Ghost Mode members are left off every leaderboard except their own view.
+- `/minigames altitude mode:<Solo|Party>` opens a mode directly; without one the page asks.
 
 ## How it fits together
 
@@ -17,7 +45,7 @@ midnight UTC (puzzle 1 is 1 December 2026).
   SDK (`identify` scope only), asks `/api/session` which games this server allows, and opens the
   game. Opened from the App Launcher there is no remembered game, so it shows a picker (or opens the
   only enabled game).
-- Plays are stored in `wordliner_plays` (migration `0172_wordliner.sql`), one row per member per day.
+- Wordliner plays are stored in `wordliner_plays` (migration `0172_wordliner.sql`), one row per member per day.
   Guesses are checked on the server; the answer is never sent until the member has finished.
 - "Share to the channel" posts the coloured squares (never letters) as the bot, if sharing is on and
   both the member and the bot can send messages there.
@@ -30,14 +58,15 @@ midnight UTC (puzzle 1 is 1 December 2026).
 2. **A public HTTPS address for the Activity server.** The server is plain HTTP on `ACTIVITY_PORT`
    (for example 4090). Put it behind HTTPS on a hostname of its own, such as `play.dreamliner.site`,
    with a reverse proxy (Caddy, nginx, the host's own proxy) or a Cloudflare Tunnel. Only `/`,
-   `/assets/*` and `/api/*` are served.
+   `/assets/*` and `/api/*` are served. The proxy must allow WebSockets (Cloudflare does by default)
+   for Altitude party mode.
 3. **Developer Portal, URL Mappings.** Under Activities, URL Mappings, set the root mapping: prefix
    `/`, target the hostname from step 2 without `https://` (for example `play.dreamliner.site`).
 4. **Developer Portal, OAuth2.** Make sure there is at least one redirect URI (any of the existing
    dashboard ones is fine; the Activity's sign-in doesn't use it, but Discord requires one).
 5. **Environment.** On the bot: `ACTIVITY_PORT=4090`, plus the existing `DISCORD_CLIENT_ID` and
    `DISCORD_CLIENT_SECRET`. The server won't start without all three.
-6. **Deploy.** Push and deploy the bot first (it runs migration 0172 and registers `/minigames`
+6. **Deploy.** Push and deploy the bot first (it runs migrations 0172 and 0173 and registers `/minigames`
    with commands on start), then deploy the website (it reads the plugin schema from this repo).
 7. **Turn it on.** On the dashboard, Fun, Minigames: switch the plugin on. Members can then use
    `/minigames wordliner` or the App Launcher.
@@ -54,6 +83,6 @@ midnight UTC (puzzle 1 is 1 December 2026).
 
 Add it to `MINIGAMES` in `src/plugins/minigames/games.ts` with a `<game>_enabled` switch in
 `src/config/schemas/minigames.ts` (its subcommand is made from the list automatically). Then add its API
-routes in `src/activity/`, its screen in `activity/src/main.ts`, and a row in `GAMES` in the
+routes in `src/activity/`, its screen as a module in `activity/src/` (wired up in `main.ts`), and a row in `GAMES` in the
 website's `MinigamesSetupEditor.tsx`. Keep the slash command count in mind: `/minigames` is one
 command however many games it has.

@@ -11,10 +11,16 @@ export const zMinigamesConfig = z.strictObject({
     .boolean()
     .default(true)
     .describe("Wordliner: the daily five-letter word, the same for everyone. Open it with /minigames wordliner."),
+  altitude_enabled: z
+    .boolean()
+    .default(true)
+    .describe(
+      "Altitude: name something nobody else would. Solo is five prompts a day, the same for everyone everywhere, with leaderboards; Party is a live game for everyone in the channel's Activity. Open it with /minigames altitude.",
+    ),
   share_results: z
     .boolean()
     .default(true)
-    .describe("Members can share their finished result (coloured squares only, never the letters) to the channel the game is open in."),
+    .describe("Members can share finished results to the channel the game is open in (Wordliner squares and Altitude tiers only, never the answers), and Altitude parties post who won."),
   can_play: boolPerm("open and play minigames"),
 });
 

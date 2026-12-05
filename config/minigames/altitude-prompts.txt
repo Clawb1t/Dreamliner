@@ -1,0 +1,420 @@
+# Altitude prompts (src/plugins/minigames/altitude/data.ts).
+#
+#   # <id> | <prompt>
+#   a: very common answers        -> Runway (10)
+#   !: "clever" picks everyone has -> Holding pattern (15)
+#   b: common                     -> Cruising (30)
+#   c: uncommon                   -> High altitude (60)
+#   d: rare                       -> Stratosphere (85)
+#   e: very rare                  -> Edge of space (100)
+#
+# Answers are comma separated. "/" gives other accepted spellings or names for the same answer
+# (the first is shown). Matching ignores case, accents, punctuation, "the" and simple plurals.
+# Once enough people have answered a prompt, real answer shares take over from these tiers.
+
+# fruit | Name a fruit
+a: apple, banana, orange, strawberry, grape
+!: dragon fruit/dragonfruit/pitaya, durian
+b: pear, mango, pineapple, watermelon, cherry, peach, kiwi/kiwi fruit, lemon, blueberry, raspberry, plum
+c: lime, grapefruit, pomegranate, apricot, nectarine, papaya, coconut, fig, melon, cantaloupe, honeydew, blackberry, cranberry, passion fruit/passionfruit, lychee/litchi, avocado, tomato, clementine, tangerine, mandarin, satsuma
+d: guava, persimmon, kumquat, starfruit/carambola, jackfruit, rambutan, mangosteen, quince, gooseberry, elderberry, date, olive, blackcurrant, redcurrant, mulberry, damson, greengage, physalis, feijoa, loquat, yuzu, pomelo
+e: cherimoya/custard apple, soursop/guanabana, salak/snake fruit, longan, durian, medlar, ackee, tamarind, jabuticaba, miracle fruit, sapodilla, marula, cloudberry, lingonberry, rowan, bilberry, ugli fruit, horned melon/kiwano, finger lime, akebia, santol, langsat, noni, pawpaw, bael, chayote, breadfruit
+
+# capital | Name a capital city
+a: london, paris, tokyo, washington/washington dc, rome, berlin
+!: canberra, ottawa
+b: madrid, moscow, beijing, dublin, cairo, athens, amsterdam, lisbon, vienna, brussels, delhi/new delhi, seoul, bangkok, buenos aires, mexico city, edinburgh, cardiff, belfast
+c: oslo, stockholm, copenhagen, helsinki, warsaw, prague, budapest, bern, wellington, brasilia, lima, santiago, bogota, nairobi, ankara, tehran, baghdad, jakarta, manila, hanoi, kuala lumpur, singapore, reykjavik, havana, kyiv/kiev, riyadh, abu dhabi, doha, islamabad, kabul, dhaka, kathmandu, pretoria, rabat, tunis, algiers, caracas, montevideo, quito, la paz, taipei
+d: bucharest, sofia, belgrade, zagreb, ljubljana, bratislava, vilnius, riga, tallinn, minsk, chisinau, tbilisi, yerevan, baku, astana/nur-sultan, tashkent, bishkek, dushanbe, ashgabat, ulaanbaatar/ulan bator, pyongyang, vientiane, phnom penh, naypyidaw, colombo, male, thimphu, muscat, sanaa, amman, beirut, damascus, nicosia, valletta, tirana, skopje, podgorica, sarajevo, accra, lagos, abuja, addis ababa, kampala, kigali, dodoma, lusaka, harare, maputo, luanda, kinshasa, dakar, khartoum, tripoli, asuncion, paramaribo, georgetown, kingston, nassau, port au prince, santo domingo, san jose, panama city, managua, tegucigalpa, san salvador, guatemala city, belmopan, suva, port moresby
+e: ouagadougou, ndjamena, nouakchott, bamako, niamey, conakry, freetown, monrovia, yamoussoukro, porto novo, lome, malabo, libreville, brazzaville, bangui, juba, asmara, djibouti, mogadishu, antananarivo, moroni, victoria, port louis, lilongwe, gaborone, windhoek, maseru, mbabane, lobamba, praia, sao tome, bissau, banjul, funafuti, tarawa, majuro, palikir, ngerulmud, honiara, port vila, nukualofa, apia, yaren, andorra la vella, vaduz, san marino, monaco, luxembourg, castries, kingstown, roseau, basseterre, st johns, bridgetown, st georges, port of spain, dili, bandar seri begawan, manama, sri jayawardenepura kotte, sucre
+
+# colour | Name a colour
+a: red, blue, green, yellow, purple, orange, pink, black, white
+!: magenta, turquoise
+b: brown, grey/gray, gold, silver, violet, indigo, cyan, navy/navy blue, maroon, beige, cream, lilac, teal
+c: crimson, scarlet, burgundy, lavender, mauve, coral, peach, salmon, olive, lime, mint, khaki, tan, ivory, aqua, amber, bronze, copper, charcoal, emerald, ruby, sapphire, plum, rose, mustard, ochre, sky blue
+d: vermilion, cerulean, chartreuse, fuchsia, periwinkle, taupe, sienna, umber, sepia, ultramarine, cobalt, cyan, puce, ecru, aubergine, carmine, cerise, jade, viridian, slate, gunmetal, azure, saffron, magnolia, oxblood, terracotta, rust, sand
+e: falu red, wenge, glaucous, gamboge, smalt, coquelicot, eburnean, mazarine, xanadu, zaffre, bistre, celadon, heliotrope, isabelline, fulvous, sarcoline, amaranth, cinnabar, verdigris, lapis lazuli, tyrian purple, payne's grey/paynes grey, cordovan, liseran, razzmatazz, keppel, feldgrau, caput mortuum, mikado yellow, persimmon, celeste
+
+# dog | Name a dog breed
+a: labrador/labrador retriever/lab, golden retriever, german shepherd/alsatian, poodle, bulldog, chihuahua
+!: shiba inu, corgi
+b: beagle, husky/siberian husky, pug, dachshund/sausage dog, rottweiler, boxer, great dane, border collie, cocker spaniel, jack russell/jack russell terrier, yorkshire terrier/yorkie, french bulldog/frenchie, dalmatian, pomeranian, staffordshire bull terrier/staffy/staffie, shih tzu, doberman/dobermann
+c: greyhound, whippet, collie, springer spaniel, cavalier king charles spaniel, labradoodle, cockapoo, bichon frise, maltese, schnauzer, akita, samoyed, chow chow, saint bernard/st bernard, bernese mountain dog, newfoundland, bloodhound, basset hound, bull terrier, pit bull/pitbull, mastiff, west highland terrier/westie, scottish terrier/scottie, weimaraner, pointer, setter, vizsla, malamute/alaskan malamute, australian shepherd, sheepdog/old english sheepdog, shar pei, afghan hound, papillon, boston terrier
+d: basenji, borzoi, saluki, rhodesian ridgeback, irish wolfhound, deerhound, lurcher, keeshond, lhasa apso, pekingese, havanese, coton de tulear, bedlington terrier, airedale, border terrier, cairn terrier, norfolk terrier, kerry blue terrier, leonberger, great pyrenees, anatolian shepherd, kuvasz, komondor, puli, belgian malinois/malinois, cane corso, dogue de bordeaux, bullmastiff, brittany, flat coated retriever, chesapeake bay retriever, nova scotia duck tolling retriever/toller, english setter, gordon setter, xoloitzcuintli/xolo, pharaoh hound, italian greyhound, schipperke, japanese chin, tibetan mastiff, shiba inu, chinese crested
+e: lagotto romagnolo, otterhound, sloughi, azawakh, mudi, catahoula, stabyhoun, lundehund/norwegian lundehund, mountain cur, peruvian inca orchid, thai ridgeback, bergamasco, spinone/italian spinone, kooikerhondje, sealyham terrier, dandie dinmont terrier, glen of imaal terrier, skye terrier, cesky terrier, affenpinscher, brussels griffon, kai ken, jindo, kishu, hokkaido, canaan dog, carolina dog, appenzeller, entlebucher, schapendoes, chinook, plott hound, redbone coonhound, treeing walker coonhound, barbet, kromfohrlander, swedish vallhund, beauceron, briard, pumi
+
+# instrument | Name a musical instrument
+a: guitar, piano, drums, violin, flute
+!: triangle, kazoo
+b: trumpet, saxophone, cello, clarinet, bass/bass guitar, harp, ukulele, keyboard, recorder, trombone, harmonica, xylophone, tuba, organ
+c: oboe, bassoon, french horn/horn, viola, double bass, banjo, mandolin, accordion, bagpipes, tambourine, cymbals, glockenspiel, piccolo, synthesiser/synthesizer, cornet, euphonium, timpani, marimba, bongos, harpsichord, lute, sitar, castanets, maracas, steel drum/steel pan, bodhran, didgeridoo
+d: theremin, zither, dulcimer, hurdy gurdy, sousaphone, flugelhorn, contrabassoon, cor anglais/english horn, celesta, vibraphone, tabla, djembe, cajon, kalimba/thumb piano, ocarina, pan pipes/pan flute, shakuhachi, koto, shamisen, erhu, pipa, guzheng, balalaika, bouzouki, oud, kora, mbira, concertina, melodica, tin whistle/penny whistle, fife, lyre, clavichord, celeste, handbells, gong
+e: ondes martenot, glass harmonica, serpent, ophicleide, sackbut, crumhorn, shawm, rebec, nyckelharpa, hardanger fiddle, tromba marina, theorbo, viola da gamba, crwth, kantele, gusli, bandura, duduk, zurna, ney, santur, tanpura, sarangi, sarod, veena, mridangam, ghatam, morin khuur, guqin, sheng, hulusi, biwa, taiko, angklung, gamelan, hang/handpan, waterphone, daxophone, stylophone, mellotron, cimbalom
+
+# sport | Name a sport
+a: football/soccer, basketball, tennis, cricket, rugby, golf
+!: curling, quidditch
+b: swimming, baseball, hockey, ice hockey, volleyball, boxing, badminton, athletics, cycling, netball, table tennis/ping pong, snooker, darts, formula 1/f1, skiing, surfing, gymnastics, american football
+c: squash, rowing, sailing, archery, fencing, judo, karate, wrestling, horse racing, polo, water polo, handball, lacrosse, skateboarding, snowboarding, triathlon, marathon, climbing/rock climbing, diving, equestrian, softball, bowling, pool, motocross, rally, kickboxing, taekwondo, mma, bobsleigh, figure skating
+d: hurling, gaelic football, shinty, australian rules football/aussie rules, sepak takraw, kabaddi, korfball, pelota/jai alai, bandy, biathlon, luge, skeleton, ski jumping, canoeing, kayaking, pentathlon, decathlon, heptathlon, orienteering, croquet, bowls/lawn bowls, petanque/boules, real tennis, rackets, fives, padel, pickleball, ultimate frisbee/ultimate, disc golf, roller derby, bmx, parkour, sumo, capoeira, muay thai, sambo, floorball, rounders
+e: underwater hockey, underwater rugby, octopush, bossaball, chess boxing, wife carrying, bog snorkelling, toe wrestling, sepak raga, buzkashi, kho kho, tchoukball, kin-ball, footvolley, teqball, shuttlecock kicking/jianzi, calcio storico, haggis hurling, cheese rolling, pato, elephant polo, camel racing, cycle ball, gateball, hornussen, schwingen, glima, yabusame, kendo, sumo, segway polo, fistball, quoits, racquetball, sambo, paddleboarding, coasteering, canyoning, pesäpallo/pesapallo
+
+# country | Name a country in Europe
+a: france, germany, spain, italy, england, uk/united kingdom/britain
+!: liechtenstein, vatican city/vatican/holy see
+b: portugal, greece, ireland, netherlands/holland, belgium, switzerland, austria, poland, sweden, norway, denmark, finland, scotland, wales, russia, ukraine, iceland
+c: czechia/czech republic, hungary, romania, bulgaria, croatia, serbia, slovakia, slovenia, turkey, luxembourg, monaco, malta, cyprus, estonia, latvia, lithuania, belarus, albania, bosnia/bosnia and herzegovina, montenegro, north macedonia/macedonia, moldova, kosovo, andorra, san marino, northern ireland, georgia
+d: faroe islands, gibraltar, isle of man, jersey, guernsey, aland islands, transnistria, svalbard, armenia, azerbaijan, kazakhstan
+e: abkhazia, south ossetia, sealand, akrotiri, dhekelia, northern cyprus
+
+# animal | Name an animal that lives in Africa
+a: lion, elephant, giraffe, zebra
+!: okapi, aardvark
+b: hippo/hippopotamus, rhino/rhinoceros, cheetah, gorilla, leopard, crocodile, hyena, meerkat, chimpanzee/chimp, baboon, flamingo, ostrich, camel, buffalo, wildebeest/gnu
+c: antelope, gazelle, impala, warthog, lemur, mongoose, jackal, wild dog/african wild dog/painted dog, vulture, cobra, mamba/black mamba, python, chameleon, monitor lizard, pelican, secretary bird, hornbill, kudu, eland, oryx, springbok, bonobo, mandrill, colobus monkey, vervet monkey, porcupine, pangolin, serval, caracal, bush baby/galago, hyrax, dung beetle, scorpion, tortoise, fennec fox
+d: gerenuk, dik dik, klipspringer, bongo, sitatunga, nyala, sable antelope, roan antelope, topi, hartebeest, bontebok, duiker, steenbok, suni, aardwolf, civet, genet, honey badger/ratel, bat eared fox, shoebill, hamerkop, marabou stork, lilac breasted roller, weaver bird, sunbird, oxpecker, quelea, puff adder, gaboon viper, boomslang, nile monitor, african grey parrot, lovebird, tsetse fly, naked mole rat, potto, gelada, drill, patas monkey, red river hog, giant forest hog, pygmy hippo
+e: fossa, aye-aye, indri, sifaka, tenrec, golden mole, elephant shrew/sengi, aardwolf, bat eared fox, zorilla, african civet, okapi, addax, dama gazelle, scimitar oryx, hirola, beira, walia ibex, ethiopian wolf, mountain nyala, gelada, kipunji, african penguin, cape fur seal, coelacanth, lungfish, goliath frog, goliath beetle, african bullfrog, armadillo girdled lizard, rinkhals, forest elephant, barbary macaque, slender horned gazelle, springhare, cape porcupine, striped polecat, honey guide
+
+# vegetable | Name a vegetable
+a: carrot, potato, broccoli, lettuce, onion, peas/pea
+!: kohlrabi, romanesco
+b: cabbage, cauliflower, cucumber, tomato, pepper/bell pepper, spinach, sweetcorn/corn, mushroom, courgette/zucchini, aubergine/eggplant, sprouts/brussels sprouts/brussel sprouts, green beans/beans, garlic, leek, celery, kale, sweet potato
+c: asparagus, beetroot/beet, parsnip, turnip, swede/rutabaga, radish, artichoke, pumpkin, squash, butternut squash, rocket/arugula, watercress, chard/swiss chard, pak choi/bok choy, fennel, okra, shallot, spring onion/scallion, chilli/chili, mangetout/snow pea, sugar snap peas, broad beans/fava beans, runner beans, chickpeas, lentils, edamame, celeriac, yam, cassava
+d: jerusalem artichoke, salsify, scorzonera, kale, endive, chicory, radicchio, samphire, sorrel, mustard greens, collard greens, daikon, jicama, taro, lotus root, bamboo shoots, water chestnut, bean sprouts, kohlrabi, romanesco, cavolo nero, tatsoi, mizuna, choy sum, gai lan/chinese broccoli, bitter melon/bitter gourd, chayote, plantain, cardoon, sea kale, purslane
+e: oca, ulluco, mashua, yacon, crosne/chinese artichoke, skirret, hamburg parsley, celtuce, burdock/gobo, lotus root, winged bean, drumstick/moringa, ensete, nopal/nopales, fiddlehead, ramps/ramsons/wild garlic, good king henry, orache, alexanders, sea beet, tindora/ivy gourd, ash gourd, snake gourd, ridge gourd, tromboncino, kai lan, malabar spinach, amaranth, chaya, arrowroot, salsify
+
+# bird | Name a bird
+a: eagle, pigeon, robin, sparrow, crow, penguin, parrot, owl
+!: dodo, kiwi
+b: duck, swan, goose, seagull/gull, blackbird, flamingo, ostrich, peacock, hawk, falcon, chicken, turkey, magpie, pelican, hummingbird, woodpecker, kingfisher, budgie/budgerigar, swallow, starling, blue tit
+c: emu, vulture, heron, stork, crane, toucan, cockatoo, macaw, wren, finch, goldfinch, thrush, nightingale, lark/skylark, raven, jackdaw, rook, jay, kestrel, buzzard, osprey, condor, puffin, albatross, cormorant, pheasant, partridge, grouse, quail, dove, canary, moorhen, coot, kookaburra, roadrunner
+d: cassowary, rhea, lyrebird, bowerbird, hoopoe, bee eater, roller, hornbill, shoebill, secretary bird, ibis, spoonbill, egret, bittern, curlew, lapwing, plover, sandpiper, oystercatcher, avocet, godwit, dunnock, nuthatch, treecreeper, goldcrest, chaffinch, bullfinch, greenfinch, siskin, linnet, yellowhammer, waxwing, redstart, wagtail, pipit, warbler, chiffchaff, fieldfare, redwing, red kite, harrier, sparrowhawk, goshawk, merlin, hobby, kakapo, kea, tui
+e: hoatzin, potoo, oilbird, frogmouth, nightjar, sunbittern, kagu, seriema, trumpeter, screamer, shoebill, jabiru, adjutant, quetzal, trogon, motmot, jacamar, puffbird, barbet, honeyguide, oxpecker, sunbird, sugarbird, mousebird, turaco, hammerkop, finfoot, limpkin, tinamou, takahe, weka, kokako, saddleback, rifleman, wrybill, dotterel, phalarope, skua, auklet, murrelet, guillemot, razorbill, gannet, booby, frigatebird, tropicbird, shearwater, petrel, fulmar, dipper
+
+# dessert | Name a dessert
+a: ice cream, cake, cheesecake, brownie, apple pie, chocolate cake
+!: baked alaska, creme brulee/crème brûlée
+b: tiramisu, pudding, trifle, crumble/apple crumble, cupcake, cookie, pancakes, waffles, mousse/chocolate mousse, sticky toffee pudding, jelly/jello, donut/doughnut, muffin, sundae, banoffee pie, eton mess, pavlova, lemon tart, panna cotta
+c: profiteroles, eclair, macaron, churros, baklava, gelato, sorbet, fudge, bread and butter pudding, rice pudding, spotted dick, roly poly/jam roly poly, cobbler, tart, flan, creme caramel, souffle, mochi, cannoli, black forest gateau, victoria sponge, carrot cake, red velvet cake, key lime pie, pecan pie, pumpkin pie, fruit salad, knickerbocker glory, arctic roll, treacle tart, bakewell tart, millionaire's shortbread/millionaires shortbread, shortbread, rocky road
+d: semifreddo, zabaglione, affogato, clafoutis, tarte tatin, mille feuille/millefeuille, paris brest, croquembouche, kouign amann, apple strudel/strudel, sachertorte, linzer torte, kaiserschmarrn, gulab jamun, kulfi, rasmalai, jalebi, halwa, kheer, mango sticky rice, halo halo, dorayaki, taiyaki, daifuku, bingsu, tres leches, alfajores, brigadeiro, pastel de nata/pasteis de nata, knafeh/kunafa, malva pudding, lamington, anzac biscuits, sticky date pudding, cranachan, syllabub, posset, fool/gooseberry fool, summer pudding, queen of puddings, manchester tart, gypsy tart
+e: cassata, sfogliatella, bombolone, galaktoboureko, loukoumades, kanafeh, basbousa, umm ali, malabi, dulce de leche, quindim, cocada, tembleque, bibingka, kuih, cendol, es teler, onde onde, banh flan, che, chè, mont blanc, pithivier, far breton, canele/canelé, gâteau basque/gateau basque, pastiera, zuccotto, panforte, crostata, sernik, makowiec, kremówka/kremowka, dobos torte, somloi galuska, flodni, pavlova, lokum, sutlac, revani, ashure
+
+# metal | Name a metal
+a: gold, silver, iron, copper, steel
+!: mercury, tungsten
+b: aluminium/aluminum, bronze, brass, platinum, lead, tin, zinc, titanium, nickel
+c: chromium/chrome, cobalt, magnesium, lithium, sodium, potassium, calcium, uranium, plutonium, manganese, palladium, pewter, cast iron, stainless steel
+d: osmium, iridium, rhodium, ruthenium, vanadium, molybdenum, niobium, tantalum, zirconium, hafnium, bismuth, antimony, gallium, indium, thallium, cadmium, beryllium, strontium, barium, caesium/cesium, rubidium, francium, radium, thorium, electrum, solder
+e: rhenium, technetium, promethium, neodymium, praseodymium, lanthanum, cerium, samarium, europium, gadolinium, terbium, dysprosium, holmium, erbium, thulium, ytterbium, lutetium, scandium, yttrium, polonium, actinium, protactinium, neptunium, americium, curium, berkelium, californium, einsteinium, fermium, nobelium, lawrencium, rutherfordium, dubnium, seaborgium, bohrium, hassium, meitnerium, darmstadtium, roentgenium, copernicium, nihonium, flerovium, moscovium, livermorium, oganesson, nitinol, invar, constantan, nichrome
+
+# planet | Name something in our solar system
+a: sun, moon, earth, mars, jupiter, saturn
+!: pluto, halley's comet/halleys comet
+b: venus, mercury, uranus, neptune, asteroid belt
+c: ceres, titan, europa, io, ganymede, callisto, phobos, deimos, enceladus, triton, charon, comet, kuiper belt, oort cloud
+d: eris, makemake, haumea, sedna, vesta, pallas, juno, hygiea, mimas, tethys, dione, rhea, iapetus, hyperion, phoebe, miranda, ariel, umbriel, titania, oberon, nereid, proteus, amalthea, great red spot, olympus mons, valles marineris
+e: arrokoth, quaoar, orcus, gonggong, varuna, ixion, salacia, 'oumuamua/oumuamua, nix, hydra, kerberos, styx, pan, daphnis, atlas, prometheus, pandora, janus, epimetheus, metis, adrastea, thebe, himalia, puck, cordelia, ophelia, heliosphere, heliopause, termination shock, chiron, apophis, bennu, ryugu, itokawa, eros, psyche, kamoʻoalewa/kamooalewa
+
+# job | Name a job
+a: doctor, teacher, nurse, firefighter/fireman, police officer/policeman, chef, lawyer
+!: astronaut, pilot
+b: engineer, dentist, vet/veterinarian, farmer, builder, plumber, electrician, mechanic, accountant, scientist, artist, actor, singer, writer, cashier, waiter, driver, soldier, carpenter, hairdresser, barber, baker, programmer/software developer/developer
+c: architect, journalist, librarian, pharmacist, surgeon, paramedic, postman/postal worker, cleaner, receptionist, secretary, banker, judge, photographer, designer, butcher, florist, tailor, plasterer, painter, gardener, cook, lifeguard, coach, flight attendant/cabin crew, air traffic controller, sailor, fisherman, miner, translator, psychologist, therapist, optician, estate agent, salesperson, manager
+d: actuary, cartographer, archivist, curator, sommelier, auctioneer, locksmith, glazier, roofer, thatcher, blacksmith, farrier, cobbler, upholsterer, chimney sweep, undertaker/funeral director, embalmer, coroner, bailiff, magistrate, notary, surveyor, quantity surveyor, chiropodist/podiatrist, audiologist, radiographer, anaesthetist/anesthesiologist, midwife, osteopath, phlebotomist, zookeeper, park ranger, gamekeeper, stonemason, welder, steeplejack, barista, bartender, croupier, stuntman/stunt performer
+e: ostler, cooper, wheelwright, fletcher, bowyer, chandler, farrier, knacker, tanner, fuller, milliner, haberdasher, costermonger, lamplighter, town crier, falconer, ghillie, horologist, luthier, perfumer, flavourist, foley artist, ice sculptor, sign language interpreter, dialect coach, toponymist, lexicographer, epigrapher, numismatist, oenologist, cooper, sexton, verger, beadle, herald, ferrier, bell founder, dowser, snake milker, odour judge, water taster, pet food taster
+
+# body | Name a part of the body
+a: head, hand, arm, leg, foot, eye, nose, heart
+!: spleen, appendix
+b: mouth, ear, finger, toe, knee, elbow, shoulder, neck, back, chest, stomach, brain, lungs/lung, liver, kidney, skin, hair, teeth/tooth, tongue, lips/lip
+c: ankle, wrist, hip, thigh, calf, shin, heel, palm, thumb, forehead, cheek, chin, jaw, eyebrow, eyelash, eyelid, nostril, throat, waist, belly button/navel, spine, ribs/rib, skull, pelvis, bladder, intestines/bowel, pancreas, gallbladder, thyroid, tonsils, muscle, bone, vein, artery, nail/fingernail
+d: femur, tibia, fibula, patella/kneecap, humerus, radius, ulna, clavicle/collarbone, scapula/shoulder blade, sternum, coccyx/tailbone, vertebra, cartilage, tendon, ligament, achilles tendon, diaphragm, oesophagus/esophagus, trachea/windpipe, larynx/voice box, epiglottis, uvula, cornea, retina, iris, pupil, cochlea, eardrum, adenoids, duodenum, colon, rectum, cerebellum, hypothalamus, pituitary gland, adrenal glands, thymus, lymph nodes, armpit, nape
+e: philtrum, glabella, lunula, tragus, antitragus, helix, columella, canthus, caruncle, purlicue, hallux, minimus, popliteal fossa, cubital fossa, axilla, sacrum, ilium, ischium, pubis, hyoid, stapes/stirrup, incus/anvil, malleus/hammer, vomer, ethmoid, sphenoid, zygomatic bone/cheekbone, mandible, maxilla, frenulum, septum, medulla oblongata, pons, corpus callosum, amygdala, hippocampus, pineal gland, islets of langerhans, nephron, alveoli, bronchi, pylorus, cecum/caecum, ileum, jejunum, omentum, mesentery, interstitium
+
+# car | Name a car brand
+a: ford, toyota, bmw, mercedes/mercedes-benz, audi, volkswagen/vw, ferrari
+!: lamborghini, bugatti
+b: honda, nissan, tesla, porsche, jaguar, land rover/range rover, kia, hyundai, vauxhall, peugeot, renault, fiat, volvo, mini, chevrolet/chevy, mazda, aston martin, bentley, rolls royce
+c: citroen, skoda, seat, subaru, mitsubishi, suzuki, lexus, jeep, dodge, cadillac, lotus, mclaren, maserati, alfa romeo, dacia, mg, smart, polestar, cupra, ds, lincoln, buick, gmc, chrysler, ram, infiniti, acura, genesis, saab, opel
+d: koenigsegg, pagani, rimac, lancia, abarth, morgan, caterham, ariel, tvr, noble, ginetta, bristol, alpine, lada, tata, mahindra, proton, perodua, byd, nio, xpeng, geely, great wall, chery, lynk & co/lynk and co, rivian, lucid, fisker, hummer, pontiac, oldsmobile, plymouth, saturn, mercury, datsun, scion, maybach, spyker, de tomaso
+e: hispano suiza, isotta fraschini, duesenberg, packard, studebaker, hudson, nash, tucker, delorean, trabant, wartburg, moskvitch, zil, gaz, uaz, tatra, zastava, yugo, simca, talbot, panhard, facel vega, de dion bouton, austin, morris, triumph, rover, hillman, sunbeam, humber, riley, wolseley, singer, reliant, sinclair, jensen, gordon keeble, iso, bizzarrini, vector, saleen, hennessey, ssc, apollo, w motors, czinger, aspark, hongqi
+
+# cheese | Name a type of cheese
+a: cheddar, mozzarella, brie, parmesan, feta
+!: stinking bishop, halloumi
+b: camembert, stilton, gouda, edam, swiss, goats cheese/goat's cheese/goat cheese, blue cheese, cream cheese, cottage cheese, ricotta, mascarpone, red leicester, wensleydale, emmental, gruyere, roquefort, gorgonzola, double gloucester
+c: manchego, pecorino, provolone, monterey jack, colby, burrata, paneer, babybel, dairylea, philadelphia, lancashire, cheshire, caerphilly, red windsor, jarlsberg, havarti, port salut, boursin, raclette, fontina, taleggio, comte, reblochon, danish blue, dolcelatte, grana padano, queso fresco, string cheese
+d: epoisses, munster, vacherin, beaufort, saint agur, cantal, morbier, pont l'eveque, livarot, chaource, banon, selles sur cher, crottin, ossau iraty, tomme, mimolette, leerdammer, maasdam, limburger, appenzeller, tilsit, cambozola, quark, labneh, kefalotyri, graviera, manouri, mizithra, asiago, scamorza, caciocavallo, stracciatella, robiola, castelmagno, montasio, cornish yarg, shropshire blue, stichelton, oxford blue, cashel blue, gubbeen
+e: casu marzu, milbenkase, bryndza, oscypek, korbacik, brunost/gjetost, gamalost, prim, vasterbotten, herrgard, juustoleipa, svecia, idiazabal, mahon, torta del casar, cabrales, picon, tetilla, san simon, queso de valdeon, serra da estrela, azeitao, nisa, sbrinz, tete de moine, vacherin mont d'or, formaggio di fossa, bitto, puzzone di moena, chhena, kalari, chura kampo, chhurpi, byaslag, rushan, flower of the rock, ayibe, wagashi, cotija, oaxaca, panela, chihuahua
+
+# tree | Name a tree
+a: oak, pine, maple, birch, palm, willow
+!: baobab, redwood
+b: apple, cherry, ash, elm, beech, fir, spruce, cedar, sycamore, chestnut, horse chestnut, yew, holly, poplar, eucalyptus, christmas tree, olive, banana, coconut, lemon, sequoia, bonsai
+c: larch, cypress, juniper, hawthorn, rowan, alder, hazel, lime/linden, hornbeam, magnolia, monkey puzzle, walnut, plane/london plane, aspen, cottonwood, hickory, dogwood, mahogany, teak, ebony, bamboo, acacia, jacaranda, fig, mango, orange, pear, plum, peach, almond, cork oak, weeping willow, silver birch, scots pine, giant sequoia, douglas fir
+d: ginkgo, sweet chestnut, field maple, wild service tree, whitebeam, blackthorn, elder, spindle, buckthorn, wych elm, black poplar, crack willow, goat willow, osier, tulip tree, catalpa, paulownia, sweetgum, tupelo, sassafras, bald cypress, dawn redwood, wollemi pine, kauri, rimu, totara, pohutukawa, banyan, peepal/bodhi tree, neem, sal, sandalwood, rosewood, balsa, kapok, rubber tree, cacao, dragon tree, joshua tree, quiver tree
+e: bristlecone pine, huon pine, wollemi, umbrella thorn, marula, mopane, mongongo, sausage tree, tamarind, jarrah, karri, marri, boab, coolabah, bunya pine, hoop pine, kahikatea, matai, miro, kowhai, rata, kanuka, manuka, nikau, ohia, koa, monkeypod, ceiba, lignum vitae, quebracho, ombu, araucaria, alerce, lenga, coigue, cupressus, bhutan cypress, deodar, chinar, arjuna, ashoka, simarouba, frankincense, myrrh, dragon's blood/dragons blood
+
+# pizza | Name a pizza topping
+a: pepperoni, cheese, mushroom/mushrooms, ham, pineapple
+!: anchovies/anchovy
+b: onion/onions, peppers/pepper, olives, sausage, chicken, bacon, tomato/tomatoes, sweetcorn/corn, jalapenos/jalapeño, spinach, beef, mozzarella, basil
+c: salami, chorizo, prosciutto/parma ham, pepperoni, meatballs, bbq chicken, red onion, artichoke, rocket/arugula, garlic, chilli/chili, feta, goats cheese/goat's cheese, ricotta, parmesan, gorgonzola, tuna, prawns/shrimp, egg, sun dried tomatoes, nduja/'nduja, pesto, capers, ground beef/mince, pulled pork, kebab meat/doner
+d: truffle, truffle oil, figs, pear, walnuts, honey, hot honey, burrata, speck, pancetta, mortadella, pistachio, potato, aubergine/eggplant, courgette/zucchini, broccoli, kale, sweet potato, butternut squash, caramelised onion, black olives, green olives, capers, clams, mussels, squid/calamari, smoked salmon, crab, lobster, duck, lamb, haggis, black pudding, paneer, tandoori chicken, buffalo chicken
+e: escargot/snails, bone marrow, octopus, sea urchin, caviar, banana, chocolate, marshmallow, nutella, sauerkraut, kimchi, bulgogi, teriyaki chicken, mayo/mayonnaise, chips/fries, baked beans, macaroni, tuna sweetcorn, peas, quail egg, lardo, guanciale, bottarga, colatura, friarielli, stracciatella, fontina, taleggio, raclette, saffron, edible flowers, wild garlic, samphire, kangaroo, crocodile, reindeer, elk
+
+# rhyme | Name a word that rhymes with "plane"
+a: rain, train, chain, brain, pain, main, lane, cane
+!: champagne, hurricane
+b: gain, grain, drain, stain, plain, vain, crane, mane, sane, lain, spain, explain, again, remain, contain, campaign, domain, insane, cocaine
+c: obtain, sustain, refrain, restrain, retain, attain, maintain, complain, entertain, terrain, airplane, aeroplane, cellophane, novocaine, propane, methane, butane, arcane, mundane, humane, inane, profane, urbane, germane, ordain, detain, abstain, disdain, chilblain, domain, migraine, membrane, ingrain, deign, feign, reign, rein, vein, wane, bane, skein, slain, sprain, strain, swain, thane, twain, wain
+d: weathervane, windowpane, counterpane, aquaplane, biplane, monoplane, seaplane, sailplane, tailplane, warplane, floatplane, hydroplane, cockaigne, chicane, louvain, lorraine, aquitaine, ukraine, coraine, tamerlane, mary jane, sugar cane, candy cane, walking cane, fast lane, memory lane, lovers lane, bus lane, cycle lane, freight train, ghost train, mainplane, ethane, octane, pentane, hexane, lignocaine, lidocaine, procaine, benzocaine, ketamine
+e: chatelaine, porcelain, bloodstain, frangipane, demesne, legerdemain, mortmain, cordwain, quatrain, chamberlain, chaplain, villain, cellophane, hydrophane, aeroplane, cyclohexane, isobutane, polyurethane, novocaine, sixtain, sustain, taine, duquesne, charlemagne, coleraine, dunblane, lochlomond lane, chicane, champlain
+
+# fish | Name a fish
+a: salmon, tuna, shark, cod, goldfish, trout
+!: blobfish, clownfish
+b: haddock, sardine, mackerel, carp, catfish, swordfish, piranha, pike, herring, anchovy, plaice, sole, bass/sea bass, eel, puffer fish/pufferfish, stingray/ray, angelfish, guppy, koi
+c: halibut, tilapia, perch, bream, snapper, grouper, barracuda, marlin, sailfish, flounder, turbot, monkfish, hake, pollock/pollack, whiting, mullet, dory/john dory, sturgeon, minnow, tetra, betta/siamese fighting fish, molly, swordtail, zebrafish, lionfish, seahorse, manta ray, hammerhead, great white shark, whale shark, basking shark, tiger shark, anglerfish
+d: gurnard, megrim, lemon sole, brill, skate, dab, coley, ling, pouting, wrasse, goby, blenny, gudgeon, roach, rudd, tench, chub, dace, barbel, grayling, char/arctic char, burbot, zander, bitterling, oscar, discus, cichlid, pleco, loach, gourami, arowana, arapaima, oarfish, sunfish/mola, moray eel, triggerfish, parrotfish, surgeonfish, tang, wahoo, mahi mahi/dorado, cobia
+e: coelacanth, lungfish, hagfish, lamprey, bichir, gar, bowfin, paddlefish, sawfish, guitarfish, chimaera/ratfish, frilled shark, goblin shark, megamouth shark, cookiecutter shark, greenland shark, viperfish, dragonfish, gulper eel, barreleye, fangtooth, hatchetfish, lanternfish, snailfish, sarcastic fringehead, stonefish, frogfish, handfish, mudskipper, archerfish, four eyed fish, candiru, payara, tigerfish, goliath tigerfish, mbu puffer, wels catfish, mekong giant catfish, opah, louvar, ocean sunfish
+
+# flower | Name a flower
+a: rose, daisy, tulip, sunflower, lily, daffodil
+!: corpse flower/titan arum, venus flytrap
+b: orchid, poppy, lavender, carnation, bluebell, dandelion, buttercup, iris, violet, pansy, marigold, chrysanthemum, lotus, jasmine, hibiscus, peony
+c: geranium, petunia, begonia, primrose, crocus, snowdrop, hyacinth, magnolia, camellia, azalea, rhododendron, gardenia, lilac, wisteria, honeysuckle, foxglove, forget me not, lily of the valley, sweet pea, cornflower, dahlia, gerbera, freesia, gladiolus, aster, zinnia, cosmos, anemone, ranunculus, hydrangea, cherry blossom, water lily, thistle, heather, clover
+d: hellebore, hollyhock, delphinium, lupin, larkspur, snapdragon, calendula, nasturtium, verbena, salvia, fuchsia, bougainvillea, frangipani/plumeria, bird of paradise, protea, anthurium, amaryllis, agapanthus, alstroemeria, allium, echinacea, rudbeckia, scabious, clematis, passionflower, edelweiss, gentian, saxifrage, aubrieta, campanula, cyclamen, oleander, impatiens, lobelia, alyssum, stock, wallflower, love in a mist/nigella, cowslip, oxeye daisy, red campion, ragged robin, meadowsweet
+e: rafflesia, ghost orchid, jade vine, kadupul, middlemist red, juliet rose, gibraltar campion, chocolate cosmos, parrot's beak/parrots beak, black bat flower, shenzhen nongke orchid, queen of the night, welwitschia, puya raimondii, bleeding heart, monkey orchid, hooker's lips/hookers lips, naked man orchid, dancing girl impatiens, snapdragon seed pod, swaddled babies orchid, flying duck orchid, moth orchid, lady's slipper/ladys slipper, bee orchid, fritillary/snake's head fritillary, pasque flower, globeflower, sea holly, bugloss, viper's bugloss/vipers bugloss, toadflax, eyebright, tormentil, butterwort, sundew, bogbean, asphodel, kingcup
+
+# boardgame | Name a board or tabletop game
+a: chess, monopoly, scrabble, cluedo/clue, snakes and ladders, checkers/draughts
+!: go, backgammon
+b: connect four/connect 4, battleship/battleships, risk, trivial pursuit, guess who, jenga, uno, ludo, operation, catan/settlers of catan, mahjong, dominoes, poker, solitaire, pictionary, twister
+c: articulate, taboo, boggle, yahtzee, mousetrap, game of life/the game of life, hungry hippos, kerplunk, buckaroo, frustration, sorry, cranium, codenames, ticket to ride, carcassonne, pandemic, dungeons and dragons/d&d, mancala, othello/reversi, stratego, cribbage, bridge, rummy, blackjack, chinese checkers
+d: azul, wingspan, splendor, dixit, 7 wonders, dominion, agricola, terraforming mars, gloomhaven, scythe, root, everdell, sushi go, love letter, coup, the resistance, avalon, secret hitler, werewolf, mafia, exploding kittens, cards against humanity, dobble/spot it, bananagrams, rummikub, qwirkle, blokus, hive, quoridor, abalone, shogi, xiangqi, nine men's morris, fox and geese, tafl, senet, mastermind
+e: twilight imperium, arkham horror, mage knight, through the ages, brass, power grid, puerto rico, caylus, tigris and euphrates, el grande, diplomacy, acquire, cosmic encounter, dune, crokinole, carrom, pachisi, chaupar, oware, bao, congkak, sungka, hnefatafl, alquerque, pente, gomoku, renju, havannah, hex, twixt, tak, onitama, santorini, patchwork, kingdomino, cascadia, ark nova, spirit island, dominant species, war of the ring
+
+# drink | Name a hot drink
+a: tea, coffee, hot chocolate
+!: matcha, mulled wine
+b: latte, cappuccino, espresso, mocha, americano, flat white, chai/chai latte, green tea, herbal tea, macchiato, cocoa, hot water, earl grey, peppermint tea
+c: chamomile tea, rooibos, oolong, black tea, english breakfast, lemon and ginger, hot toddy, irish coffee, cortado, babyccino, bovril, horlicks, ovaltine, hot milk, golden milk/turmeric latte, chai, pumpkin spice latte, gingerbread latte, mulled cider, hot apple cider, wassail, eggnog, glühwein/gluhwein, sake
+d: yerba mate/mate, genmaicha, hojicha, sencha, gyokuro, pu erh/pu-erh, lapsang souchong, darjeeling, assam, ceylon, jasmine tea, white tea, butter tea, masala chai, kahwa, karak, salep/sahlab, atole, champurrado, cafe de olla, turkish coffee, greek coffee, vietnamese coffee, cafe au lait, cafe con leche, red eye, lungo, ristretto, affogato, bulletproof coffee, dalgona, bouillon, broth, miso soup, hot lemonade, blackcurrant, ribena, hot vimto
+e: yak butter tea/po cha, noon chai/pink tea, qishr, kopi luwak, kopi tubruk, cafezinho, egg coffee/ca phe trung, yuenyeung, teh tarik, sikhye, yuja tea/yuzu tea, omija, barley tea, guayusa, canelazo, api morado, tejate, pozol, glögg/glogg, bisschopswijn, krupnik, grog, sbiten, kvass, punsch, blue blazer, tom and jerry, hot buttered rum, posset, caudle, saloop, bavaroise, café brûlot/cafe brulot, carajillo, rüdesheimer kaffee/rudesheimer kaffee, pharisäer/pharisaer, einspänner/einspanner
+
+# shape | Name a shape
+a: circle, square, triangle, rectangle, star, heart
+!: rhombus, trapezium/trapezoid
+b: oval, pentagon, hexagon, octagon, diamond, cube, sphere, pyramid, cylinder, cone, crescent, arrow, cross
+c: parallelogram, kite, ellipse, semicircle, heptagon, nonagon, decagon, dodecagon, prism, cuboid, tetrahedron, octahedron, spiral, ring, torus/donut, hemisphere, quadrilateral, polygon, right angled triangle, isosceles triangle, equilateral triangle, scalene triangle, chevron, crescent moon
+d: dodecahedron, icosahedron, rhombicuboctahedron, hendecagon/undecagon, tridecagon, tetradecagon, pentadecagon, icosagon, annulus, sector, segment, lune, lens, vesica piscis, reuleaux triangle, deltoid, astroid, cardioid, lemniscate/figure of eight, helix, mobius strip/möbius strip, klein bottle, frustum, ellipsoid, paraboloid, hyperboloid, octagram, pentagram, hexagram, trefoil, quatrefoil, arbelos, salinon
+e: apeirogon, megagon, myriagon, chiliagon, googolgon, triacontagon, rhombicosidodecahedron, snub cube, truncated icosahedron, great stellated dodecahedron, small stellated dodecahedron, gyroelongated square bipyramid, antiprism, trapezohedron, zonohedron, tesseract, hypercube, 24-cell, 600-cell, pentachoron, oloid, sphericon, gömböc/gomboc, steinmetz solid, deltoidal icositetrahedron, spherinder, superellipse, squircle, tomahawk, cassini oval, witch of agnesi, cissoid, conchoid, nephroid, deltoid curve, limacon, rose curve, epicycloid, hypocycloid, catenary, tractrix
+
+# weather | Name a type of weather
+a: rain, snow, sun/sunny, wind/windy, cloud/cloudy, storm
+!: tornado, hurricane
+b: thunder, lightning, hail, fog, drizzle, sleet, frost, mist, thunderstorm, heatwave, drought, blizzard, ice, cyclone, typhoon, rainbow, flood, overcast
+c: monsoon, gale, breeze, humid/humidity, smog, haze, dew, black ice, freezing rain, snowstorm, sandstorm, dust storm, whirlwind, waterspout, squall, shower, downpour, cloudburst, hoar frost/hoarfrost, rime, heat, cold snap, wind chill, el nino/el niño, polar vortex
+d: derecho, haboob, microburst, sun shower, graupel, diamond dust, virga, petrichor, thundersnow, firestorm, fire whirl, dust devil, sirocco, mistral, foehn/föhn, chinook, bora, levanter, harmattan, khamsin, simoom, williwaw, zonda, pampero, santa ana winds/santa ana, brickfielder, nor'easter/noreaster, bomb cyclone, atmospheric river, la nina/la niña, indian summer, ball lightning, st elmo's fire/st elmos fire
+e: mammatus clouds/mammatus, noctilucent clouds, nacreous clouds, kelvin helmholtz clouds, morning glory cloud, roll cloud, shelf cloud, wall cloud, lenticular clouds, fallstreak hole/hole punch cloud, sun dog/sundog/parhelion, moon dog, light pillars, fogbow, glory, brocken spectre, red sprite/sprites, blue jet, elves, frost flowers, hair ice, ice pellets, snow rollers, penitentes, steam devil, gustnado, landspout, heat burst, dry thunderstorm, sea smoke, advection fog, radiation fog, freezing fog, pogonip, haar, scotch mist, rain of animals, blood rain, red rain
+
+# kitchen | Name something you'd find in a kitchen
+a: fridge, oven, sink, kettle, knife, toaster, microwave
+!: spatula, colander
+b: fork, spoon, plate, bowl, cup, mug, pan, frying pan, saucepan, cooker, hob, dishwasher, freezer, cupboard, chopping board, bin, table, chair, tea towel, sponge
+c: whisk, ladle, grater, peeler, rolling pin, sieve, tongs, can opener/tin opener, corkscrew, bottle opener, blender, food processor, mixer, scales, measuring jug, timer, oven gloves, apron, wok, casserole dish, baking tray, cake tin, lunchbox, coffee machine, toastie maker, air fryer, slow cooker, pressure cooker, washing up liquid, kitchen roll, cling film, tin foil/foil, mixing bowl, salt, pepper, spice rack, bread bin
+d: mandoline, zester, microplane, mortar and pestle/pestle and mortar, garlic press, potato masher, salad spinner, pastry brush, piping bag, ramekin, souffle dish, dutch oven, cast iron skillet, griddle, steamer, bamboo steamer, splatter guard, trivet, pot stand, egg timer, egg cup, butter dish, cheese grater, cheese knife, cleaver, paring knife, bread knife, carving knife, knife block, knife sharpener, honing steel, meat thermometer, baster, funnel, sugar thermometer, ice cream scoop, melon baller, apple corer, pizza cutter, pizza stone
+e: spurtle, mezzaluna, bain marie, chinois, tamis, cocotte, tagine, mandolin slicer, fish kettle, fish slice, poultry shears, larding needle, trussing needle, bench scraper, dough scraper, banneton, lame, couche, pastry blender, pastry cutter, flour dredger, salamander, chafing dish, terrine, pate mould, timbale, dariole mould, savarin mould, kugelhopf tin, madeleine tray, tart ring, pie bird, pie funnel, jelly mould, sous vide, dehydrator, spiraliser/spiralizer, molcajete, comal, tortilla press, takoyaki pan, tamagoyaki pan, donabe, suribachi
+
+# airline | Name an airline
+a: british airways/ba, ryanair, easyjet, emirates, american airlines, delta
+!: concorde, pan am
+b: united/united airlines, virgin atlantic, qantas, lufthansa, air france, klm, qatar airways/qatar, singapore airlines, jet2, tui, southwest, wizz air/wizz, aer lingus, etihad, turkish airlines, air canada
+c: cathay pacific, japan airlines/jal, ana/all nippon airways, korean air, iberia, swiss/swiss air, austrian airlines, sas/scandinavian airlines, finnair, tap/tap air portugal, alitalia, ita airways, norwegian, vueling, eurowings, alaska airlines, jetblue, spirit, frontier, westjet, air new zealand, virgin australia, jetstar, air india, indigo, china airlines, china eastern, china southern, air china, eva air, thai airways, malaysia airlines, garuda indonesia, philippine airlines, saudia, gulf air, el al, aeromexico, latam, avianca, copa, ethiopian airlines, kenya airways, south african airways, egyptair, royal air maroc
+d: loganair, flybe, eastern airways, blue islands, aurigny, binter, volotea, transavia, condor, sunexpress, pegasus, aegean, lot, czech airlines, air baltic, air serbia, croatia airlines, tarom, icelandair, play, atlantic airways, wideroe, air greenland, oman air, royal jordanian, middle east airlines, kuwait airways, flydubai, air arabia, flynas, srilankan airlines, biman, pia, vietnam airlines, bamboo airways, cebu pacific, airasia, scoot, peach, zipair, starlux, hawaiian airlines, allegiant, sun country, breeze, porter, flair, aerolineas argentinas, sky airline, jetsmart, gol, azul, rwandair, air mauritius, air seychelles
+e: air kiribati, nauru airlines, air niugini, fiji airways, air tahiti nui, aircalin, air vanuatu, solomon airlines, samoa airways, talofa, air rarotonga, druk air, buddha air, yeti airlines, tara air, somon air, uzbekistan airways, air astana, scat, mongolian airlines/miat, air koryo, lao airlines, myanmar national airlines, maldivian, flyme, air seoul, jeju air, t'way, air busan, eastar jet, fly arna, armenia airways, azerbaijan airlines/azal, georgian airways, belavia, air moldova, ukraine international, air montenegro, tus airways, cyprus airways, air malta, kм malta/km malta airlines, luxair, air dolomiti, skywork, helvetic, blue air, ellinair, sky express, olympic air, air corsica, twin jet, air austral, air caraibes, liat, caribbean airlines, bahamasair, cayman airways, winair
+
+# aircraft | Name a type of aircraft
+a: plane/aeroplane/airplane, helicopter, jet, jumbo jet, glider
+!: concorde, spitfire
+b: boeing 747/747, airbus a380/a380, hot air balloon, blimp, airship, drone, fighter jet, biplane, seaplane, private jet, cargo plane, boeing 737/737, dreamliner/787/boeing 787
+c: airbus a320/a320, boeing 777/777, airbus a350/a350, airbus a330/a330, boeing 767/767, boeing 757/757, cessna, piper cub, learjet, gulfstream, harrier, typhoon/eurofighter, tornado, f-16, f-35, f-22, stealth bomber/b-2, b-52, chinook, apache, black hawk, sea king, hercules/c-130, zeppelin, microlight, autogyro/gyrocopter, paraglider, hang glider, jetpack, space shuttle
+d: lancaster, hurricane, mosquito, vulcan, nimrod, sr-71/blackbird, u-2, mig-29, sukhoi, mirage, rafale, gripen, tomcat/f-14, hornet, warthog/a-10, osprey/v-22, tiltrotor, antonov an-225/an-225, beluga, dreamlifter, super guppy, a400m, c-17, galaxy, tristar, vc10, trident, comet, dc-3/dakota, dc-10, md-11, embraer, atr, dash 8, bombardier, sukhoi superjet, comac c919, dornier, britten norman islander, twin otter, beechcraft, pilatus
+e: spruce goose/h-4 hercules, ekranoplan, caspian sea monster, avro arrow, tsr-2, bristol brabazon, saunders roe princess, fairey rotodyne, hughes xf-11, vought flying pancake, horten ho 229, me 163 komet, me 262, he 162, x-15, bell x-1, xb-70 valkyrie, tu-144, tu-95 bear, tu-160, kalinin k-7, convair b-36, northrop yb-49, burt rutan voyager, solar impulse, gossamer albatross, wright flyer, bleriot xi, sopwith camel, fokker dr.i, de havilland comet, short sunderland, catalina, felixstowe f.5, airlander 10, aerion as2, boom overture, celera 500l, vertical takeoff, quadcopter
+
+# airport | Name an airport
+a: heathrow, gatwick, jfk, lax, stansted, manchester
+!: lukla, princess juliana
+b: luton, birmingham, edinburgh, glasgow, bristol, dubai, changi, charles de gaulle/cdg, schiphol, frankfurt, o'hare/ohare, newark, la guardia/laguardia, hartsfield jackson/atlanta, narita, haneda
+c: london city, east midlands, leeds bradford, liverpool john lennon/liverpool, newcastle, belfast, aberdeen, cardiff, southampton, exeter, dublin, munich, madrid barajas/barajas, barcelona el prat/el prat, fiumicino, orly, zurich, istanbul, doha hamad/hamad, abu dhabi, hong kong, incheon, sydney, melbourne, auckland, toronto pearson/pearson, vancouver, denver, dallas fort worth/dfw, sfo/san francisco, seattle tacoma/seatac, miami, orlando, las vegas, logan/boston logan
+d: kai tak, tempelhof, croydon, heathrow terminal 5, gibraltar, barra, courchevel, madeira, paro, saba, st barts/st barths, toncontin, skiathos, innsbruck, kansai, chubu, dulles, reagan national, midway, love field, hobby, john wayne, burbank, ontario, long beach, oakland, san jose, sky harbor, mccarran, harry reid, chek lap kok, suvarnabhumi, don mueang, kuala lumpur international/klia, soekarno hatta, ninoy aquino, tan son nhat, noi bai, indira gandhi, chhatrapati shivaji, bandaranaike, ben gurion, queen alia, king fahd, king khalid, hamad international
+e: tenzing hillary, svalbard longyear, ushuaia, mcmurdo/phoenix airfield, wilkins runway, matekane, juancho e yrausquin, gustaf iii, tioman, courchevel altiport, barra traigh mhor, wick john o'groats/wick, kirkwall, sumburgh, stornoway, benbecula, tiree, islay, campbeltown, land's end/lands end, st mary's scilly/st marys, alderney, papa westray, westray, north ronaldsay, foula, fair isle, out skerries, daocheng yading, qamdo bamda, el alto, kangerlussuaq, nuuk, thule/pituffik, alert, iqaluit, eureka, prudhoe bay/deadhorse, utqiagvik, bettles, unalaska, adak, cold bay
+
+# film | Name a famous film director
+a: steven spielberg/spielberg, christopher nolan/nolan, quentin tarantino/tarantino, martin scorsese/scorsese, alfred hitchcock/hitchcock
+!: stanley kubrick/kubrick, wes anderson
+b: james cameron, ridley scott, tim burton, peter jackson, george lucas, francis ford coppola/coppola, guy ritchie, greta gerwig, denis villeneuve, david fincher, sofia coppola, jordan peele, taika waititi, clint eastwood, ron howard
+c: spike lee, coen brothers/joel coen/ethan coen, paul thomas anderson, guillermo del toro, alfonso cuaron, alejandro inarritu, ang lee, bong joon ho, hayao miyazaki/miyazaki, akira kurosawa/kurosawa, sam mendes, danny boyle, edgar wright, matthew vaughn, steve mcqueen, ken loach, mike leigh, kathryn bigelow, jane campion, darren aronofsky, david lynch, terry gilliam, michael bay, zack snyder, j j abrams/jj abrams, sam raimi, robert zemeckis, john carpenter, wes craven, john hughes, rob reiner, billy wilder, orson welles, charlie chaplin
+d: federico fellini/fellini, ingmar bergman/bergman, andrei tarkovsky/tarkovsky, jean luc godard/godard, francois truffaut/truffaut, agnes varda, luis bunuel, pedro almodovar/almodovar, werner herzog/herzog, wim wenders, fritz lang, f w murnau, sergei eisenstein, satyajit ray, yasujiro ozu/ozu, kenji mizoguchi, wong kar wai, zhang yimou, park chan wook, hirokazu kore-eda/kore-eda, abbas kiarostami, asghar farhadi, michael haneke, lars von trier, thomas vinterberg, krzysztof kieslowski, roman polanski, milos forman, sergio leone, david lean, powell and pressburger/michael powell, carol reed, ken russell, nicolas roeg, lynne ramsay, andrea arnold, joanna hogg, yorgos lanthimos, celine sciamma, chloe zhao
+e: chantal akerman, apichatpong weerasethakul, bela tarr, tsai ming liang, hou hsiao hsien, edward yang, lav diaz, jia zhangke, hong sang soo, kiyoshi kurosawa, seijun suzuki, nagisa oshima, shohei imamura, masaki kobayashi, mikio naruse, ritwik ghatak, mrinal sen, ousmane sembene, djibril diop mambety, souleymane cisse, youssef chahine, glauber rocha, lucrecia martel, carlos reygadas, alejandro jodorowsky, raul ruiz, chris marker, alain resnais, jacques rivette, eric rohmer, robert bresson, jean pierre melville, jacques tati, jean vigo, carl theodor dreyer, sergei parajanov, larisa shepitko, elem klimov, aleksei german, kira muratova, vera chytilova, jan svankmajer, dusan makavejev, miklos jancso, peter greenaway, derek jarman, terence davies, bill douglas
+
+# snack | Name a crisp flavour
+a: ready salted/plain/salted, salt and vinegar, cheese and onion, prawn cocktail
+!: roast chicken, worcester sauce
+b: smoky bacon, beef, barbecue/bbq, sour cream and onion/sour cream and chive, paprika, sweet chilli/sweet chili, pickled onion, salt and pepper/salt and black pepper, chilli/chili
+c: steak, beef and onion, flamin hot/flaming hot, cheddar, jalapeno/jalapeño, sea salt and balsamic vinegar/balsamic vinegar, thai sweet chilli, ham and mustard, pepperoni, pizza, chicken, honey mustard, marmite, tomato ketchup/ketchup, mature cheddar and onion, sea salt, cracked black pepper, lime, tangy cheese, hot and spicy
+d: roast beef and horseradish/beef and horseradish, chilli and lemon, lamb and mint, turkey and stuffing, pigs in blankets, brussels sprouts, christmas dinner, prawn and sweet chilli, wasabi, curry, chicken tikka masala/tikka masala, sriracha, garlic, garlic bread, truffle, mac and cheese, cheeseburger, hot dog, fish and chips, haggis, black pepper and sea salt, salt and malt vinegar
+e: cajun squirrel, builders breakfast, chocolate, sticky toffee pudding, mince pie, roast turkey and stuffing, crocodile, kangaroo, hedgehog, pickled egg, tandoori, cheese and branston, beans on toast, sausage and brown sauce, full english, shepherd's pie/shepherds pie, cream tea, scone, fish finger sandwich, caviar, champagne, lobster, oyster and vinegar, seaweed, nori, kimchi, durian, spicy tomato, lime and coriander, salsa, bloody mary, pina colada, whisky, gin and tonic
+
+# superpower | Name a superpower
+a: flying/flight, invisibility, super strength/strength, telekinesis, teleportation
+!: time travel, mind reading/telepathy
+b: super speed/speed, x-ray vision, healing, shapeshifting/shape shifting, immortality, laser eyes, freezing time/time stop, fire, ice, mind control, regeneration
+c: breathing underwater, talking to animals, force fields, elasticity/stretching, intangibility/phasing, precognition/seeing the future, weather control, electricity, super hearing, night vision, wall crawling/wall climbing, shrinking, growing, duplication/cloning, invulnerability, healing others, teleporting others, summoning
+d: technopathy, photographic memory, power absorption, power mimicry, probability manipulation/luck, sound manipulation, gravity control, magnetism, hydrokinesis, pyrokinesis, cryokinesis, aerokinesis, geokinesis, umbrakinesis/shadow manipulation, light manipulation, astral projection, possession, illusions, dream walking, empathy, sonic scream, enhanced senses, danger sense, omnilingualism/speaking every language, portal creation
+e: chronokinesis, biokinesis, ferrokinesis, chlorokinesis/plant control, hemokinesis/blood control, osteokinesis, sandman powers, density control, size shifting, molecular manipulation, matter transmutation, reality warping, retrocognition, psychometry, technomancy, necromancy, animal mimicry, adaptive evolution, self duplication, temporal looping, dimensional travel, pocket dimension, plot armour/plot armor, perfect pitch, never needing sleep, always finding parking, knowing what time it is
+
+# halloween | Name something you'd see at Halloween
+a: pumpkin, ghost, witch, vampire, skeleton, bat, zombie
+!: candy corn, scarecrow
+b: jack o lantern/jack o'lantern, spider, black cat, mummy, werewolf, sweets/candy, costume, broomstick, cauldron, cobweb/spider web, trick or treaters, skull, monster, frankenstein, devil, mask, candle
+c: grave/gravestone, tombstone, coffin, haunted house, witch's hat/witch hat, apple bobbing, toffee apple/candy apple, owl, crow, raven, rat, spider web, moon, full moon, fog, bonfire, fancy dress, face paint, fake blood, glow sticks, pumpkin carving, scary movie, goblin, ghoul, demon, banshee
+d: ouija board, crystal ball, potion, spell book, grim reaper, scythe, gargoyle, headless horseman, will o the wisp, black candle, pentagram, voodoo doll, mandrake, bones, cemetery, crypt, mausoleum, catacombs, corn maze, hay ride, soul cakes, barmbrack, colcannon, nut crack night, punkie night, samhain, día de los muertos/dia de los muertos, sugar skull, marigolds, ofrenda
+e: turnip lantern, guising, mummers, snap apple, kailyard, tumshie, mischief night, devil's night/devils night, cabbage night, all hallows eve, allhallowtide, hop tu naa, punkie, souling, wassailing, kalan goañv, la toussaint, el dia de los angelitos, pan de muerto, calaveras, papel picado, monachopsis, jumbie, duppy, kikimora, krampus, nuckelavee, bean sidhe, dullahan, púca/puca, changeling, selkie, kelpie, each uisge, wendigo, skinwalker, jersey devil, mothman, black shuck
+
+# language | Name a language
+a: english, spanish, french, german, chinese/mandarin, japanese
+!: klingon, latin
+b: italian, portuguese, russian, arabic, hindi, korean, dutch, greek, welsh, irish/gaelic, polish, turkish, swedish, cantonese, sign language/bsl/asl
+c: norwegian, danish, finnish, icelandic, hungarian, czech, slovak, romanian, bulgarian, serbian, croatian, ukrainian, hebrew, persian/farsi, urdu, bengali, punjabi, gujarati, tamil, telugu, swahili, zulu, afrikaans, thai, vietnamese, indonesian, malay, tagalog/filipino, scottish gaelic, esperanto, sanskrit, cornish, manx, basque, catalan
+d: albanian, armenian, georgian, azerbaijani, kazakh, uzbek, mongolian, tibetan, nepali, sinhala, burmese, khmer, lao, maori, hawaiian, samoan, tongan, fijian, amharic, somali, yoruba, igbo, hausa, xhosa, shona, wolof, malagasy, quechua, guarani, nahuatl, navajo, cherokee, inuktitut, greenlandic, sami, breton, galician, occitan, luxembourgish, maltese, yiddish, romani, frisian, faroese
+e: ainu, basque, burushaski, kusunda, nivkh, ket, yaghan, pirahã/piraha, silbo gomero, ubykh, livonian, votic, pite sami, dalmatian, manchu, sorbian, rusyn, ladino, aramaic, coptic, akkadian, sumerian, hittite, etruscan, gothic, old norse, old english, middle english, toki pona, quenya, sindarin, dothraki, high valyrian, lojban, volapük/volapuk, interlingua, ido, solresol, polari, shelta, lunfardo
+
+# country2 | Name a country in Asia
+a: china, japan, india, thailand, korea/south korea
+!: bhutan, north korea
+b: vietnam, indonesia, philippines, malaysia, singapore, pakistan, bangladesh, sri lanka, nepal, russia, saudi arabia, iran, iraq, turkey, israel, afghanistan, mongolia
+c: cambodia, laos, myanmar/burma, taiwan, kazakhstan, uzbekistan, maldives, united arab emirates/uae, qatar, kuwait, bahrain, oman, yemen, jordan, lebanon, syria, georgia, armenia, azerbaijan, hong kong
+d: kyrgyzstan, tajikistan, turkmenistan, brunei, east timor/timor leste, macau, cyprus, palestine
+e: abkhazia, artsakh, christmas island, cocos islands, british indian ocean territory
+
+# vehicle | Name a way to travel
+a: car, bus, train, plane/aeroplane/airplane, bike/bicycle, walking/walk, boat
+!: hot air balloon, segway
+b: taxi, motorbike/motorcycle, ship, ferry, tram, underground/tube/subway/metro, helicopter, scooter, lorry/truck, van, coach, running, skateboard, horse
+c: cruise ship, yacht, canoe, kayak, rowing boat, sailing boat, jet ski, hovercraft, cable car, gondola, ski lift, funicular, monorail, rickshaw, tuk tuk, camel, donkey, elephant, sledge/sled, skis, snowboard, rollerblades/roller skates, unicycle, tandem, e-scooter, minibus, campervan/motorhome, caravan, tractor, ambulance, hitchhiking, swimming, space rocket/rocket
+d: hydrofoil, catamaran, narrowboat, barge, punt, junk, dhow, sampan, outrigger, raft, pedalo, zip line, chairlift, maglev, bullet train, sleeper train, trolleybus, jeepney, matatu, dolmus/dolmuş, marshrutka, songthaew, autorickshaw, pedicab, velomobile, penny farthing, recumbent, dog sled/dog sledding, snowmobile, quad bike, golf buggy, segway, airship, glider, paraglider, parachute, hang glider, zeppelin, pogo stick, stilts
+e: ekranoplan, gyrocopter, autogyro, jetpack, flyboard, hoverboard, wingsuit, bathyscaphe, submarine, cable ferry, chain ferry, transporter bridge, aerial tramway, travelator, paternoster, schwebebahn, rail bike, handcar, draisine, velocipede, palanquin, sedan chair, litter, howdah, travois, coracle, umiak, bamboo raft, reed boat, sand yacht/land yacht, ice yacht, kite buggy, zorbing, cresta run, bobsled, luge, toboggan, packhorse
+
+# cocktail | Name a cocktail
+a: mojito, margarita, pina colada/piña colada, cosmopolitan, martini
+!: sex on the beach, long island iced tea
+b: daiquiri, espresso martini, bloody mary, pornstar martini/passion fruit martini, old fashioned, aperol spritz/spritz, gin and tonic, sangria, tequila sunrise, manhattan, negroni, mai tai, moscow mule, caipirinha, cuba libre
+c: whisky sour/whiskey sour, amaretto sour, pisco sour, mimosa, bellini, kir royale, french 75, tom collins, white russian, black russian, mint julep, sidecar, gimlet, paloma, dark and stormy, zombie, singapore sling, blue lagoon, woo woo, bramble, hurricane, mudslide, irish coffee, grasshopper, b52, snowball, pimm's/pimms, buck's fizz/bucks fizz, hugo spritz, americano, rum punch
+d: sazerac, vieux carre, boulevardier, last word, corpse reviver, aviation, clover club, bee's knees/bees knees, gin fizz, ramos gin fizz, hanky panky, martinez, rob roy, rusty nail, godfather, stinger, brandy alexander, alexander, pink lady, white lady, sherry cobbler, mint julep, painkiller, jungle bird, navy grog, planter's punch/planters punch, scorpion bowl, sea breeze, bay breeze, madras, harvey wallbanger, fuzzy navel, salty dog, greyhound, el diablo, tommy's margarita/tommys margarita, penicillin, paper plane
+e: vesper, bijou, blood and sand, monkey gland, mary pickford, el presidente, hemingway daiquiri, jack rose, widow's kiss/widows kiss, satan's whiskers/satans whiskers, chrysanthemum, adonis, bamboo, tuxedo, toronto, brooklyn, red hook, greenpoint, trinidad sour, naked and famous, oaxaca old fashioned, gold rush, brown derby, ward eight, bobby burns, blinker, scofflaw, twentieth century, army and navy, southside, eastside, gin rickey, pegu club, saturn, missionary's downfall/missionarys downfall, test pilot, three dots and a dash, suffering bastard, fog cutter, cobra's fang/cobras fang
+
+# space | Name a famous astronaut or cosmonaut
+a: neil armstrong/armstrong, buzz aldrin/aldrin, yuri gagarin/gagarin
+!: laika, tim peake
+b: helen sharman, chris hadfield, sally ride, john glenn, valentina tereshkova/tereshkova, michael collins, alan shepard, jim lovell
+c: scott kelly, mark kelly, peggy whitson, christina koch, jessica meir, samantha cristoforetti, thomas pesquet, alexander gerst, alexei leonov, gene cernan, alan bean, pete conrad, ed white, gus grissom, john young, charlie duke, harrison schmitt, edgar mitchell, dave scott, jim irwin, frank borman, bill anders, mae jemison, guion bluford, christa mcauliffe, kalpana chawla, sunita williams, yang liwei, rakesh sharma, jeff bezos, richard branson, wally schirra
+d: deke slayton, scott carpenter, gordon cooper, rusty schweickart, stuart roosa, al worden, ken mattingly, jack swigert, fred haise, tom stafford, eileen collins, story musgrave, ron mcnair, judith resnik, ellison onizuka, gregory jarvis, dick scobee, michael smith, ilan ramon, sergei krikalev, valeri polyakov, gennady padalka, oleg kononenko, svetlana savitskaya, gherman titov, vladimir komarov, akihiko hoshide, koichi wakata, chris cassidy, bob behnken, doug hurley, victor glover, jared isaacman, wang yaping, liu yang
+e: michael foale, piers sellers, nicholas patrick, richard garriott, anousheh ansari, guy laliberte, dennis tito, mark shuttleworth, yusaku maezawa, frank de winne, andre kuipers, umberto guidoni, claudie haignere, jean loup chretien, ulf merbold, sigmund jahn, vladimir remek, miroslaw hermaszewski, bertalan farkas, pham tuan, arnaldo tamayo mendez, jugderdemidiin gurragchaa, dumitru prunariu, muhammed faris, abdul ahad mohmand, toyohiro akiyama, tracy caldwell dyson, jasmin moghbeli, sultan al neyadi, hazza al mansouri, rayyanah barnawi, john herrington, marcos pontes, ilan ramon, soyeon yi, pyotr klimuk, vladimir dzhanibekov, valentin lebedev, anatoly solovyev
+
+# breakfast | Name something people eat for breakfast
+a: cereal, toast, eggs, porridge/oatmeal, bacon, pancakes
+!: kippers, shakshuka
+b: croissant, yoghurt/yogurt, fruit, banana, sausages/sausage, beans/baked beans, waffles, bagel, muesli, granola, smoothie, full english/fry up, crumpets, muffin, french toast, avocado toast/avo toast, omelette/omelet, scrambled eggs, hash browns
+c: boiled egg, poached eggs, fried egg, eggs benedict, black pudding, mushrooms, grilled tomato, weetabix, cornflakes, rice krispies, coco pops, shreddies, cheerios, pain au chocolat, danish pastry, scone, english muffin, toast and jam, marmite on toast, peanut butter, brioche, bircher muesli, overnight oats, breakfast burrito, breakfast bar/cereal bar, leftover pizza, sausage sandwich, bacon sandwich/bacon butty, kedgeree, kipper
+d: congee, dim sum, miso soup, natto, tamago kake gohan, onigiri, nasi lemak, roti canai, idli, dosa, upma, poha, paratha, chilaquiles, huevos rancheros, arepas, gallo pinto, pão de queijo/pao de queijo, ful medames, menemen, simit, laverbread, potato scones/tattie scones, soda bread, farls, white pudding, haggis, lorne sausage/square sausage, oatcakes, staffordshire oatcakes, devilled kidneys, kedgeree, grits, biscuits and gravy, scrapple, eggs florentine, smorrebrod
+e: khao tom, jok, youtiao, jianbing, baozi, banh mi, banh cuon, pho, mohinga, lugaw, champorado, silog/tapsilog, kaya toast, chee cheong fun, puttu, appam, misal pav, vada pav, kachori, halwa puri, nihari, paya, fatteh, manakish, foul, balaleet, khachapuri, syrniki, kasha, tvorog, bryndzové halušky, kanelbulle, filmjolk, akara, mandazi, injera, firfir, chechebsa, bean and cheese pupusa
+
+# toy | Name a toy
+a: lego, doll, teddy bear/teddy, ball, barbie, yo-yo/yoyo
+!: rubik's cube/rubiks cube, slinky
+b: action figure, toy car, kite, jigsaw/jigsaw puzzle, frisbee, skipping rope, spinning top, rocking horse, train set, play-doh/playdough, marbles, water pistol/water gun, bubbles, dolls house, hula hoop, scooter
+c: hot wheels, nerf gun, transformers, beyblade, tamagotchi, furby, etch a sketch, magic 8 ball, spirograph, meccano, k'nex/knex, sylvanian families, polly pocket, my little pony, care bears, cabbage patch kids, beanie babies, troll doll, bop it, buzz lightyear, mr potato head, jack in the box, kaleidoscope, snow globe, stress ball, fidget spinner, pop it, squishmallow, lol surprise, hatchimals, tickle me elmo, remote control car/rc car, drone, hobby horse, pogo stick, space hopper, stilts
+d: tiddlywinks, jacks, cup and ball, diabolo, devil sticks, cat's cradle/cats cradle, view-master, lite brite, simon, speak and spell, operation, stretch armstrong, slime, silly putty, gak, moon sand, shrinky dinks, weebles, little people, fisher price, playmobil, brio, scalextric, hornby, airfix, subbuteo, sindy, action man, gi joe, he-man, thundercats, teenage mutant ninja turtles/tmnt, power rangers, pokemon cards, top trumps, pogs, tazos, crazy bones, gogos, sea monkeys, chemistry set
+e: zoetrope, thaumatrope, praxinoscope, whirligig, bilboquet, kendama, gyroscope, newton's cradle/newtons cradle, drinking bird, ant farm, magic lantern, jumping jack, tin soldier, kokeshi, matryoshka/russian doll, daruma, kendama, spinning jenny, hoop and stick, whip top, diablo, quoits, knucklebones, zippity, clackers, lawn darts, clacker balls, astrojax, poi, flower stick, rattle, sock monkey, golliwog, punch and judy, marionette, glove puppet, shadow puppet, peg doll, corn dolly, worry doll, wooden spoon doll
+
+# bread | Name a type of bread
+a: white bread, brown bread, baguette, sourdough, bagel, wholemeal
+!: focaccia, brioche
+b: ciabatta, pitta/pita, naan, tortilla, croissant, roll, bap, crumpet, english muffin, garlic bread, rye bread, cornbread, soda bread, flatbread, wrap, granary, seeded, crusty loaf
+c: challah, pretzel, panini, roti, chapati, paratha, puri, focaccia, cob, bloomer, tiger bread/giraffe bread, farmhouse, split tin, milk loaf, malt loaf, teacake, hot cross bun, bun, brioche bun, sub roll, hot dog bun, finger roll, scone, stotty, barm cake/barm, oatcake, pumpernickel, spelt, multigrain, potato bread, banana bread, lavash, matzo, injera, arepa, pao de queijo
+d: fougasse, pain de campagne, pain de mie, ficelle, batard, boule, epi, couronne, pain viennois, kugelhopf, stollen, panettone, pandoro, colomba, grissini, piadina, carta di musica, pane carasau, ciabattina, schiacciata, pide, simit, lahmacun, khubz, taboon, sangak, barbari, lavash, bammy, bake, coco bread, roti canai, kulcha, bhatura, appam, dosa, pav, laffa, bazlama, tiger loaf
+e: pane di altamura, pain d'epi, pain aux noix, pain brie, couque, vlaai, fryske dumkes, roggebrood, knackebrod/knäckebröd, limpa, vortlimpa, rugbrod/rugbrød, lefse, flatbrød, barmbrack, bara brith, lardy cake, chorleywood loaf, huffkin, oven bottom muffin, kaiser roll, semmel, laugenbrezel, zopf, zopf braid, chalah, kalach, karavai, borodinsky, lepyoshka, non, tandyr nan, obi non, shoti, khachapuri, tonis puri, mchadi, lángos, pogača, pogacha, česnica, pogácsa
+
+# insect | Name an insect
+a: ant, bee, fly, butterfly, ladybird/ladybug, wasp
+!: praying mantis/mantis, stick insect
+b: beetle, mosquito, moth, grasshopper, dragonfly, cockroach, cricket, flea, caterpillar, termite, bumblebee, hornet, firefly
+c: aphid/greenfly, earwig, louse/lice, gnat, midge, horsefly, bluebottle, crane fly/daddy long legs, damselfly, mayfly, locust, cicada, silverfish, weevil, stag beetle, dung beetle, scarab, ladybird, honeybee, bed bug, leafcutter ant, army ant, fire ant, glow worm, hoverfly, bluebottle, katydid, water boatman, pond skater
+d: lacewing, scorpionfly, snakefly, caddisfly, stonefly, thrips, booklouse, springtail, bristletail, mantisfly, owlfly, antlion, assassin bug, shield bug/stink bug, cuckoo bee, mason bee, carpenter bee, leafcutter bee, sawfly, ichneumon wasp, gall wasp, tarantula hawk, velvet ant, cockchafer/may bug, click beetle, bombardier beetle, rhinoceros beetle, hercules beetle, goliath beetle, tiger beetle, rove beetle, devil's coach horse/devils coach horse, burying beetle, deathwatch beetle, firebrat, tsetse fly, botfly, robber fly, bee fly
+e: titan beetle, atlas moth, hercules moth, comet moth, luna moth, hummingbird hawk moth, death's head hawkmoth/deaths head hawkmoth, rosy maple moth, giant weta/weta, wetapunga, jewel beetle, orchid mantis, ghost mantis, devil's flower mantis/devils flower mantis, leaf insect, lantern bug/lanternfly, treehopper, thorn bug, froghopper/spittlebug, giant water bug, water scorpion, backswimmer, whirligig beetle, diving beetle, webspinner, zorapteran, rock crawler, ice crawler, gladiator bug, twisted wing parasite/strepsiptera, fig wasp, fairyfly, queen alexandra's birdwing/birdwing, morpho, glasswing butterfly, monarch, painted lady, purple emperor
+
+# city | Name a city in the UK
+a: london, manchester, birmingham, liverpool, edinburgh, glasgow
+!: st davids/st david's, wells
+b: leeds, bristol, cardiff, belfast, newcastle, sheffield, nottingham, leicester, oxford, cambridge, york, bath, brighton, aberdeen, dundee, southampton, portsmouth, plymouth
+c: coventry, bradford, wolverhampton, stoke/stoke on trent, derby, swansea, newport, sunderland, hull, preston, exeter, norwich, canterbury, chester, durham, lincoln, peterborough, gloucester, worcester, hereford, salisbury, winchester, chichester, carlisle, lancaster, inverness, stirling, perth, londonderry/derry, lisburn, armagh, newry, st albans, ely, truro, wakefield, salford, milton keynes, colchester, chelmsford, southend/southend on sea
+d: ripon, lichfield, bangor, st asaph, wrexham, dunfermline, doncaster, westminster, city of london, sunderland, wells, newry, ely, truro, preston, southend, brighton and hove, swindon, reading, luton, northampton, ipswich, blackpool, bournemouth, poole, middlesbrough, warrington, huddersfield, oldham, rochdale, bolton, wigan, stockport, blackburn, burnley, telford, slough, watford, crawley, basildon, harrogate, scarborough, whitby, llandudno, aberystwyth, tenby, oban, fort william, kirkwall, lerwick, stornoway
+e: st asaph, armagh, lichfield, ripon, wells, ely, st davids, bangor, dunblane, elgin, brechin, dornoch, kirkwall, lerwick, stornoway, portree, tobermory, thurso, wick, ullapool, lochinver, durness, tongue, campbeltown, rothesay, millport, stromness, scalloway, castlebay, lochmaddy, tarbert, balivanich, enniskillen, omagh, strabane, ballymena, coleraine, portrush, larne, holywood, bangor county down, downpatrick, ballycastle, beaumaris, conwy, harlech, st davids pembrokeshire, laugharne, hay on wye, presteigne, knighton, llanfairpwllgwyngyll
+
+# magic | Name a mythical creature
+a: dragon, unicorn, mermaid, fairy, vampire, werewolf
+!: kraken, loch ness monster/nessie
+b: phoenix, griffin/gryphon, centaur, troll, goblin, elf, dwarf, giant, ogre, pegasus, minotaur, cyclops, medusa, siren, yeti, bigfoot/sasquatch, ghost, zombie, hydra, sphinx
+c: basilisk, chimera, banshee, leprechaun, gnome, pixie, sprite, nymph, satyr, faun, harpy, gorgon, cerberus, kelpie, selkie, wendigo, chupacabra, golem, genie/djinn, imp, wyvern, manticore, hippogriff, kitsune, thunderbird, roc, leviathan, behemoth, mothman, jersey devil, gargoyle, hobgoblin, brownie, boggart, will o the wisp
+d: bunyip, yowie, drop bear, taniwha, tengu, kappa, oni, yokai, tanuki, baku, nue, qilin/kirin, fenghuang, bai ze, naga, garuda, rakshasa, vetala, makara, simurgh, shedu/lamassu, anzu, mushussu, ammit, bennu, sphinx, cockatrice, amphisbaena, lamia, empusa, scylla, charybdis, typhon, echidna, ladon, ketos, hippocampus, kraken, jormungandr, fenrir, sleipnir, nidhogg, draugr, huldra, nokken/nix
+e: nuckelavee, each uisge, cu sith, cat sith, fachan, blue men of the minch, ghillie dhu, baobhan sith, redcap, dullahan, puca, fear dearg, merrow, sluagh, afanc, gwyllgi, tylwyth teg, ceffyl dwr, knucker, wyrm, lindworm, tatzelwurm, krampus, perchta, alp, nachzehrer, strigoi, moroi, rusalka, leshy, domovoi, kikimora, baba yaga, likho, alkonost, sirin, gamayun, zmey, vodyanoy, bukavac, karakoncolos, tikbalang, kapre, manananggal, aswang, penanggalan, pontianak, toyol, bunyip, mokele mbembe, grootslang, impundulu, tokoloshe, adze
+
+# word | Name a word that starts with "sky"
+a: sky, skydiving/skydive, skyline, skyscraper, skylight, skype
+!: skyfall, skyrim
+b: skylark, skyward, skyrocket, skydiver, sky blue, skywalker, skyline
+c: skyjack, skyway, skywriting, skyborne, skycap, skyhook, skylit, skyey, skyed, skylab, skyless, skylarking, skybox, skybridge, skydeck, skydome, skyfall, skyrocketing, skyscrape, skysail, skyscape
+d: skyglow, skywalk, skyward, skywave, skyman, skymark, skyphos, skyr, skyte, skyre, skyver, skyclad, skyhawk, skymaster, skyray, skytrain, skyrunner, skysurfing, skywatch, skywatcher, skyborn
+e: skyphoi, skyphoid, skyrie, skyting, skytes, skyrmion, skyrmions, skyrocketed, skyscraped, skyjacker, skyjacking, skywriter, skyborne, skyline
+
+# hobby | Name a hobby
+a: reading, gaming/video games, cooking, drawing, painting, gardening, music
+!: knitting, stamp collecting
+b: football, swimming, running, hiking, photography, dancing, singing, writing, baking, fishing, cycling, yoga, crafts, sewing, playing guitar, chess, camping, shopping, travelling/traveling, watching films/movies, collecting, puzzles
+c: crochet, embroidery, pottery, woodworking, scrapbooking, calligraphy, origami, model making, birdwatching/birding, astronomy, journaling, blogging, podcasting, vlogging, coding, rock climbing, bouldering, skateboarding, surfing, martial arts, archery, horse riding, sailing, golf, bowling, darts, snooker, karaoke, cosplay, lego, magic tricks, juggling, metal detecting, geocaching, foraging, volunteering, learning languages
+d: bonsai, terrarium making, aquascaping, beekeeping, homebrewing, candle making, soap making, jewellery making/jewelry making, leatherwork, blacksmithing, bookbinding, glassblowing, stained glass, lacemaking, quilting, macrame, weaving, spinning, felting, cross stitch, needlepoint, taxidermy, lockpicking, ham radio, model railways, plane spotting, trainspotting, coin collecting, bird ringing, falconry, kite flying, rc cars, drone flying, escape rooms, larping, wargaming, warhammer, tabletop gaming, speedcubing, competitive eating
+e: extreme ironing, toy voyaging, competitive dog grooming, egg decorating, pysanky, kintsugi, shibori, marbling, lapidary, scrimshaw, whittling, pyrography, chainmail making, bladesmithing, letterboxing, urban exploration/urbex, storm chasing, aurora hunting, meteorite hunting, fossil hunting, mudlarking, beachcombing, cloud spotting, bat watching, moth trapping, mycology, lichenology, competitive rock paper scissors, beatboxing, theremin playing, change ringing/bell ringing, morris dancing, maypole dancing, hula hooping, poi spinning, slacklining, highlining, parkour, freerunning, unicycling, stone skimming, stone stacking, sandcastle building, ice sculpting
+
+# yellow | Name something that's yellow
+a: banana, sun, lemon, egg yolk, cheese, school bus, rubber duck
+!: minions, spongebob
+b: corn, sunflower, daffodil, bee, canary, chick, butter, mustard, taxi, pineapple, highlighter, pencil, tennis ball, smiley face, emoji, custard, gold, lightning
+c: pikachu, simpsons/the simpsons, big bird, tweety, post it note/sticky note, caution sign, hard hat, raincoat, rain mac, buttercup, dandelion, star, moon, mango, grapefruit, passion fruit, honey, sweetcorn, popcorn, crisps, chips, mac and cheese, scrambled eggs, banana split, yellow pages, mcdonalds sign, ikea, dhl, shell, lego man/lego figure, bumblebee
+d: saffron, turmeric, sulphur/sulfur, citrine, topaz, amber, goldfinch, yellowhammer, oriole, weaver bird, lemon shark, yellowfin tuna, butterfly fish, yellow tang, golden retriever, labrador, lion, giraffe, cheetah, jaguar, canary wharf, yellow jersey, maillot jaune, yellow card, yellow submarine, yellow brick road, yellowstone, yellow river, yellow sea, hi vis/high vis jacket, school crossing patrol, speed camera, road markings, yellow lines, gorse, rapeseed/oilseed rape, mimosa
+e: forsythia, laburnum, broom, ragwort, celandine, cowslip, primrose, tansy, goldenrod, st john's wort/st johns wort, bird's foot trefoil/birds foot trefoil, kingcup, marsh marigold, yellow rattle, tormentil, agrimony, lady's bedstraw/ladys bedstraw, golden poison dart frog, eyelash viper, yellow boxfish, golden mole, golden lion tamarin, yellow mongoose, xanthophyll, carotene, cadmium yellow, chrome yellow, naples yellow, indian yellow, orpiment, gamboge, yellow ochre, xanthic, flavescent, citrinous, jonquil, aureolin
+
+# number | Name a number between one and one hundred that people rarely pick
+a: 7, 37, 42, 69, 17, 73, 1, 100
+!: 47, 99
+b: 3, 13, 23, 27, 33, 50, 77, 88, 11, 21, 12, 10, 5, 9
+c: 2, 4, 6, 8, 14, 15, 16, 18, 19, 20, 22, 24, 25, 29, 31, 32, 34, 36, 38, 39, 41, 43, 44, 45, 49, 53, 55, 57, 59, 61, 63, 64, 66, 67, 68, 71, 72, 74, 75, 76, 78, 79, 81, 83, 84, 85, 87, 89, 91, 93, 95, 96, 97, 98
+d: 26, 28, 30, 35, 40, 46, 48, 51, 52, 54, 56, 58, 60, 62, 65, 70, 80, 82, 86, 90, 92, 94
+
+# pasta | Name a type of pasta
+a: spaghetti, penne, macaroni, lasagne/lasagna, fusilli, ravioli
+!: orzo, gnocchi
+b: tagliatelle, linguine, farfalle/bow ties, fettuccine, tortellini, rigatoni, cannelloni, conchiglie/shells, noodles, vermicelli
+c: pappardelle, orecchiette, cavatappi, ditalini, tortelloni, gemelli, campanelle, radiatori, rotini, ziti, bucatini, capellini/angel hair, paccheri, mafalde/mafaldine, casarecce, trofie, strozzapreti, malloreddus, anelli, stelline, alphabet pasta, agnolotti, cappelletti, mezzelune, manicotti
+d: pici, bigoli, tajarin, garganelli, maltagliati, lumache, lumaconi, calamarata, mezze maniche, sedanini, tubetti, fregola, acini di pepe, quadrucci, pastina, corzetti, sagnarelli, scialatielli, cavatelli, fileja, busiate, lorighittas, culurgiones, pansotti, caramelle, sacchetti, fagottini, mezzalune, tortellacci, cjarsons, casoncelli, scarpinocc, lagane, chitarra/spaghetti alla chitarra, testaroli, ciriole, umbricelli, strangozzi, stringozzi, pizzoccheri
+e: su filindeu, lorighittas, cencioni, sorcetti, foglie d'ulivo, ricciutelle, cicatelli, tagliolini, taglierini, tonnarelli, sagne 'ncannulate, maccheroni al ferretto, fusilli avellinesi, ziti tagliati, candele, zitoni, schiaffoni, mezzi rigatoni, rigatoncini, tortiglioni, elicoidali, millerighe, chifferi, gramigna, garganelli, passatelli, spätzle/spaetzle, trahana, tarhana, kritharaki, hilopites, makarounes, erishte, manti, pelmeni, varenyky, pierogi, kreplach, vareniki, khinkali
+
+# art | Name a famous painting or painter
+a: mona lisa, van gogh/vincent van gogh, picasso/pablo picasso, da vinci/leonardo da vinci/leonardo, starry night/the starry night
+!: the scream, banksy
+b: monet/claude monet, michelangelo, rembrandt, the last supper, sunflowers, girl with a pearl earring, frida kahlo, andy warhol, salvador dali/dali, the persistence of memory, sistine chapel, water lilies
+c: vermeer, raphael, botticelli, the birth of venus, turner/j m w turner, constable/john constable, the hay wain, the fighting temeraire, cezanne, renoir, degas, manet, gauguin, matisse, klimt, the kiss, munch/edvard munch, magritte, the son of man, hopper/edward hopper, nighthawks, american gothic, guernica, hokusai, the great wave/the great wave off kanagawa, caravaggio, goya, velazquez, las meninas, jackson pollock, mark rothko, warhol's soup cans/campbell's soup cans, david hockney, lowry/l s lowry
+d: bosch/hieronymus bosch, the garden of earthly delights, bruegel/pieter bruegel, hunters in the snow, jan van eyck, the arnolfini portrait, titian, tintoretto, el greco, rubens, durer/albrecht durer, holbein, the ambassadors, gainsborough, reynolds, stubbs, whistlejacket, hogarth, blake/william blake, rossetti, millais, ophelia, waterhouse, the lady of shalott, seurat, a sunday afternoon on the island of la grande jatte, toulouse lautrec, modigliani, chagall, kandinsky, mondrian, miro, kahlo's self portrait, basquiat, lichtenstein, whaam, georgia o'keeffe, bacon/francis bacon, freud/lucian freud
+e: giotto, cimabue, duccio, masaccio, piero della francesca, mantegna, bellini, giorgione, the tempest, correggio, parmigianino, artemisia gentileschi, judith slaying holofernes, zurbaran, murillo, ribera, poussin, claude lorrain, watteau, fragonard, the swing, chardin, david/jacques louis david, the death of marat, ingres, delacroix, liberty leading the people, gericault, the raft of the medusa, courbet, millet, the gleaners, caspar david friedrich, wanderer above the sea of fog, hammershoi, sorolla, repin, levitan, schiele, kokoschka, hilma af klint, malevich, black square, rodchenko, frank auerbach, paula rego, bridget riley, gwen john

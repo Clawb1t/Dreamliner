@@ -1,0 +1,129 @@
+import type { Client } from "discord.js";
+import type { ActivityUser } from "./auth.js";
+import { fail, ok, requireGame, shareChannel, type ApiResult } from "./api.js";
+import { MAX_ANSWER_LENGTH } from "../plugins/minigames/altitude/judge.js";
+import { CEILING_FEET, FEET_PER_POINT, LANDMARKS, PROMPTS_PER_DAY, ROUND_SECONDS, TIERS, TIER_ORDER } from "../plugins/minigames/altitude/game.js";
+import { answerPrompt, getPartyBoard, getStats, getTodayGlobal, getTodayGlobalRank, getTodayInGuild, getTodayState, markShared, openNextPrompt, unmarkShared } from "../plugins/minigames/altitude/store.js";
+import { listHiddenFromLeaderboards } from "../core/privacy/ghostMode.js";
+import { altitudeShareMessage } from "../plugins/minigames/functions.js";
+
+/*
+ * Altitude solo's API: the daily climb (clock kept on the server), the share post and the
+ * leaderboards. Party mode runs over the WebSocket (realtime.ts).
+ */
+
+const tierInfo = TIER_ORDER.map((id) => ({ id, name: TIERS[id].name, points: TIERS[id].points, line: TIERS[id].line }));
+
+function display(member: { displayName?: string } | null, fallback: string) {
+  return member?.displayName || fallback;
+}
+
+/** GET /api/altitude?guildId */
+export async function getAltitude(client: Client, user: ActivityUser, q: URLSearchParams): Promise<ApiResult> {
+  const access = await requireGame(client, user, q.get("guildId"), "altitude");
+  if (!access.ok) return access.result;
+  const [state, stats] = await Promise.all([getTodayState(user.id), getStats(user.id)]);
+  return ok({
+    state,
+    stats,
+    config: { roundSeconds: ROUND_SECONDS, prompts: PROMPTS_PER_DAY, feetPerPoint: FEET_PER_POINT, ceiling: CEILING_FEET, tiers: tierInfo, landmarks: LANDMARKS },
+    shareResults: access.shareResults,
+  });
+}
+
+/** POST /api/altitude/open { guildId }: opens the next prompt and starts its clock. */
+export async function postAltitudeOpen(client: Client, user: ActivityUser, body: Record<string, unknown>): Promise<ApiResult> {
+  const access = await requireGame(client, user, body.guildId, "altitude");
+  if (!access.ok) return access.result;
+  const result = await openNextPrompt(user.id, access.guild.id);
+  return result.ok ? ok({ state: result.state }) : fail(422, result.error);
+}
+
+/** POST /api/altitude/answer { guildId, answer } */
+export async function postAltitudeAnswer(client: Client, user: ActivityUser, body: Record<string, unknown>): Promise<ApiResult> {
+  const access = await requireGame(client, user, body.guildId, "altitude");
+  if (!access.ok) return access.result;
+  const answer = typeof body.answer === "string" ? body.answer.slice(0, MAX_ANSWER_LENGTH) : "";
+  const result = await answerPrompt(user.id, answer);
+  if (!result.ok) return { status: 422, body: { error: result.error, retry: result.retry } };
+  const stats = result.state.finished ? await getStats(user.id) : null;
+  return ok({ state: result.state, round: result.round, stats });
+}
+
+/** GET /api/altitude/today?guildId: today's finished climbs from this server (tiers only). */
+export async function getAltitudeToday(client: Client, user: ActivityUser, q: URLSearchParams): Promise<ApiResult> {
+  const access = await requireGame(client, user, q.get("guildId"), "altitude");
+  if (!access.ok) return access.result;
+  const rows = await getTodayInGuild(access.guild.id);
+  const members = rows.length ? await access.guild.members.fetch({ user: rows.map((r) => r.userId) }).catch(() => null) : null;
+  return ok({
+    players: rows.map((r) => ({ userId: r.userId, name: display(members?.get(r.userId) ?? null, "Someone"), score: r.score, feet: r.feet, tiers: r.tiers })),
+  });
+}
+
+/** POST /api/altitude/share { guildId, channelId } */
+export async function postAltitudeShare(client: Client, user: ActivityUser, body: Record<string, unknown>): Promise<ApiResult> {
+  const access = await requireGame(client, user, body.guildId, "altitude");
+  if (!access.ok) return access.result;
+  const target = await shareChannel(access, body);
+  if ("result" in target) return target.result;
+  const marked = await markShared(user.id);
+  if (!marked.ok) return fail(422, marked.error);
+  try {
+    await target.channel.send(altitudeShareMessage(access.member, { day: marked.day, score: marked.score, tiers: marked.rounds.map((r) => r.tier) }));
+  } catch {
+    await unmarkShared(user.id, marked.day).catch(() => null);
+    return fail(502, "Couldn't post your climb. Try again in a moment.");
+  }
+  return ok({ state: await getTodayState(user.id) });
+}
+
+/**
+ * GET /api/altitude/leaderboard?guildId&scope=global|server|party
+ * global: today's climbs from every server (names are Discord display names, not server nicknames).
+ * server: today's climbs started in this server. party: this server's party wins, all time.
+ * Members in Ghost Mode (or hiding from leaderboards) are left out for everyone but themselves.
+ */
+export async function getAltitudeLeaderboard(client: Client, user: ActivityUser, q: URLSearchParams): Promise<ApiResult> {
+  const access = await requireGame(client, user, q.get("guildId"), "altitude");
+  if (!access.ok) return access.result;
+  const scope = q.get("scope") === "server" ? "server" : q.get("scope") === "party" ? "party" : "global";
+  const hidden = listHiddenFromLeaderboards();
+  hidden.delete(user.id);
+
+  if (scope === "global") {
+    const [rows, place] = await Promise.all([getTodayGlobal(hidden, 50), getTodayGlobalRank(user.id, hidden)]);
+    const users = await Promise.all(rows.map((r) => client.users.fetch(r.userId).catch(() => null)));
+    return ok({
+      scope,
+      rank: place.rank,
+      total: place.total,
+      players: rows.map((r, i) => ({
+        userId: r.userId,
+        name: users[i]?.globalName || users[i]?.username || "Pilot",
+        score: r.score,
+        feet: r.feet,
+        tiers: r.tiers,
+      })),
+    });
+  }
+
+  const rows =
+    scope === "server"
+      ? (await getTodayInGuild(access.guild.id, 50)).filter((r) => !hidden.has(r.userId))
+      : (await getPartyBoard(access.guild.id, 50)).filter((r) => !hidden.has(r.userId));
+  const ids = rows.map((r) => r.userId);
+  const members = ids.length ? await access.guild.members.fetch({ user: ids }).catch(() => null) : null;
+  const present = rows.filter((r) => members?.has(r.userId)).slice(0, 25);
+  const name = (id: string) => display(members?.get(id) ?? null, "Member");
+  if (scope === "server") {
+    return ok({
+      scope,
+      players: (present as Awaited<ReturnType<typeof getTodayInGuild>>).map((r) => ({ userId: r.userId, name: name(r.userId), score: r.score, feet: r.feet, tiers: r.tiers })),
+    });
+  }
+  return ok({
+    scope,
+    players: (present as Awaited<ReturnType<typeof getPartyBoard>>).map((r) => ({ userId: r.userId, name: name(r.userId), wins: r.wins, played: r.played })),
+  });
+}

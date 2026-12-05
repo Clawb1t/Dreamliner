@@ -3,7 +3,7 @@ import type { SlashCommandDefinition } from "../../core/types.js";
 import { requirePluginPermission } from "../../core/pluginCommand.js";
 import { resultReply, slashResultOptions } from "../../core/responses.js";
 import { getLogger } from "../../core/logger.js";
-import { MINIGAMES, enabledGames, rememberLaunch, type MinigameId } from "./games.js";
+import { MINIGAMES, enabledGames, isGameMode, rememberLaunch, type MinigameId } from "./games.js";
 
 const log = getLogger("minigames");
 
@@ -11,7 +11,20 @@ export const minigamesCommand: SlashCommandDefinition = {
   plugin: "minigames",
   data: (() => {
     const builder = new SlashCommandBuilder().setName("minigames").setDescription("Play a minigame right here in Discord");
-    for (const game of MINIGAMES) builder.addSubcommand((s) => s.setName(game.id).setDescription(game.blurb));
+    for (const game of MINIGAMES) {
+      builder.addSubcommand((s) => {
+        s.setName(game.id).setDescription(game.blurb);
+        if (game.id === "altitude") {
+          s.addStringOption((o) =>
+            o
+              .setName("mode")
+              .setDescription("Today's solo climb, or a live party with everyone in the channel")
+              .addChoices({ name: "Solo: today's climb", value: "solo" }, { name: "Party: play with the channel", value: "party" }),
+          );
+        }
+        return s;
+      });
+    }
     return builder;
   })(),
   execute: async (ctx) => {
@@ -33,7 +46,8 @@ export const minigamesCommand: SlashCommandDefinition = {
       return;
     }
 
-    rememberLaunch(interaction.user.id, interaction.channelId, game);
+    const modeRaw = game === "altitude" ? interaction.options.getString("mode") : null;
+    rememberLaunch(interaction.user.id, interaction.channelId, game, isGameMode(modeRaw) ? modeRaw : null);
     try {
       await interaction.launchActivity();
     } catch (error) {

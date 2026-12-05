@@ -3,7 +3,8 @@ import { configManager } from "../config/manager.js";
 import { hasPermission, resolveEffectivePluginConfig } from "../core/permissionRoles.js";
 import { pluginEnabled } from "../core/pluginCommand.js";
 import { MINIGAMES, enabledGames, takeLaunch, type MinigameId } from "../plugins/minigames/games.js";
-import { MAX_GUESSES, scoreGuess, shareGrid } from "../plugins/minigames/wordliner/game.js";
+import { MAX_GUESSES, scoreGuess } from "../plugins/minigames/wordliner/game.js";
+import { wordlinerShareMessage } from "../plugins/minigames/functions.js";
 import { getStats, getTodayInGuild, getTodayState, markShared, submitGuess, unmarkShared } from "../plugins/minigames/wordliner/store.js";
 import type { ActivityUser } from "./auth.js";
 
@@ -15,12 +16,12 @@ import type { ActivityUser } from "./auth.js";
 
 export type ApiResult = { status: number; body: unknown };
 
-const ok = (body: unknown): ApiResult => ({ status: 200, body });
-const fail = (status: number, error: string): ApiResult => ({ status, body: { error } });
+export const ok = (body: unknown): ApiResult => ({ status: 200, body });
+export const fail = (status: number, error: string): ApiResult => ({ status, body: { error } });
 
 const SNOWFLAKE = /^\d{17,20}$/;
 
-type Access =
+export type Access =
   | { ok: true; guild: Guild; member: GuildMember; games: MinigameId[]; shareResults: boolean }
   | { ok: false; result: ApiResult };
 
@@ -54,16 +55,18 @@ export async function getSession(client: Client, user: ActivityUser, q: URLSearc
   if (!access.ok) return access.result;
   const channelId = q.get("channelId");
   const asked = channelId && SNOWFLAKE.test(channelId) ? takeLaunch(user.id, channelId) : null;
-  const open = asked && access.games.includes(asked) ? asked : access.games.length === 1 ? access.games[0] : null;
+  const open = asked && access.games.includes(asked.game) ? asked.game : access.games.length === 1 ? access.games[0] : null;
+  const mode = asked && asked.game === open ? asked.mode : null;
   return ok({
     user: { id: user.id, name: displayName(access.member, user.globalName || user.username) },
     guild: { id: access.guild.id, name: access.guild.name },
     games: MINIGAMES.filter((g) => access.games.includes(g.id)).map((g) => ({ id: g.id, name: g.name, blurb: g.blurb })),
     open,
+    mode,
   });
 }
 
-async function requireGame(client: Client, user: ActivityUser, guildId: unknown, game: MinigameId): Promise<Access> {
+export async function requireGame(client: Client, user: ActivityUser, guildId: unknown, game: MinigameId): Promise<Access> {
   const access = await resolveAccess(client, user, guildId);
   if (access.ok && !access.games.includes(game)) return { ok: false, result: fail(403, "This game is turned off in this server.") };
   return access;
@@ -107,34 +110,40 @@ export async function getWordlinerToday(client: Client, user: ActivityUser, q: U
   });
 }
 
+/** The channel a result is shared to, after checking sharing is on and both the member and the bot can post there. */
+export async function shareChannel(
+  access: Extract<Access, { ok: true }>,
+  body: Record<string, unknown>,
+): Promise<{ channel: import("discord.js").GuildTextBasedChannel } | { result: ApiResult }> {
+  if (!access.shareResults) return { result: fail(403, "Sharing results is turned off in this server.") };
+  const channelId = typeof body.channelId === "string" && SNOWFLAKE.test(body.channelId) ? body.channelId : null;
+  const channel = channelId ? await access.guild.channels.fetch(channelId).catch(() => null) : null;
+  if (!channel || !channel.isTextBased()) return { result: fail(400, "Results can only be shared to a text channel.") };
+  const me = access.guild.members.me;
+  if (!channel.permissionsFor(access.member)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
+    return { result: fail(403, "You can't send messages in this channel.") };
+  }
+  if (!me || !channel.permissionsFor(me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
+    return { result: fail(403, "Dreamliner can't send messages in this channel.") };
+  }
+  return { channel };
+}
+
 /** POST /api/wordliner/share { guildId, channelId }: posts the member's squares to the channel. */
 export async function postWordlinerShare(client: Client, user: ActivityUser, body: Record<string, unknown>): Promise<ApiResult> {
   const access = await requireGame(client, user, body.guildId, "wordliner");
   if (!access.ok) return access.result;
-  if (!access.shareResults) return fail(403, "Sharing results is turned off in this server.");
-  const channelId = typeof body.channelId === "string" && SNOWFLAKE.test(body.channelId) ? body.channelId : null;
-  const channel = channelId ? await access.guild.channels.fetch(channelId).catch(() => null) : null;
-  if (!channel || !channel.isTextBased()) return fail(400, "Results can only be shared to a text channel.");
-  const me = access.guild.members.me;
-  const memberPerms = channel.permissionsFor(access.member);
-  if (!memberPerms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
-    return fail(403, "You can't send messages in this channel.");
-  }
-  if (!me || !channel.permissionsFor(me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
-    return fail(403, "Dreamliner can't send messages in this channel.");
-  }
+  const target = await shareChannel(access, body);
+  if ("result" in target) return target.result;
+  const channel = target.channel;
 
   const state = await getTodayState(user.id);
   if (!state.finished || !state.answer) return fail(422, "Finish today's puzzle first.");
   const marked = await markShared(user.id);
   if (!marked.ok) return fail(422, marked.error);
-  const grid = shareGrid(state.rows.map((r) => scoreGuess(r.word, state.answer!)));
-  const score = state.solved ? `${state.rows.length}/${MAX_GUESSES}` : `X/${MAX_GUESSES}`;
+  const scores = state.rows.map((r) => scoreGuess(r.word, state.answer!));
   try {
-    await channel.send({
-      content: `**${access.member.displayName}** played Wordliner #${state.day}: ${score}\n${grid}`,
-      allowedMentions: { parse: [] },
-    });
+    await channel.send(wordlinerShareMessage(access.member, { day: state.day, solved: state.solved, guesses: state.rows.length, scores }));
   } catch {
     // Not posted, so it doesn't count as today's share.
     await unmarkShared(user.id).catch(() => null);

@@ -12,7 +12,19 @@ export const MINIGAMES = [
     blurb: "The daily five-letter word. Six tries, the same word for everyone.",
     configKey: "wordliner_enabled",
   },
+  {
+    id: "altitude",
+    name: "Altitude",
+    blurb: "Name something nobody else would. Daily solo climb or a live party with the channel.",
+    configKey: "altitude_enabled",
+  },
 ] as const;
+
+/** Altitude's two ways to play: the daily solo climb, or a live party game for the channel. */
+export type GameMode = "solo" | "party";
+export const isGameMode = (value: unknown): value is GameMode => value === "solo" || value === "party";
+
+export type LaunchIntent = { game: MinigameId; mode: GameMode | null };
 
 export type MinigameId = (typeof MINIGAMES)[number]["id"];
 
@@ -26,22 +38,22 @@ export function enabledGames(pluginConfig: Record<string, unknown> | null | unde
 }
 
 const INTENT_TTL_MS = 3 * 60_000;
-const intents = new Map<string, { game: MinigameId; until: number }>();
+const intents = new Map<string, LaunchIntent & { until: number }>();
 
 function key(userId: string, channelId: string): string {
   return `${userId}:${channelId}`;
 }
 
-export function rememberLaunch(userId: string, channelId: string, game: MinigameId): void {
+export function rememberLaunch(userId: string, channelId: string, game: MinigameId, mode: GameMode | null = null): void {
   const now = Date.now();
   if (intents.size > 5000) for (const [k, v] of intents) if (v.until <= now) intents.delete(k);
-  intents.set(key(userId, channelId), { game, until: now + INTENT_TTL_MS });
+  intents.set(key(userId, channelId), { game, mode, until: now + INTENT_TTL_MS });
 }
 
 /** The game this member asked for in this channel, if it was in the last few minutes. Used once. */
-export function takeLaunch(userId: string, channelId: string): MinigameId | null {
+export function takeLaunch(userId: string, channelId: string): LaunchIntent | null {
   const k = key(userId, channelId);
   const hit = intents.get(k);
   intents.delete(k);
-  return hit && hit.until > Date.now() ? hit.game : null;
+  return hit && hit.until > Date.now() ? { game: hit.game, mode: hit.mode } : null;
 }
