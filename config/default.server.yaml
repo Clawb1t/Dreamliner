@@ -1072,7 +1072,10 @@ plugins:
     config:
       wordliner_enabled: true
       altitude_enabled: true
+      formation_enabled: true
+      geodaily_enabled: true
       share_results: true
+      party_invites: true
       can_play: false
   social:
     enabled: false

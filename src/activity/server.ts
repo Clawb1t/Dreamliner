@@ -6,6 +6,8 @@ import { getLogger } from "../core/logger.js";
 import { activityAuthConfigured, activityClientId, exchangeCode, userForToken, type ActivityUser } from "./auth.js";
 import { coreRoutes, getAvatar, wordlinerRoutes } from "./api.js";
 import { altitudeRoutes } from "./altitudeApi.js";
+import { flagSvg, geodailyRoutes } from "./geodailyApi.js";
+import { partyRoutes } from "./partyApi.js";
 import { buildActivity } from "./build.js";
 import { loadAssets, serveAsset, serveIndex } from "./assets.js";
 import { routeTable } from "./routes.js";
@@ -76,7 +78,7 @@ function clientIp(req: http.IncomingMessage): string {
 }
 
 /** Every game's API routes. A new game adds its list here. */
-const ROUTES = routeTable(coreRoutes, wordlinerRoutes, altitudeRoutes);
+const ROUTES = routeTable(coreRoutes, wordlinerRoutes, altitudeRoutes, geodailyRoutes, partyRoutes);
 
 export async function startActivityServer(client: Client): Promise<void> {
   const port = Number(process.env.ACTIVITY_PORT);
@@ -139,6 +141,15 @@ export async function startActivityServer(client: Client): Promise<void> {
           if (avatar.status !== 200 || !avatar.data) return send(res, avatar.status, { error: "No avatar." });
           res.writeHead(200, { "Content-Type": avatar.type ?? "image/png", "Cache-Control": "public, max-age=3600" });
           res.end(avatar.data);
+          return;
+        }
+
+        const flagMatch = /^\/api\/geodaily\/flag\/([A-Za-z]{2})$/.exec(path);
+        if (method === "GET" && flagMatch) {
+          const svg = flagSvg(flagMatch[1]);
+          if (!svg) return send(res, 404, { error: "No flag." });
+          res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "Content-Length": svg.length });
+          res.end(svg);
           return;
         }
 

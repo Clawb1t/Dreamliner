@@ -1,6 +1,7 @@
 import { icon } from "../icons";
-import { app, avatar, ctx, dialog, el, homeButton, leavePage, loading, message, onLeave, sectionHead, toast, topBar, type Session } from "../lib";
+import { app, avatar, ctx, dialog, el, homeButton, inviteButton, leavePage, loading, message, onLeave, sectionHead, topBar, type Session } from "../lib";
 import { altitude, modeSwitch, tierChip, type Tier } from "./altitude";
+import { liveConnect, type LiveConnection } from "./live";
 
 /*
  * Altitude party: everyone in this channel's Activity plays together over one WebSocket. The server
@@ -51,16 +52,16 @@ export function party(session: Session): void {
   leavePage();
   app.replaceChildren(loading());
   const me = session.user.id;
-  let ws: WebSocket | null = null;
+  let live: LiveConnection | null = null;
   let view: View | null = null;
   let watching: { id: string; name: string }[] = [];
-  let closed = false;
-  let retries = 0;
   let typeTimer = 0;
   let wasHolder = false;
   let lastFeedLength = 0;
 
   const body = el("div", { class: "party-body" });
+  // Kept across redraws, so its "posted" state survives other players joining.
+  const lobbyInvite = inviteButton("altitude");
   const header = topBar(
     "Altitude party",
     homeButton(),
@@ -68,49 +69,22 @@ export function party(session: Session): void {
     el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => help() }, icon("help", 16), "How to play"),
   );
 
-  const send = (msg: Record<string, unknown>) => {
-    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
-  };
+  const send = (msg: Record<string, unknown>) => live?.send(msg);
 
   function connect(): void {
-    const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    const socket = new WebSocket(`${proto}//${location.host}/.proxy/api/rt`);
-    ws = socket;
-    socket.onopen = () => socket.send(JSON.stringify({ t: "hello", token: ctx.token, guildId: ctx.guildId, channelId: ctx.channelId, instanceId: ctx.instanceId }));
-    socket.onmessage = (event) => {
-      let msg: { t: string; [k: string]: unknown };
-      try {
-        msg = JSON.parse(String(event.data));
-      } catch {
-        return;
-      }
-      if (msg.t === "hello") retries = 0;
-      else if (msg.t === "state") {
-        view = msg.view as View;
-        watching = msg.watching as typeof watching;
+    live = liveConnect<View>("altitude", {
+      state: (next, who) => {
+        view = next;
+        watching = who;
         draw();
-      } else if (msg.t === "error") toast(String(msg.error));
-      else if (msg.t === "fatal") {
-        closed = true;
-        socket.close();
-        message("Couldn't join the party", String(msg.error), el("button", { class: "btn btn-ghost", type: "button", onclick: () => altitude(session) }, "Play solo instead"));
-      }
-    };
-    socket.onclose = () => {
-      if (closed || ws !== socket) return;
-      retries++;
-      if (retries > 6) {
-        message("Lost connection", "Couldn't reach the party. Close the game and open it again.");
-        return;
-      }
-      if (view) toast("Reconnecting…");
-      window.setTimeout(() => !closed && connect(), Math.min(8000, 500 * 2 ** retries));
-    };
+      },
+      fatal: (error) =>
+        message("Couldn't join the party", error, el("button", { class: "btn btn-ghost", type: "button", onclick: () => void altitude(session) }, "Play solo instead")),
+    });
   }
 
   onLeave(() => {
-    closed = true;
-    ws?.close();
+    live?.close();
     window.clearTimeout(typeTimer);
   });
 
@@ -161,6 +135,7 @@ export function party(session: Session): void {
           host
             ? el("button", { class: "btn btn-accent", type: "button", disabled: ready < 2, onclick: () => send({ t: "start" }) }, icon("play", 16), ready < 2 ? "Needs two players" : "Start")
             : null,
+          joined ? lobbyInvite : null,
         ),
         v.hostId && !host ? el("p", { class: "muted alt-small", textContent: `${nameOf(v.hostId)} is hosting and will start the game.` }) : null,
       ),

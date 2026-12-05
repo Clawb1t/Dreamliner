@@ -1992,6 +1992,26 @@ button:focus-visible {
     padding: 0.4rem 0.7rem;
   }
 
+  /* Phones: drop the wordmark and let the controls scroll sideways rather than spill off. */
+  .bar-brand strong {
+    display: none;
+  }
+
+  .bar-actions {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .bar-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .bar-actions > * {
+    flex-shrink: 0;
+  }
+
   .page-head {
     padding-top: 0.5rem;
   }
@@ -2113,5 +2133,695 @@ button:focus-visible {
   from {
     opacity: 0;
     transform: translateY(4px);
+  }
+}
+
+/* ============================================================================================
+ * Shared by Formation and Geodaily: the main card is a centred stage like Altitude's.
+ * ============================================================================================ */
+
+.f-main,
+.geo-main {
+  min-height: 26rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 650;
+  text-align: center;
+}
+
+.f-main .stat-row,
+.geo-main .stat-row {
+  width: min(100%, 30rem);
+  text-align: left;
+}
+
+.alt-side .stat-row {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* Altitude infinite: the fuel tank in place of the altimeter */
+.fuel-fill {
+  background: color-mix(in srgb, var(--t-high) 85%, var(--accent));
+  transition: height 700ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 300ms ease;
+}
+
+.fuel-fill.low {
+  background: var(--tone-danger);
+}
+
+.fuel-net {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.fuel-net.up {
+  color: var(--t-high);
+}
+
+.fuel-net.down {
+  color: var(--tone-danger);
+}
+
+/* ============================================================================================
+ * Formation
+ * ============================================================================================ */
+
+:root {
+  --f-one: var(--accent);
+  --f-two: #f59e0b;
+  --f-win: #16a34a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --f-two: #f5b83d;
+    --f-win: #34c46a;
+  }
+}
+
+.f-board {
+  --f-size: min(3.6rem, calc((100vw - 5rem) / 7.6), calc((100vh - 15rem) / 6.8));
+  display: grid;
+  grid-template-columns: repeat(7, var(--f-size));
+  gap: calc(var(--f-size) * 0.12);
+  padding: calc(var(--f-size) * 0.16);
+  border-radius: var(--r-xl);
+  background: var(--accent-soft);
+}
+
+.f-col {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--f-size) * 0.12);
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  cursor: default;
+  font: inherit;
+}
+
+.f-board.live .f-col:not(:disabled) {
+  cursor: pointer;
+}
+
+.f-board.live .f-col:not(:disabled):hover,
+.f-board.live .f-col:not(:disabled):focus-visible {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  outline: none;
+}
+
+.f-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--f-size);
+  height: var(--f-size);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+/* The ghost piece: where a click would land is shown at the top of the hovered column. */
+.f-board.live .f-col:not(:disabled):hover .f-cell:first-child::after,
+.f-board.live .f-col:not(:disabled):focus-visible .f-cell:first-child::after {
+  content: "";
+  position: absolute;
+  inset: 18%;
+  border-radius: 999px;
+  background: var(--f-one);
+  opacity: 0.35;
+}
+
+.f-board.live .f-col[data-piece="2"]:not(:disabled):hover .f-cell:first-child::after,
+.f-board.live .f-col[data-piece="2"]:not(:disabled):focus-visible .f-cell:first-child::after {
+  background: var(--f-two);
+}
+
+.f-disc {
+  width: 84%;
+  height: 84%;
+  border-radius: 999px;
+}
+
+.f-disc.p1 {
+  background: var(--f-one);
+}
+
+.f-disc.p2 {
+  background: var(--f-two);
+}
+
+.f-disc.last {
+  box-shadow: inset 0 0 0 3px color-mix(in srgb, #fff 45%, transparent);
+}
+
+.f-disc.fall {
+  animation: f-fall calc(180ms + var(--fall) * 45ms) cubic-bezier(0.5, 0, 0.75, 0);
+}
+
+@keyframes f-fall {
+  from {
+    transform: translateY(calc(var(--fall) * -112%));
+  }
+}
+
+.f-board.done .f-disc:not(.win) {
+  opacity: 0.45;
+}
+
+.f-disc.win {
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--f-win);
+  animation: f-win 1.4s ease-in-out infinite;
+}
+
+@keyframes f-win {
+  50% {
+    transform: scale(0.9);
+  }
+}
+
+.f-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.4rem;
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--foreground);
+  font-size: 0.95rem;
+}
+
+.f-status.you {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+
+.f-status.win {
+  background: color-mix(in srgb, var(--f-win) 16%, var(--surface));
+}
+
+.f-status.lose {
+  background: color-mix(in srgb, var(--tone-danger) 12%, var(--surface));
+}
+
+.f-dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 999px;
+}
+
+.f-dot.p1 {
+  background: var(--f-one);
+}
+
+.f-dot.p2 {
+  background: var(--f-two);
+}
+
+.f-clock {
+  margin-left: 0.35rem;
+  color: var(--muted);
+}
+
+.f-clock.low {
+  color: var(--tone-danger);
+}
+
+.f-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+  font-size: 0.8rem;
+}
+
+.f-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.f-seats {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: min(100%, 34rem);
+}
+
+.f-vs {
+  font-size: 0.8rem;
+}
+
+.f-seat {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--r-lg);
+  background: var(--surface-muted);
+  text-align: left;
+}
+
+.f-seat.turn {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+
+.f-seat.p2.turn {
+  background: color-mix(in srgb, var(--f-two) 16%, var(--surface));
+}
+
+.f-seat-who {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.f-seat-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.f-seat-text strong {
+  overflow: hidden;
+  color: var(--foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.f-seat-text span {
+  font-size: 0.75rem;
+}
+
+.f-series {
+  font-size: 1.05rem;
+  font-weight: 750;
+  color: var(--foreground);
+}
+
+.art-formation-bg {
+  background: color-mix(in srgb, var(--f-two) 14%, var(--surface));
+}
+
+.art-formation {
+  display: grid;
+  grid-template-columns: repeat(7, 0.95rem);
+  gap: 0.22rem;
+  padding: 0.4rem;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.art-formation i {
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 999px;
+  background: var(--dash-track);
+}
+
+.art-formation i.p1 {
+  background: var(--f-one);
+}
+
+.art-formation i.p2 {
+  background: var(--f-two);
+}
+
+.art-formation i.win {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--f-win);
+}
+
+/* ============================================================================================
+ * Geodaily
+ * ============================================================================================ */
+
+:root {
+  --g-1: #16a34a;
+  --g-2: #ca8a04;
+  --g-3: #ea580c;
+  --g-miss: #dc2626;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --g-1: #34c46a;
+    --g-2: #eab308;
+    --g-3: #fb923c;
+    --g-miss: #f87171;
+  }
+}
+
+.geo-squares {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.geo-squares i {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 4px;
+  background: var(--dash-track);
+}
+
+.geo-main .geo-squares i {
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 6px;
+}
+
+.geo-squares i.g1 { background: var(--g-1); }
+.geo-squares i.g2 { background: var(--g-2); }
+.geo-squares i.g3 { background: var(--g-3); }
+.geo-squares i.miss { background: var(--g-miss); }
+
+.geo-squares i.now {
+  background: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.geo-clockline {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: min(100%, 26rem);
+}
+
+.geo-clockline .alt-clock {
+  width: 2.8rem;
+  height: 2.8rem;
+  font-size: 1.05rem;
+}
+
+.geo-clockline .alt-timebar {
+  flex: 1;
+}
+
+.geo-clue {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  width: min(100%, 30rem);
+  animation: reveal-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.geo-question {
+  color: var(--foreground);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.geo-outline svg {
+  display: block;
+  width: min(15rem, 52vw);
+  height: auto;
+}
+
+.geo-outline path {
+  fill: var(--accent);
+  stroke: var(--accent);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.geo-flag img {
+  display: block;
+  width: min(15rem, 56vw);
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--r-md);
+  box-shadow: 0 0 0 1px var(--border);
+  user-select: none;
+}
+
+.geo-word {
+  color: var(--foreground);
+  font-size: clamp(1.6rem, 4.5vw, 2.4rem);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.geo-items {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.geo-items .chip {
+  padding: 0.4rem 0.85rem;
+  font-size: 0.95rem;
+}
+
+.card .geo-items .chip-plain {
+  background: var(--surface-muted);
+}
+
+.geo-hints {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: min(100%, 26rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.geo-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.4rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: var(--r-md);
+  background: var(--surface-muted);
+  color: var(--foreground);
+  text-align: left;
+  animation: reveal-in 260ms ease-out;
+}
+
+.geo-hint strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.geo-hint.empty {
+  animation: none;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: 0.8rem;
+}
+
+.geo-hint.right {
+  background: color-mix(in srgb, var(--g-1) 16%, var(--surface));
+  color: color-mix(in srgb, var(--g-1) 70%, var(--foreground));
+}
+
+.geo-km {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.geo-arrow {
+  display: inline-grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.geo-form {
+  align-items: flex-start;
+}
+
+.geo-field {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.geo-suggest {
+  position: absolute;
+  bottom: calc(100% + 0.35rem);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 0.3rem;
+  list-style: none;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(var(--shadow-rgb) / 0.08), 0 14px 36px rgb(var(--shadow-rgb) / 0.18);
+  text-align: left;
+}
+
+.geo-suggest li {
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--r-xs);
+  color: var(--foreground);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.geo-suggest li.on,
+.geo-suggest li:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.geo-reveal {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.65rem 1rem;
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--g-1) 14%, var(--surface));
+  text-align: left;
+  animation: reveal-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.geo-reveal.miss {
+  background: color-mix(in srgb, var(--g-miss) 12%, var(--surface));
+}
+
+.geo-reveal > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+}
+
+.geo-reveal .reveal-label {
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.geo-reveal-name {
+  color: var(--foreground);
+  font-size: 1.3rem;
+  letter-spacing: -0.01em;
+}
+
+.geo-reveal-flag {
+  width: 3rem;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--r-xs);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.geo-reveal .reveal-points {
+  margin-left: 0.5rem;
+  color: var(--g-1);
+}
+
+.geo-rounds li {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.geo-rounds .round-prompt {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.geo-rounds .round-answer {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.geo-rounds .tier-chip {
+  grid-column: 3;
+  grid-row: 1 / 3;
+}
+
+.geo-mini-flag {
+  grid-row: 1 / 3;
+  width: 2rem;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.geo-chip-right {
+  --t: var(--g-1);
+}
+
+.geo-lives {
+  display: inline-flex;
+  gap: 0.2rem;
+  color: var(--dash-track);
+}
+
+.geo-lives .on {
+  color: var(--g-miss);
+}
+
+.art-geodaily {
+  background: color-mix(in srgb, var(--t-high) 14%, var(--surface));
+}
+
+.art-geo svg {
+  display: block;
+  width: 6rem;
+  height: 6rem;
+}
+
+.art-geo svg * {
+  fill: none;
+  stroke: color-mix(in srgb, var(--t-high) 70%, var(--foreground));
+  stroke-width: 3;
+}
+
+.art-geo svg circle {
+  fill: var(--surface);
+}
+
+.art-pin {
+  position: absolute;
+  top: 1.4rem;
+  right: calc(50% - 3.6rem);
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .f-disc.fall,
+  .f-disc.win,
+  .geo-clue,
+  .geo-hint,
+  .geo-reveal {
+    animation: none;
   }
 }

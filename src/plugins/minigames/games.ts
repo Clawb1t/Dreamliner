@@ -1,6 +1,6 @@
 /*
  * The minigames, and which one a member asked for. Discord launches the app's one Activity for every
- * game, with no way to pass along which, so /minigames <game> notes the choice here for a couple of
+ * game, with no way to pass along which, so a Play or Join button notes the choice here for a couple of
  * minutes and the Activity asks for it when it opens. Opened another way (the App Launcher), it
  * shows the games to pick from instead.
  */
@@ -18,11 +18,31 @@ export const MINIGAMES = [
     blurb: "Name something nobody else would. Daily solo climb or a live party with the channel.",
     configKey: "altitude_enabled",
   },
+  {
+    id: "formation",
+    name: "Formation",
+    blurb: "Four in a row. Take on Dreamliner, or play someone in the channel live.",
+    configKey: "formation_enabled",
+  },
+  {
+    id: "geodaily",
+    name: "Geodaily",
+    blurb: "Name the country from its outline, flag, capital and more. Five a day, or keep going in endless mode.",
+    configKey: "geodaily_enabled",
+  },
 ] as const;
 
-/** Altitude's two ways to play: the daily solo climb, or a live party game for the channel. */
-export type GameMode = "solo" | "party";
-export const isGameMode = (value: unknown): value is GameMode => value === "solo" || value === "party";
+/**
+ * The ways to play a game: solo (the daily set, or against Dreamliner in Formation), infinite (an
+ * endless run) or party (live with the channel). Not every game has every mode.
+ */
+export type GameMode = "solo" | "party" | "infinite";
+export const isGameMode = (value: unknown): value is GameMode => value === "solo" || value === "party" || value === "infinite";
+
+/** The games with a live channel mode, which can post an invite with a Join button. */
+export const PARTY_GAMES = ["altitude", "formation"] as const;
+export type PartyGameId = (typeof PARTY_GAMES)[number];
+export const isPartyGame = (value: unknown): value is PartyGameId => PARTY_GAMES.includes(value as PartyGameId);
 
 export type LaunchIntent = { game: MinigameId; mode: GameMode | null };
 

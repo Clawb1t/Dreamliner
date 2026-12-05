@@ -3,7 +3,7 @@ import { icon, type IconName } from "./icons";
 /* Shared helpers for every game page: elements, the API, avatars, notices, toasts and dialogs. */
 
 export type Game = { id: string; name: string; blurb: string };
-export type Mode = "solo" | "party";
+export type Mode = "solo" | "party" | "infinite";
 export type Session = {
   user: { id: string; name: string };
   guild: { id: string; name: string };
@@ -225,3 +225,34 @@ export function retryButton(again: () => void): HTMLElement {
 export function cardButton(label: string, ic: IconName, onclick: () => void, primary = true): HTMLButtonElement {
   return el("button", { class: `btn ${primary ? "btn-light" : "btn-ghost"}`, type: "button", onclick }, icon(ic, 15), label);
 }
+
+/**
+ * "Invite the channel": posts an invite with a Join button to the channel this game is open in, so
+ * people can hop in from chat. One per game per channel every 90 seconds (the bot says how long).
+ */
+export function inviteButton(game: "altitude" | "formation"): HTMLButtonElement {
+  const btn = el("button", { class: "btn btn-ghost", type: "button" }, icon("send", 16), "Invite the channel");
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      await api("/invite", { method: "POST", body: { guildId: ctx.guildId, channelId: ctx.channelId, game } });
+      toast("Invite posted. Anyone who clicks Join lands here.");
+      btn.replaceChildren(icon("check", 16), "Invite posted");
+      window.setTimeout(() => {
+        if (!btn.isConnected) return;
+        btn.disabled = false;
+        btn.replaceChildren(icon("send", 16), "Invite again");
+      }, 90_000);
+    } catch (error) {
+      toast(errorMessage(error, "Couldn't post the invite."));
+      btn.disabled = false;
+    }
+  };
+  return btn;
+}
+
+/** A short "1:05" clock for mm:ss. */
+export const mmss = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};

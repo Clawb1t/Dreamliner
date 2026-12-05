@@ -16,6 +16,10 @@ import { MAX_GUESSES, shareGrid, type LetterScore } from "./wordliner/game.js";
 import { TIERS, climbSquares, feetFor, CEILING_FEET } from "./altitude/game.js";
 import type { Tier } from "./altitude/data.js";
 import type { Player } from "./altitude/party.js";
+import { COLS, ROWS } from "./formation/rules.js";
+import type { FormationResult } from "./formation/room.js";
+import { MAX_SCORE as GEO_MAX_SCORE, geoSquares } from "./geodaily/game.js";
+import type { PartyGameId } from "./games.js";
 
 const log = getLogger("minigames");
 
@@ -123,6 +127,125 @@ export function altitudePartyResultsMessage(guild: Guild, result: { winnerId: st
           { type: ComponentType.Separator, divider: true, spacing: 1 },
           { type: ComponentType.TextDisplay, content: "-# Take turns naming answers before the gate closes. Rare answers win seats back." },
           playRow("altitude:party", "Start a party"),
+        ],
+      },
+    ],
+  } as MessageCreateOptions;
+}
+
+/** The board as emoji, top row first: blue and amber pieces, the winning line in green. */
+function formationGrid(board: number[], line: number[] | null): string {
+  const rows: string[] = [];
+  for (let row = ROWS - 1; row >= 0; row--) {
+    let text = "";
+    for (let col = 0; col < COLS; col++) {
+      const i = row * COLS + col;
+      text += line?.includes(i) ? "🟢" : board[i] === 1 ? "🔵" : board[i] === 2 ? "🟡" : "⚫";
+    }
+    rows.push(text);
+  }
+  return rows.join(NL);
+}
+
+/** Posted when a Formation game in the channel ends. */
+export function formationResultsMessage(guild: Guild, result: FormationResult): MessageCreateOptions {
+  const winner = result.players.find((p) => p.id === result.winnerId);
+  const loser = result.players.find((p) => p.id !== result.winnerId);
+  const line =
+    result.reason === "draw"
+      ? `**${result.players[0]?.name}** and **${result.players[1]?.name}** filled the board. A draw.`
+      : result.reason === "timeout"
+        ? `**${winner?.name}** wins. **${loser?.name}** ran out of time.`
+        : result.reason === "left"
+          ? `**${winner?.name}** wins. **${loser?.name}** left the game.`
+          : `**${winner?.name}** lined up four against **${loser?.name}** in ${result.moves} moves.`;
+  const avatar = result.winnerId ? guild.members.cache.get(result.winnerId)?.displayAvatarURL({ extension: "png", size: 128 }) : undefined;
+  const header = { type: ComponentType.TextDisplay, content: `### Formation${NL}${line}` };
+  return {
+    flags: MessageFlags.IsComponentsV2,
+    allowedMentions: { parse: [] },
+    components: [
+      {
+        type: ComponentType.Container,
+        accentColor: ACCENT,
+        components: [
+          avatar ? { type: ComponentType.Section, components: [header], accessory: { type: ComponentType.Thumbnail, media: { url: avatar } } } : header,
+          { type: ComponentType.TextDisplay, content: formationGrid(result.board, result.line) },
+          { type: ComponentType.Separator, divider: true, spacing: 1 },
+          { type: ComponentType.TextDisplay, content: "-# Four in a row. Play Dreamliner or someone in the channel." },
+          playRow("formation:party", "Play Formation"),
+        ],
+      },
+    ],
+  } as MessageCreateOptions;
+}
+
+/** The "shared my Geodaily" post: squares per prompt (never the countries), score and a Play button. */
+export function geodailyShareMessage(member: GuildMember, result: { day: number; score: number; rounds: { solved: boolean; guesses: number }[] }): MessageCreateOptions {
+  const named = result.rounds.filter((r) => r.solved).length;
+  const line =
+    named === result.rounds.length
+      ? `**${member.displayName}** named all ${named} countries.`
+      : named === 0
+        ? `**${member.displayName}** didn't name any this time.`
+        : `**${member.displayName}** named ${named} of ${result.rounds.length} countries.`;
+  return {
+    flags: MessageFlags.IsComponentsV2,
+    allowedMentions: { parse: [] },
+    components: [
+      {
+        type: ComponentType.Container,
+        accentColor: ACCENT,
+        components: [
+          {
+            type: ComponentType.Section,
+            components: [{ type: ComponentType.TextDisplay, content: `### Geodaily ${result.day} · ${result.score}/${GEO_MAX_SCORE}${NL}${line}` }],
+            accessory: { type: ComponentType.Thumbnail, media: { url: member.displayAvatarURL({ extension: "png", size: 128 }) } },
+          },
+          { type: ComponentType.TextDisplay, content: geoSquares(result.rounds) },
+          { type: ComponentType.Separator, divider: true, spacing: 1 },
+          { type: ComponentType.TextDisplay, content: "-# Five countries a day, the same for everyone. Outlines, flags, capitals and more." },
+          playRow("geodaily:solo", "Play today's Geodaily"),
+        ],
+      },
+    ],
+  } as MessageCreateOptions;
+}
+
+const INVITE_COPY: Record<PartyGameId, { title: string; line: (name: string) => string; foot: string; button: string }> = {
+  altitude: {
+    title: "Altitude party",
+    line: (name) => `**${name}** is starting an Altitude party in this channel. Name answers in turn before the gate closes; last one with a seat wins.`,
+    foot: "-# Anyone here can join until the host starts.",
+    button: "Join the party",
+  },
+  formation: {
+    title: "Formation",
+    line: (name) => `**${name}** is looking for an opponent. Four in a row, live in this channel.`,
+    foot: "-# The first to take the other seat plays. Everyone else can watch.",
+    button: "Join the game",
+  },
+};
+
+/** An invite from a live game's lobby: who's hosting and a Join button that opens the same game. */
+export function partyInviteMessage(member: GuildMember, game: PartyGameId): MessageCreateOptions {
+  const copy = INVITE_COPY[game];
+  return {
+    flags: MessageFlags.IsComponentsV2,
+    allowedMentions: { parse: [] },
+    components: [
+      {
+        type: ComponentType.Container,
+        accentColor: ACCENT,
+        components: [
+          {
+            type: ComponentType.Section,
+            components: [{ type: ComponentType.TextDisplay, content: `### ${copy.title}${NL}${copy.line(member.displayName)}` }],
+            accessory: { type: ComponentType.Thumbnail, media: { url: member.displayAvatarURL({ extension: "png", size: 128 }) } },
+          },
+          { type: ComponentType.Separator, divider: true, spacing: 1 },
+          { type: ComponentType.TextDisplay, content: copy.foot },
+          playRow(`${game}:party`, copy.button),
         ],
       },
     ],

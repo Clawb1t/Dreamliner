@@ -4569,7 +4569,44 @@ export const altitudeJudgements = sqliteTable(
   (table) => [primaryKey({ columns: [table.promptId, table.answerKey] })],
 );
 
-/** Multiplayer minigame results per member per server (Altitude party wins, games played). */
+/** Minigames > Geodaily: one row per member per daily set of five country prompts (docs/minigames.md). */
+export const geodailyPlays = sqliteTable(
+  "geodaily_plays",
+  {
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    userId: text("user_id").notNull(),
+    /** Geodaily number (1 = the first day). */
+    day: integer("day", { mode: "number" }).notNull(),
+    /** JSON: GeoRound[] — per prompt: when it opened, the guesses made, whether solved and points. */
+    rounds: text("rounds").notNull().default("[]"),
+    score: integer("score", { mode: "number" }).notNull().default(0),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+    /** The server the member first played in today (for "today in this server"). */
+    guildId: text("guild_id"),
+    sharedAt: integer("shared_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [uniqueIndex("geodaily_plays_user_day").on(table.userId, table.day), index("geodaily_plays_guild_day").on(table.guildId, table.day)],
+);
+
+/** Each member's best endless run per minigame mode (Altitude infinite, Geodaily infinite). */
+export const minigameBests = sqliteTable(
+  "minigame_bests",
+  {
+    userId: text("user_id").notNull(),
+    game: text("game").notNull(),
+    best: integer("best", { mode: "number" }).notNull().default(0),
+    /** The server the best run was played in (for the server board). */
+    bestGuildId: text("best_guild_id"),
+    runs: integer("runs", { mode: "number" }).notNull().default(0),
+    bestAt: integer("best_at", { mode: "timestamp_ms" }),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.game] }), index("minigame_bests_game_best").on(table.game, table.best), index("minigame_bests_guild_game").on(table.bestGuildId, table.game, table.best)],
+);
+
+/** Multiplayer minigame results per member per server (Altitude party and Formation wins, games played). */
 export const minigamePartyStats = sqliteTable(
   "minigame_party_stats",
   {

@@ -11,13 +11,16 @@ import { requireGame } from "./api.js";
 import { PartyRoom, type Player } from "../plugins/minigames/altitude/party.js";
 import { judgeAnswer, recordAnswer } from "../plugins/minigames/altitude/judge.js";
 import { climbNumber, promptsForDay, randomPrompts } from "../plugins/minigames/altitude/game.js";
-import { altitudePartyResultsMessage } from "../plugins/minigames/functions.js";
+import { FormationRoom, type FormationResult } from "../plugins/minigames/formation/room.js";
+import { isPartyGame, type PartyGameId } from "../plugins/minigames/games.js";
+import { altitudePartyResultsMessage, formationResultsMessage } from "../plugins/minigames/functions.js";
 
 /*
- * Altitude party mode (and future live games) over a WebSocket at /api/rt (Discord proxies it like any other request). The page
- * signs in with its first message; after that every player in the same Activity instance (one
- * channel's running Activity) shares one Room. The server sends the room's whole state on every
- * change, coalesced, and never anything secret (the gate's closing time stays on the server).
+ * The live games (Altitude party, Formation) over a WebSocket at /api/rt (Discord proxies it like any
+ * other request). The page signs in with its first message, naming the game; after that every player
+ * of that game in the same Activity instance (one channel's running Activity) shares one room. The
+ * server sends the room's whole state on every change, coalesced, and never anything secret (the
+ * Altitude gate's closing time stays on the server). Each game is a LiveGame in LIVE_GAMES.
  */
 
 const log = getLogger("activity");
@@ -29,7 +32,23 @@ const MAX_MESSAGE_BYTES = 1024;
 
 type Conn = { ws: WebSocket; userId: string; name: string; room: Hub | null; tokens: number; last: number };
 
-type Hub = { room: PartyRoom; conns: Set<Conn>; flushQueued: boolean; emptySince: number | null; shareResults: boolean };
+/** What realtime.ts needs from a game's room. */
+type LiveRoom = {
+  readonly guildId: string;
+  readonly channelId: string;
+  connect(id: string, name: string): void;
+  disconnect(id: string): void;
+  view(): unknown;
+  /** One message from a player. Returns an error to show them, or null. */
+  handle(id: string, name: string, msg: Record<string, unknown>): Promise<string | null> | string | null;
+  dispose(): void;
+};
+
+type RoomContext = { client: Client; instanceId: string; guildId: string; channelId: string; hub: Hub; onChange: () => void };
+
+type LiveGame = { create: (ctx: RoomContext) => LiveRoom };
+
+type Hub = { room: LiveRoom; conns: Set<Conn>; flushQueued: boolean; emptySince: number | null; shareResults: boolean };
 
 const hubs = new Map<string, Hub>();
 
@@ -51,13 +70,13 @@ function queueFlush(hub: Hub) {
   setImmediate(() => flush(hub));
 }
 
-async function recordResults(guildId: string, players: Player[], winnerId: string) {
+async function recordResults(game: string, guildId: string, players: { id: string }[], winnerId: string | null) {
   const db = getDb();
   const now = new Date();
   for (const p of players) {
     await db
       .insert(minigamePartyStats)
-      .values({ guildId, userId: p.id, game: "altitude-party", played: 1, wins: p.id === winnerId ? 1 : 0, updatedAt: now })
+      .values({ guildId, userId: p.id, game, played: 1, wins: p.id === winnerId ? 1 : 0, updatedAt: now })
       .onConflictDoUpdate({
         target: [minigamePartyStats.guildId, minigamePartyStats.userId, minigamePartyStats.game],
         set: { played: sql`${minigamePartyStats.played} + 1`, wins: sql`${minigamePartyStats.wins} + ${p.id === winnerId ? 1 : 0}`, updatedAt: now },
@@ -65,39 +84,85 @@ async function recordResults(guildId: string, players: Player[], winnerId: strin
   }
 }
 
-async function postResults(client: Client, hub: Hub, result: { winnerId: string; players: Player[]; rounds: number }) {
-  if (!hub.shareResults || result.players.length < 2) return;
+/** Posts a finished game to its channel, if sharing is on and Dreamliner can post there. */
+async function postToChannel(client: Client, hub: Hub, build: (guild: import("discord.js").Guild) => import("discord.js").MessageCreateOptions) {
+  if (!hub.shareResults) return;
   const guild = client.guilds.cache.get(hub.room.guildId);
   const channel = guild ? await guild.channels.fetch(hub.room.channelId).catch(() => null) : null;
   const me = guild?.members.me;
-  if (!channel || !channel.isTextBased() || !me) return;
+  if (!guild || !channel || !channel.isTextBased() || !me) return;
   if (!channel.permissionsFor(me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) return;
-  await channel.send(altitudePartyResultsMessage(guild!, result)).catch((error: unknown) => log.warn("Couldn't post Altitude party results:", error));
+  await channel.send(build(guild)).catch((error: unknown) => log.warn("Couldn't post live game results:", error));
 }
 
-function hubFor(client: Client, instanceId: string, guildId: string, channelId: string, shareResults: boolean): Hub {
-  const existing = hubs.get(instanceId);
+/** Altitude party: PartyRoom, with the socket messages it understands. */
+const altitudeLive: LiveGame = {
+  create: ({ client, instanceId, guildId, channelId, hub, onChange }) => {
+    const today = new Set(promptsForDay(climbNumber()).map((p) => p.id));
+    const room = new PartyRoom(instanceId, guildId, channelId, {
+      judge: judgeAnswer,
+      record: recordAnswer,
+      // Never today's solo prompts, so a party can't spoil the daily climb.
+      pickPrompt: (exclude) => randomPrompts(1, new Set([...exclude, ...today]))[0] ?? null,
+      onChange,
+      onFinish: (result: { winnerId: string; players: Player[]; rounds: number }) => {
+        void recordResults("altitude-party", guildId, result.players, result.winnerId).catch((error: unknown) => log.warn("Couldn't save Altitude party results:", error));
+        if (result.players.length >= 2) void postToChannel(client, hub, (guild) => altitudePartyResultsMessage(guild, result));
+      },
+    });
+    return {
+      guildId,
+      channelId,
+      connect: (id, name) => room.connect(id, name),
+      disconnect: (id) => room.disconnect(id),
+      view: () => room.view(),
+      dispose: () => room.dispose(),
+      handle: async (id, name, msg) => {
+        switch (msg.t) {
+          case "join":
+            return room.join(id, name);
+          case "leave":
+            return room.leave(id);
+          case "settings":
+            return room.configure(id, { seats: msg.seats, fuse: msg.fuse });
+          case "start":
+            return room.start(id);
+          case "again":
+            return room.again(id);
+          case "type":
+            room.type(id, typeof msg.text === "string" ? msg.text : "");
+            return null;
+          case "answer":
+            return room.answer(id, typeof msg.text === "string" ? msg.text : "");
+          default:
+            return null;
+        }
+      },
+    };
+  },
+};
+
+/** Formation: a two-seat board game; FormationRoom reads its own messages. */
+const formationLive: LiveGame = {
+  create: ({ client, instanceId, guildId, channelId, hub, onChange }) =>
+    new FormationRoom(instanceId, guildId, channelId, {
+      onChange,
+      onFinish: (result: FormationResult) => {
+        void recordResults("formation-party", guildId, result.players, result.winnerId).catch((error: unknown) => log.warn("Couldn't save Formation results:", error));
+        void postToChannel(client, hub, (guild) => formationResultsMessage(guild, result));
+      },
+    }),
+};
+
+const LIVE_GAMES: Record<PartyGameId, LiveGame> = { altitude: altitudeLive, formation: formationLive };
+
+function hubFor(client: Client, game: PartyGameId, instanceId: string, guildId: string, channelId: string, shareResults: boolean): Hub {
+  const key = `${game}:${instanceId}`;
+  const existing = hubs.get(key);
   if (existing) return existing;
-  const today = new Set(promptsForDay(climbNumber()).map((p) => p.id));
-  const hub: Hub = {
-    conns: new Set(),
-    flushQueued: false,
-    emptySince: null,
-    shareResults,
-    room: undefined as unknown as PartyRoom,
-  };
-  hub.room = new PartyRoom(instanceId, guildId, channelId, {
-    judge: judgeAnswer,
-    record: recordAnswer,
-    // Never today's solo prompts, so a party can't spoil the daily climb.
-    pickPrompt: (exclude) => randomPrompts(1, new Set([...exclude, ...today]))[0] ?? null,
-    onChange: () => queueFlush(hub),
-    onFinish: (result) => {
-      void recordResults(guildId, result.players, result.winnerId).catch((error: unknown) => log.warn("Couldn't save Altitude party results:", error));
-      void postResults(client, hub, result);
-    },
-  });
-  hubs.set(instanceId, hub);
+  const hub: Hub = { conns: new Set(), flushQueued: false, emptySince: null, shareResults, room: undefined as unknown as LiveRoom };
+  hub.room = LIVE_GAMES[game].create({ client, instanceId, guildId, channelId, hub, onChange: () => queueFlush(hub) });
+  hubs.set(key, hub);
   return hub;
 }
 
@@ -118,10 +183,13 @@ async function hello(client: Client, conn: Conn, msg: Record<string, unknown>) {
   const instanceId = typeof msg.instanceId === "string" && INSTANCE_ID.test(msg.instanceId) ? msg.instanceId : null;
   const channelId = typeof msg.channelId === "string" && SNOWFLAKE.test(msg.channelId) ? msg.channelId : null;
   if (!instanceId || !channelId) return send(conn.ws, { t: "fatal", error: "Open the game from a channel to play." });
-  const access = await requireGame(client, user, msg.guildId, "altitude");
+  // Pages from before Formation didn't name a game; they were all Altitude.
+  const game = msg.game === undefined ? "altitude" : msg.game;
+  if (!isPartyGame(game)) return send(conn.ws, { t: "fatal", error: "That game can't be played live." });
+  const access = await requireGame(client, user, msg.guildId, game);
   if (!access.ok) return send(conn.ws, { t: "fatal", error: (access.result.body as { error?: string }).error ?? "You can't play here." });
 
-  const hub = hubFor(client, instanceId, access.guild.id, channelId, access.shareResults);
+  const hub = hubFor(client, game, instanceId, access.guild.id, channelId, access.shareResults);
   if (hub.room.guildId !== access.guild.id) return send(conn.ws, { t: "fatal", error: "This game belongs to another server." });
   conn.userId = user.id;
   conn.name = access.member.displayName || user.globalName || user.username;
@@ -148,34 +216,7 @@ async function handle(client: Client, conn: Conn, raw: string) {
   }
   const hub = conn.room;
   if (!hub) return;
-  const room = hub.room;
-  const id = conn.userId;
-  let error: string | null = null;
-  switch (msg.t) {
-    case "join":
-      error = room.join(id, conn.name);
-      break;
-    case "leave":
-      error = room.leave(id);
-      break;
-    case "settings":
-      error = room.configure(id, { seats: msg.seats, fuse: msg.fuse });
-      break;
-    case "start":
-      error = room.start(id);
-      break;
-    case "again":
-      error = room.again(id);
-      break;
-    case "type":
-      room.type(id, typeof msg.text === "string" ? msg.text : "");
-      break;
-    case "answer":
-      error = await room.answer(id, typeof msg.text === "string" ? msg.text : "");
-      break;
-    default:
-      return;
-  }
+  const error = await hub.room.handle(conn.userId, conn.name, msg);
   if (error) send(conn.ws, { t: "error", error });
 }
 

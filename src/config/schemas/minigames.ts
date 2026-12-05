@@ -17,10 +17,24 @@ export const zMinigamesConfig = z.strictObject({
     .describe(
       "Altitude: name something nobody else would. Solo is five prompts a day, the same for everyone everywhere, with leaderboards; Party is a live game for everyone in the channel's Activity.",
     ),
+  formation_enabled: z
+    .boolean()
+    .default(true)
+    .describe("Formation: four in a row. Play Dreamliner on three difficulties, or a live two-player game in the channel's Activity."),
+  geodaily_enabled: z
+    .boolean()
+    .default(true)
+    .describe(
+      "Geodaily: name the country from its outline, flag, capital, dialling code and more. Five prompts a day, the same for everyone everywhere, with leaderboards, plus an endless mode.",
+    ),
   share_results: z
     .boolean()
     .default(true)
-    .describe("Members can share finished results to the channel the game is open in (Wordliner squares and Altitude tiers only, never the answers), and Altitude parties post who won."),
+    .describe("Members can share finished results to the channel the game is open in (Wordliner squares, Altitude tiers and Geodaily squares only, never the answers), and Altitude parties and Formation games post who won."),
+  party_invites: z
+    .boolean()
+    .default(true)
+    .describe("Members can post an invite to the channel from an Altitude party or Formation lobby, with a Join button that opens the game for whoever clicks it."),
   can_play: boolPerm("open and play minigames"),
 });
 

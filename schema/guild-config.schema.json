@@ -14301,11 +14301,29 @@
                   "description": "Altitude: name something nobody else would. Solo is five prompts a day, the same for everyone everywhere, with leaderboards; Party is a live game for everyone in the channel's Activity.",
                   "title": "Altitude Enabled"
                 },
+                "formation_enabled": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Formation: four in a row. Play Dreamliner on three difficulties, or a live two-player game in the channel's Activity.",
+                  "title": "Formation Enabled"
+                },
+                "geodaily_enabled": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Geodaily: name the country from its outline, flag, capital, dialling code and more. Five prompts a day, the same for everyone everywhere, with leaderboards, plus an endless mode.",
+                  "title": "Geodaily Enabled"
+                },
                 "share_results": {
                   "type": "boolean",
                   "default": true,
-                  "description": "Members can share finished results to the channel the game is open in (Wordliner squares and Altitude tiers only, never the answers), and Altitude parties post who won.",
+                  "description": "Members can share finished results to the channel the game is open in (Wordliner squares, Altitude tiers and Geodaily squares only, never the answers), and Altitude parties and Formation games post who won.",
                   "title": "Share Results"
+                },
+                "party_invites": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Members can post an invite to the channel from an Altitude party or Formation lobby, with a Join button that opens the game for whoever clicks it.",
+                  "title": "Party Invites"
                 },
                 "can_play": {
                   "type": "boolean",
@@ -14322,7 +14340,10 @@
               "default": {
                 "wordliner_enabled": true,
                 "altitude_enabled": true,
+                "formation_enabled": true,
+                "geodaily_enabled": true,
                 "share_results": true,
+                "party_invites": true,
                 "can_play": false
               },
               "title": "Config"

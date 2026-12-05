@@ -7,9 +7,11 @@ import { CEILING_FEET, FEET_PER_POINT, LANDMARKS, PROMPTS_PER_DAY, ROUND_SECONDS
 import { answerPrompt, getPartyBoard, getStats, getTodayGlobal, getTodayGlobalRank, getTodayInGuild, getTodayState, markShared, openNextPrompt, unmarkShared } from "../plugins/minigames/altitude/store.js";
 import { listHiddenFromLeaderboards } from "../core/privacy/ghostMode.js";
 import { altitudeShareMessage } from "../plugins/minigames/functions.js";
+import { MAX_FUEL, REFUEL, START_FUEL, answerInfinite, getInfinite, openInfinite } from "../plugins/minigames/altitude/infinite.js";
+import { getBestBoard } from "../plugins/minigames/runs.js";
 
 /*
- * Altitude solo's API: the daily climb (clock kept on the server), the share post and the
+ * Altitude's API: the daily climb (clock kept on the server), infinite runs, the share post and the
  * leaderboards. Party mode runs over the WebSocket (realtime.ts).
  */
 
@@ -106,14 +108,22 @@ async function globalBoard(client: Client, hidden: ReadonlySet<string>): Promise
  * GET /api/altitude/leaderboard?guildId&scope=global|server|party
  * global: today's climbs from every server (names are Discord display names, not server nicknames).
  * server: today's climbs started in this server. party: this server's party wins, all time.
+ * infinite: the highest infinite runs from every server, all time.
  * Members in Ghost Mode (or hiding from leaderboards) are left out for everyone but themselves.
  */
 export async function getAltitudeLeaderboard(client: Client, user: ActivityUser, q: URLSearchParams): Promise<ApiResult> {
   const access = await requireGame(client, user, q.get("guildId"), "altitude");
   if (!access.ok) return access.result;
-  const scope = q.get("scope") === "server" ? "server" : q.get("scope") === "party" ? "party" : "global";
+  const asked = q.get("scope");
+  const scope = asked === "server" || asked === "party" || asked === "infinite" ? asked : "global";
   const hidden = listHiddenFromLeaderboards();
   hidden.delete(user.id);
+
+  if (scope === "infinite") {
+    const rows = await getBestBoard("altitude-infinite", hidden, null, 25);
+    const users = await Promise.all(rows.map((r) => client.users.cache.get(r.userId) ?? client.users.fetch(r.userId).catch(() => null)));
+    return ok({ scope, players: rows.map((r, i) => ({ userId: r.userId, name: users[i]?.globalName || users[i]?.username || "Pilot", feet: r.best, runs: r.runs })) });
+  }
 
   if (scope === "global") {
     const [players, place] = await Promise.all([globalBoard(client, hidden), getTodayGlobalRank(user.id, hidden)]);
@@ -141,6 +151,34 @@ export async function getAltitudeLeaderboard(client: Client, user: ActivityUser,
   });
 }
 
+/** GET /api/altitude/infinite?guildId: the member's run (or a full tank) and the rules. */
+export async function getAltitudeInfinite(client: Client, user: ActivityUser, q: URLSearchParams): Promise<ApiResult> {
+  const access = await requireGame(client, user, q.get("guildId"), "altitude");
+  if (!access.ok) return access.result;
+  return ok({
+    state: await getInfinite(user.id),
+    config: { roundSeconds: ROUND_SECONDS, feetPerPoint: FEET_PER_POINT, startFuel: START_FUEL, maxFuel: MAX_FUEL, refuel: REFUEL, tiers: tierInfo },
+  });
+}
+
+/** POST /api/altitude/infinite/open { guildId, fresh }: the next prompt, starting a run if needed. */
+export async function postAltitudeInfiniteOpen(client: Client, user: ActivityUser, body: Record<string, unknown>): Promise<ApiResult> {
+  const access = await requireGame(client, user, body.guildId, "altitude");
+  if (!access.ok) return access.result;
+  const result = await openInfinite(user.id, access.guild.id, body.fresh === true);
+  return result.ok ? ok({ state: result.state }) : fail(422, result.error);
+}
+
+/** POST /api/altitude/infinite/answer { guildId, answer } */
+export async function postAltitudeInfiniteAnswer(client: Client, user: ActivityUser, body: Record<string, unknown>): Promise<ApiResult> {
+  const access = await requireGame(client, user, body.guildId, "altitude");
+  if (!access.ok) return access.result;
+  const answer = typeof body.answer === "string" ? body.answer.slice(0, MAX_ANSWER_LENGTH) : "";
+  const result = await answerInfinite(user.id, answer);
+  if (!result.ok) return { status: 422, body: { error: result.error, retry: result.retry } };
+  return ok({ state: result.state, round: result.round });
+}
+
 export const altitudeRoutes: Route[] = [
   get("/api/altitude", ({ client, user, query }) => getAltitude(client, user, query)),
   get("/api/altitude/today", ({ client, user, query }) => getAltitudeToday(client, user, query)),
@@ -148,4 +186,7 @@ export const altitudeRoutes: Route[] = [
   post("/api/altitude/open", ({ client, user, body }) => postAltitudeOpen(client, user, body), { key: "open", perMinute: 30 }),
   post("/api/altitude/answer", ({ client, user, body }) => postAltitudeAnswer(client, user, body), { key: "answer", perMinute: 40 }),
   post("/api/altitude/share", ({ client, user, body }) => postAltitudeShare(client, user, body), { key: "share", perMinute: 5 }),
+  get("/api/altitude/infinite", ({ client, user, query }) => getAltitudeInfinite(client, user, query)),
+  post("/api/altitude/infinite/open", ({ client, user, body }) => postAltitudeInfiniteOpen(client, user, body), { key: "open", perMinute: 30 }),
+  post("/api/altitude/infinite/answer", ({ client, user, body }) => postAltitudeInfiniteAnswer(client, user, body), { key: "answer", perMinute: 40 }),
 ];

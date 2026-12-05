@@ -1,6 +1,7 @@
 import { icon } from "../icons";
 import { ApiError, api, app, avatar, cardButton, countdown, ctx, dialog, el, errorMessage, feet, homeButton, leavePage, loading, message, metric, onLeave, pageHead, retryButton, sectionHead, tabs, toast, topBar, type GameModule, type Session } from "../lib";
 import { party } from "./party";
+import { altitudeInfinite } from "./altitudeInfinite";
 
 /*
  * Altitude solo: today's five prompts, the same for everyone in every server. Each prompt's clock
@@ -38,15 +39,16 @@ export function tierChip(tier: Tier, name: string, points?: number): HTMLElement
   return el("span", { class: `tier-chip t-${tier}` }, name, points !== undefined ? el("span", { class: "mono", textContent: `+${points}` }) : null);
 }
 
-/** The Solo / Party switch in the top bar. */
-export function modeSwitch(current: "solo" | "party", session: Session): HTMLElement {
+/** The Daily / Infinite / Party switch in the top bar. */
+export function modeSwitch(current: "solo" | "infinite" | "party", session: Session): HTMLElement {
   return tabs(
     [
-      ["solo", "Solo", "person"],
+      ["solo", "Daily", "calendar"],
+      ["infinite", "Infinite", "sync"],
       ["party", "Party", "people"],
     ],
     current,
-    (mode) => (mode === "solo" ? void altitude(session) : party(session)),
+    (mode) => (mode === "solo" ? void altitude(session) : mode === "infinite" ? void altitudeInfinite(session) : party(session)),
     "Mode",
   );
 }
@@ -281,7 +283,13 @@ export async function altitude(session: Session): Promise<void> {
         ).map(([ic, v, l]) => metric(ic, l, v)),
       ),
       el("div", { class: "next" }, icon("clock", 16), el("span", { class: "muted", textContent: "Next climb in" }), next),
-      el("div", { class: "alt-actions" }, shareBtn, el("button", { class: "btn btn-ghost", type: "button", onclick: () => party(session) }, icon("people", 16), "Start a party")),
+      el(
+        "div",
+        { class: "alt-actions" },
+        shareBtn,
+        el("button", { class: "btn btn-ghost", type: "button", onclick: () => void altitudeInfinite(session) }, icon("sync", 16), "Keep climbing in Infinite"),
+        el("button", { class: "btn btn-ghost", type: "button", onclick: () => party(session) }, icon("people", 16), "Start a party"),
+      ),
     );
     countdown(next, state.nextAt);
   }
@@ -456,7 +464,7 @@ function chooseMode(session: Session): void {
   leavePage();
   const card = (art: HTMLElement, title: string, text: string, button: HTMLElement) =>
     el("article", { class: "game-card" }, art, el("div", { class: "game-body" }, el("div", { class: "game-title" }, el("h2", { textContent: title })), el("p", { class: "muted", textContent: text }), el("div", { class: "game-actions" }, button)));
-  const flat = (ic: "person" | "people") => el("div", { class: "game-art art-mode", ariaHidden: "true" } as Partial<HTMLDivElement>, el("span", { class: "game-art-icon" }, icon(ic, 28)));
+  const flat = (ic: "person" | "people" | "sync") => el("div", { class: "game-art art-mode", ariaHidden: "true" } as Partial<HTMLDivElement>, el("span", { class: "game-art-icon" }, icon(ic, 28)));
   app.replaceChildren(
     el(
       "div",
@@ -466,7 +474,8 @@ function chooseMode(session: Session): void {
       el(
         "div",
         { class: "game-grid" },
-        card(flat("person"), "Solo", "Today's five prompts, the same for everyone. Climb the global leaderboard.", cardButton("Play solo", "play", () => void altitude(session))),
+        card(flat("person"), "Daily", "Today's five prompts, the same for everyone. Climb the global leaderboard.", cardButton("Play today's climb", "play", () => void altitude(session))),
+        card(flat("sync"), "Infinite", "Keep climbing for as long as your fuel lasts. Rare answers refuel the tank.", cardButton("Take off", "play", () => void altitudeInfinite(session))),
         card(flat("people"), "Party", "Play live with everyone in this channel. Last one with a seat wins.", cardButton("Start a party", "play", () => party(session))),
       ),
     ),
@@ -475,8 +484,13 @@ function chooseMode(session: Session): void {
 
 export const altitudeGame: GameModule = {
   id: "altitude",
-  tags: ["Daily", "Solo", "Party"],
+  tags: ["Daily", "Infinite", "Party"],
   art: altitudeArt,
-  actions: (session) => [cardButton("Solo", "person", () => void altitude(session)), cardButton("Party", "people", () => party(session), false)],
-  open: (session, mode) => (mode === "solo" ? void altitude(session) : mode === "party" ? party(session) : chooseMode(session)),
+  actions: (session) => [
+    cardButton("Daily", "calendar", () => void altitude(session)),
+    cardButton("Infinite", "sync", () => void altitudeInfinite(session), false),
+    cardButton("Party", "people", () => party(session), false),
+  ],
+  open: (session, mode) =>
+    mode === "solo" ? void altitude(session) : mode === "infinite" ? void altitudeInfinite(session) : mode === "party" ? party(session) : chooseMode(session),
 };
