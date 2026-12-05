@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import http from "node:http";
 import https from "node:https";
 import { readFile } from "node:fs/promises";
@@ -90,9 +91,21 @@ function clientIp(req: http.IncomingMessage): string {
 
 let indexHtml: string | null = null;
 
+/** A short hash of a built file, added to its URL so no proxy or client can serve an old copy. */
+async function version(name: string): Promise<string> {
+  const data = await readFile(join(ACTIVITY_DIST, name)).catch(() => null);
+  return data ? createHash("sha1").update(data).digest("hex").slice(0, 10) : String(Date.now());
+}
+
 async function serveIndex(res: http.ServerResponse): Promise<void> {
-  indexHtml ??= (await readFile(join(ACTIVITY_DIR, "index.html"), "utf8")).replace("__DISCORD_CLIENT_ID__", activityClientId() ?? "");
-  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
+  if (!indexHtml) {
+    const [js, css] = await Promise.all([version("main.js"), version("main.css")]);
+    indexHtml = (await readFile(join(ACTIVITY_DIR, "index.html"), "utf8"))
+      .replace("__DISCORD_CLIENT_ID__", activityClientId() ?? "")
+      .replace('src="assets/main.js"', `src="assets/main.js?v=${js}"`)
+      .replace('href="assets/main.css"', `href="assets/main.css?v=${css}"`);
+  }
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
   res.end(indexHtml);
 }
 

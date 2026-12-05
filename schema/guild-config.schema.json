@@ -14292,13 +14292,13 @@
                 "wordliner_enabled": {
                   "type": "boolean",
                   "default": true,
-                  "description": "Wordliner: the daily five-letter word, the same for everyone. Open it with /minigames wordliner.",
+                  "description": "Wordliner: the daily five-letter word, the same for everyone.",
                   "title": "Wordliner Enabled"
                 },
                 "altitude_enabled": {
                   "type": "boolean",
                   "default": true,
-                  "description": "Altitude: name something nobody else would. Solo is five prompts a day, the same for everyone everywhere, with leaderboards; Party is a live game for everyone in the channel's Activity. Open it with /minigames altitude.",
+                  "description": "Altitude: name something nobody else would. Solo is five prompts a day, the same for everyone everywhere, with leaderboards; Party is a live game for everyone in the channel's Activity.",
                   "title": "Altitude Enabled"
                 },
                 "share_results": {

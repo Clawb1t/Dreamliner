@@ -1,5 +1,5 @@
 import { icon } from "./icons";
-import { api, app, avatar, countdown, ctx, el, leavePage, loading, logo, message, onLeave, toast, type Session } from "./lib";
+import { api, app, avatar, countdown, ctx, el, homeButton, leavePage, loading, message, metric, onLeave, sectionHead, toast, topBar, type Session } from "./lib";
 
 /* Wordliner: the daily five-letter word. */
 
@@ -33,15 +33,15 @@ export async function wordliner(session: Session): Promise<void> {
   const today = el("section", { class: "today" });
   const keys = new Map<string, HTMLButtonElement>();
 
-  const header = el(
-    "header",
-    { class: "top" },
-    el("div", { class: "brand" }, logo(), el("div", {}, el("h1", { textContent: "Wordliner" }), el("p", { class: "muted", textContent: `Puzzle ${state.day}` }))),
-    el("div", { class: "top-actions" }, el("span", { class: "chip" }, icon("calendar", 14), "Daily"), el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => help() }, icon("help", 16), "How to play")),
+  const header = topBar(
+    `Wordliner ${state.day}`,
+    homeButton(),
+    el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => help() }, icon("help", 16), "How to play"),
   );
 
   const play = el("div", { class: "play" }, board, result, keyboard);
-  app.replaceChildren(el("div", { class: "wordliner" }, header, el("div", { class: "layout" }, play, today)));
+  app.replaceChildren(el("div", { class: "page wordliner" }, header, el("div", { class: "layout" }, el("section", { class: "card wl-main" }, play), today)));
+  today.classList.add("card");
 
   for (const [i, row] of KEY_ROWS.entries()) {
     const line = el("div", { class: "key-row" });
@@ -127,7 +127,7 @@ export async function wordliner(session: Session): Promise<void> {
             ["flame", String(stats.currentStreak), "Streak"],
             ["chart", String(stats.bestStreak), "Best streak"],
           ] as const
-        ).map(([ic, v, l]) => el("div", { class: "stat" }, el("span", { class: "stat-label" }, icon(ic, 14), l), el("strong", { textContent: v }))),
+        ).map(([ic, v, l]) => metric(ic, l, v)),
       ),
       el(
         "div",
@@ -148,7 +148,7 @@ export async function wordliner(session: Session): Promise<void> {
     try {
       const { players } = await api<{ players: Player[] }>(`/wordliner/today?guildId=${ctx.guildId}`);
       today.replaceChildren(
-        el("h2", { class: "section-title" }, icon("people", 18), `Today in ${session.guild.name}`),
+        sectionHead("people", "Today in this server", session.guild.name),
         players.length
           ? el(
               "ul",

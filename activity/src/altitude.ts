@@ -1,5 +1,5 @@
 import { icon } from "./icons";
-import { ApiError, api, app, avatar, countdown, ctx, dialog, el, errorMessage, feet, leavePage, loading, logo, message, onLeave, toast, type Session } from "./lib";
+import { ApiError, api, app, avatar, countdown, ctx, dialog, el, errorMessage, feet, homeButton, leavePage, loading, message, metric, onLeave, sectionHead, tabs, toast, topBar, type Session } from "./lib";
 import { party } from "./party";
 
 /*
@@ -38,21 +38,17 @@ export function tierChip(tier: Tier, name: string, points?: number): HTMLElement
   return el("span", { class: `tier-chip t-${tier}` }, name, points !== undefined ? el("span", { class: "mono", textContent: `+${points}` }) : null);
 }
 
-/** The Solo / Party switch in the header. */
+/** The Solo / Party switch in the top bar. */
 export function modeSwitch(current: "solo" | "party", session: Session): HTMLElement {
-  const btn = (mode: "solo" | "party", label: string, ic: "person" | "people") =>
-    el(
-      "button",
-      {
-        class: `seg-btn${current === mode ? " on" : ""}`,
-        type: "button",
-        ariaPressed: String(current === mode),
-        onclick: () => current !== mode && (mode === "solo" ? altitude(session) : party(session)),
-      } as Partial<HTMLButtonElement>,
-      icon(ic, 15),
-      label,
-    );
-  return el("div", { class: "seg", role: "group", ariaLabel: "Mode" } as Partial<HTMLDivElement>, btn("solo", "Solo", "person"), btn("party", "Party", "people"));
+  return tabs(
+    [
+      ["solo", "Solo", "person"],
+      ["party", "Party", "people"],
+    ],
+    current,
+    (mode) => (mode === "solo" ? void altitude(session) : party(session)),
+    "Mode",
+  );
 }
 
 const LABELLED = new Set([10_000, 18_000, 29_032, 35_000, 42_000]);
@@ -87,13 +83,21 @@ export async function altitude(session: Session): Promise<void> {
   const stage = el("section", { class: "alt-stage" });
   const side = el("section", { class: "alt-side" });
 
-  const header = el(
-    "header",
-    { class: "top" },
-    el("div", { class: "brand" }, logo(), el("div", {}, el("h1", { textContent: "Altitude" }), el("p", { class: "muted", textContent: `Climb ${state.day}` }))),
-    el("div", { class: "top-actions" }, modeSwitch("solo", session), el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => help() }, icon("help", 16), "How to play")),
+  const header = topBar(
+    "Altitude",
+    homeButton(),
+    modeSwitch("solo", session),
+    el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => help() }, icon("help", 16), "How to play"),
   );
-  app.replaceChildren(el("div", { class: "page altitude" }, header, el("div", { class: "alt-layout" }, gauge, stage, side)));
+  app.replaceChildren(
+    el(
+      "div",
+      { class: "page altitude" },
+      header,
+      el("div", { class: "alt-layout" }, el("section", { class: "card alt-main" }, gauge, stage), side),
+    ),
+  );
+  side.classList.add("card");
 
   const serverNow = () => Date.now() + skew;
 
@@ -262,7 +266,7 @@ export async function altitude(session: Session): Promise<void> {
             ["flame", String(stats.currentStreak), "Streak"],
             ["globe", String(stats.spaceCount), "Edge of space"],
           ] as const
-        ).map(([ic, v, l]) => el("div", { class: "stat" }, el("span", { class: "stat-label" }, icon(ic, 14), l), el("strong", { textContent: v }))),
+        ).map(([ic, v, l]) => metric(ic, l, v)),
       ),
       el("div", { class: "next" }, icon("clock", 16), el("span", { class: "muted", textContent: "Next climb in" }), next),
       el("div", { class: "alt-actions" }, shareBtn, el("button", { class: "btn btn-ghost", type: "button", onclick: () => party(session) }, icon("people", 16), "Start a party")),
@@ -345,20 +349,21 @@ export async function altitude(session: Session): Promise<void> {
   // --- Leaderboards -------------------------------------------------------------------------------
 
   async function drawBoard(): Promise<void> {
-    const tabs: [Board["scope"], string][] = [
+    const scopes: [Board["scope"], string][] = [
       ["global", "Everyone"],
-      ["server", "This server"],
-      ["party", "Party wins"],
+      ["server", "Server"],
+      ["party", "Party"],
     ];
     const list = el("div", { class: "board-list" }, loading());
     side.replaceChildren(
-      el("h2", { class: "section-title" }, icon("trophy", 18), "Leaderboard"),
+      sectionHead("trophy", "Leaderboard", boardScope === "party" ? "Party wins in this server, all time" : `Climb ${state.day}, today`),
       el(
         "div",
-        { class: "seg seg-full", role: "tablist" } as Partial<HTMLDivElement>,
-        ...tabs.map(([scope, label]) =>
-          el("button", { class: `seg-btn${boardScope === scope ? " on" : ""}`, type: "button", role: "tab", ariaSelected: String(boardScope === scope), onclick: () => ((boardScope = scope), void drawBoard()) } as Partial<HTMLButtonElement>, label),
-        ),
+        { class: "tabs-full" },
+        tabs(scopes, boardScope, (scope) => {
+          boardScope = scope;
+          void drawBoard();
+        }, "Leaderboard"),
       ),
       list,
     );

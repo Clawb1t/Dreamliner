@@ -1,5 +1,5 @@
 import { icon } from "./icons";
-import { app, avatar, ctx, dialog, el, leavePage, loading, logo, message, onLeave, toast, type Session } from "./lib";
+import { app, avatar, ctx, dialog, el, homeButton, leavePage, loading, message, onLeave, sectionHead, toast, topBar, type Session } from "./lib";
 import { altitude, modeSwitch, tierChip, type Tier } from "./altitude";
 
 /*
@@ -61,11 +61,11 @@ export function party(session: Session): void {
   let lastFeedLength = 0;
 
   const body = el("div", { class: "party-body" });
-  const header = el(
-    "header",
-    { class: "top" },
-    el("div", { class: "brand" }, logo(), el("div", {}, el("h1", { textContent: "Altitude party" }), el("p", { class: "muted", textContent: session.guild.name }))),
-    el("div", { class: "top-actions" }, modeSwitch("party", session), el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => help() }, icon("help", 16), "How to play")),
+  const header = topBar(
+    "Altitude party",
+    homeButton(),
+    modeSwitch("party", session),
+    el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => help() }, icon("help", 16), "How to play"),
   );
 
   const send = (msg: Record<string, unknown>) => {
@@ -148,7 +148,7 @@ export function party(session: Session): void {
     body.replaceChildren(
       el(
         "section",
-        { class: "party-lobby" },
+        { class: "card party-lobby" },
         el("div", { class: "alt-hero" }, el("span", { class: "alt-hero-icon" }, icon("people", 26))),
         el("h2", { class: "alt-title", textContent: "Party lobby" }),
         el("p", { class: "muted alt-lede", textContent: "Take turns naming answers before the gate closes. Whoever's holding the turn when it shuts loses a seat. Last one with a seat wins." }),
@@ -166,8 +166,8 @@ export function party(session: Session): void {
       ),
       el(
         "section",
-        { class: "party-side" },
-        el("h2", { class: "section-title" }, icon("people", 18), `Players ${v.players.length}/12`),
+        { class: "card party-side" },
+        sectionHead("people", "Players", `${v.players.length} of 12 joined`),
         v.players.length
           ? el(
               "ul",
@@ -184,10 +184,9 @@ export function party(session: Session): void {
             )
           : el("p", { class: "muted", textContent: "Nobody's joined yet." }),
         watchers.length ? el("p", { class: "muted alt-small", textContent: `Watching: ${watchers.map((w) => w.name).join(", ")}` }) : null,
-        el("h2", { class: "section-title" }, icon("settings", 18), "Settings"),
+        sectionHead("settings", "Settings", host ? "You're the host" : "Set by the host"),
         el("div", { class: "setting" }, el("span", {}, el("strong", { textContent: "Seats" }), el("span", { class: "muted", textContent: "Lives per player" })), seatPicker),
         el("div", { class: "setting" }, el("span", {}, el("strong", { textContent: "Gate timer" }), el("span", { class: "muted", textContent: "Round length" })), fusePicker),
-        !host ? el("p", { class: "muted alt-small", textContent: "Only the host can change these." }) : null,
       ),
     );
   }
@@ -233,7 +232,7 @@ export function party(session: Session): void {
     body.replaceChildren(
       el(
         "section",
-        { class: "party-stage" },
+        { class: "card party-stage" },
         el("div", { class: `gate gate-${v.urgency}${v.between ? " shut" : ""}` }, icon("clock", 16), el("strong", { textContent: v.between ? "Gate closed" : gateName }), el("span", { class: "muted", textContent: v.between ? "" : gateLine })),
         el("p", { class: "muted alt-small", textContent: `Round ${v.round}` }),
         el("h2", { class: "alt-prompt", textContent: v.prompt ?? "" }),
@@ -242,8 +241,8 @@ export function party(session: Session): void {
       ),
       el(
         "section",
-        { class: "party-side" },
-        el("h2", { class: "section-title" }, icon("people", 18), "Seating"),
+        { class: "card party-side" },
+        sectionHead("people", "Seating", "In turn order"),
         el(
           "ul",
           { class: "players party-players" },
@@ -259,7 +258,7 @@ export function party(session: Session): void {
             );
           }),
         ),
-        el("h2", { class: "section-title" }, icon("chart", 18), "Flight log"),
+        sectionHead("chart", "Flight log", "Newest first"),
         el("ol", { class: "feed" }, ...[...v.feed].reverse().map(feedLine)),
       ),
     );
@@ -301,7 +300,7 @@ export function party(session: Session): void {
     body.replaceChildren(
       el(
         "section",
-        { class: "party-lobby" },
+        { class: "card party-lobby" },
         el("div", { class: "alt-hero" }, el("span", { class: "alt-hero-icon gold" }, icon("crown", 26))),
         el("h2", { class: "alt-title", textContent: v.winnerId === me ? "You made the flight" : `${nameOf(v.winnerId)} made the flight` }),
         el("p", { class: "muted alt-lede", textContent: `${v.round} round${v.round === 1 ? "" : "s"}. Everyone else missed the gate.` }),
@@ -316,8 +315,8 @@ export function party(session: Session): void {
       ),
       el(
         "section",
-        { class: "party-side" },
-        el("h2", { class: "section-title" }, icon("trophy", 18), "Results"),
+        { class: "card party-side" },
+        sectionHead("trophy", "Results", `${v.round} round${v.round === 1 ? "" : "s"}`),
         el(
           "ol",
           { class: "players" },

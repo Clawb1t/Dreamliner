@@ -1,4 +1,4 @@
-import { icon } from "./icons";
+import { icon, type IconName } from "./icons";
 
 /* Shared helpers for every game page: elements, the API, avatars, notices, toasts and dialogs. */
 
@@ -11,6 +11,14 @@ export type Session = {
   open: string | null;
   mode: Mode | null;
 };
+
+/** Back to the game list (set by main.ts once the list exists). */
+export const nav: { home: (() => void) | null } = { home: null };
+
+/** The "All games" button for a game's top bar. */
+export function homeButton(): HTMLElement | null {
+  return nav.home ? el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => nav.home?.() }, icon("arrowLeft", 16), "All games") : null;
+}
 
 /** Who's signed in and where the Activity is running. Filled in at boot. */
 export const ctx = { token: "", guildId: "", channelId: "", instanceId: "" };
@@ -55,11 +63,19 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 
 export const errorMessage = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 
-/** A member's avatar through the Activity proxy, falling back to their initial (like the site). */
+const AVATAR_TONES = ["#f59e0b", "#f43f5e", "#3b82f6", "#10b981", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316"];
+
+/** A member's avatar through the Activity proxy, falling back to a coloured initial (like the dashboard). */
 export function avatar(userId: string, name: string, size = 28): HTMLElement {
   const fallback = el("span", { class: "avatar avatar-fallback", textContent: (name.trim()[0] ?? "?").toUpperCase(), ariaHidden: "true" } as Partial<HTMLSpanElement>);
+  let h = 0;
+  for (const c of userId || name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const tone = AVATAR_TONES[h % AVATAR_TONES.length];
+  fallback.style.background = `linear-gradient(135deg, ${tone}, color-mix(in srgb, ${tone} 70%, #000))`;
   fallback.style.width = fallback.style.height = `${size}px`;
+  fallback.style.fontSize = `${Math.round(size * 0.42)}px`;
   const img = el("img", { class: "avatar", src: `/.proxy/api/avatar/${userId}`, alt: "", width: size, height: size, loading: "lazy" });
+  img.style.width = img.style.height = `${size}px`;
   img.onerror = () => img.replaceWith(fallback);
   return img;
 }
@@ -125,4 +141,61 @@ export function onLeave(fn: () => void): void {
 export function leavePage(): void {
   for (const fn of cleanups.splice(0)) fn();
   document.querySelector(".dialog-backdrop")?.remove();
+}
+
+/**
+ * The bar across the top of every screen, like the site's navbar: logo, "Dreamliner / <where>",
+ * and the screen's controls on the right.
+ */
+export function topBar(where: string, ...right: Child[]): HTMLElement {
+  return el(
+    "header",
+    { class: "topbar" },
+    el(
+      "div",
+      { class: "bar-brand" },
+      logo(26),
+      el("strong", { textContent: "Dreamliner" }),
+      el("span", { class: "bar-sep", textContent: "/" }),
+      el("span", { class: "bar-where", textContent: where }),
+    ),
+    el("div", { class: "bar-actions" }, ...right),
+  );
+}
+
+/** A page title with a line under it, like "Choose a server" on the dashboard. */
+export function pageHead(title: string, sub: string, ...right: Child[]): HTMLElement {
+  return el("div", { class: "page-head" }, el("div", {}, el("h1", { class: "page-title", textContent: title }), el("p", { class: "page-sub", textContent: sub })), ...right);
+}
+
+/** A section heading with its icon tile, like the dashboard's section heads. */
+export function sectionHead(ic: IconName, title: string, sub?: string, ...right: Child[]): HTMLElement {
+  return el(
+    "div",
+    { class: "section-head" },
+    el("span", { class: "section-icon" }, icon(ic, 18)),
+    el("div", { class: "section-head-text" }, el("h2", { textContent: title }), sub ? el("p", { textContent: sub }) : null),
+    ...right,
+  );
+}
+
+/** Dashboard-style tabs: a quiet track, the active one raised with accent text. */
+export function tabs<T extends string>(items: [T, string, IconName?][], current: T, onPick: (value: T) => void, label = "View"): HTMLElement {
+  return el(
+    "div",
+    { class: "tabs", role: "tablist", ariaLabel: label } as Partial<HTMLDivElement>,
+    ...items.map(([value, text, ic]) =>
+      el(
+        "button",
+        { class: `tab${value === current ? " active" : ""}`, type: "button", role: "tab", ariaSelected: String(value === current), onclick: () => value !== current && onPick(value) } as Partial<HTMLButtonElement>,
+        ic ? icon(ic, 14) : null,
+        text,
+      ),
+    ),
+  );
+}
+
+/** A small stat tile, like the dashboard's metric cards. */
+export function metric(ic: IconName, label: string, value: string, sub?: string): HTMLElement {
+  return el("div", { class: "metric" }, el("span", { class: "metric-label" }, icon(ic, 14), label), el("strong", { class: "metric-value", textContent: value }), sub ? el("span", { class: "metric-sub", textContent: sub }) : null);
 }

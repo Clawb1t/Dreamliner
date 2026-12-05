@@ -55,7 +55,8 @@ export async function getSession(client: Client, user: ActivityUser, q: URLSearc
   if (!access.ok) return access.result;
   const channelId = q.get("channelId");
   const asked = channelId && SNOWFLAKE.test(channelId) ? takeLaunch(user.id, channelId) : null;
-  const open = asked && access.games.includes(asked.game) ? asked.game : access.games.length === 1 ? access.games[0] : null;
+  // Only a Play button on a shared post asks for a game; /minigames and the App Launcher open the list.
+  const open = asked && access.games.includes(asked.game) ? asked.game : null;
   const mode = asked && asked.game === open ? asked.mode : null;
   return ok({
     user: { id: user.id, name: displayName(access.member, user.globalName || user.username) },

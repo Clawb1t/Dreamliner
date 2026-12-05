@@ -32,13 +32,14 @@ There are two games:
   Activity instance, in memory. Wins go to `minigame_party_stats`. Party rounds never use today's
   solo prompts.
 - Ghost Mode members are left off every leaderboard except their own view.
-- `/minigames altitude mode:<Solo|Party>` opens a mode directly; without one the page asks.
+- `/minigames` opens the Activity on its game list; picking Altitude asks Solo or Party. Play buttons on
+  shared posts open their game and mode directly.
 
 ## How it fits together
 
-- `/minigames <game>` (the `minigames` plugin) checks the plugin is on, the member has
-  `minigames.can_play` and the game is enabled, remembers which game was asked for, and answers with
-  Discord's "launch Activity" response.
+- `/minigames` (the `minigames` plugin, no subcommands) checks the plugin is on, the member has
+  `minigames.can_play` and at least one game is enabled, and answers with Discord's "launch Activity"
+  response. Play buttons on shared posts remember which game (and mode) was asked for first.
 - Discord opens the Activity page, served by the bot itself from `src/activity/server.ts` on
   `ACTIVITY_PORT`. Discord proxies every request through `<application id>.discordsays.com`.
 - The page (`activity/`, bundled with esbuild when the server starts) signs in with the Embedded App
@@ -69,20 +70,20 @@ There are two games:
 6. **Deploy.** Push and deploy the bot first (it runs migrations 0172 and 0173 and registers `/minigames`
    with commands on start), then deploy the website (it reads the plugin schema from this repo).
 7. **Turn it on.** On the dashboard, Fun, Minigames: switch the plugin on. Members can then use
-   `/minigames wordliner` or the App Launcher.
+   `/minigames` or the App Launcher.
 
 ## Checking it works
 
 - The bot log shows `Activity server listening on http://0.0.0.0:<port>` after it's ready.
 - `https://<your hostname>/` returns the page; opened in a normal browser it says to open it from
   Discord.
-- In Discord, `/minigames wordliner` opens the game. If it replies "Couldn't open the game", the
+- In Discord, `/minigames` opens the game list. If it replies "Couldn't open the games", the
   log line under `minigames` says why (usually Activities aren't turned on for the application).
 
 ## Adding a game later
 
 Add it to `MINIGAMES` in `src/plugins/minigames/games.ts` with a `<game>_enabled` switch in
-`src/config/schemas/minigames.ts` (its subcommand is made from the list automatically). Then add its API
+`src/config/schemas/minigames.ts` (it appears in the Activity's game list automatically). Then add its API
 routes in `src/activity/`, its screen as a module in `activity/src/` (wired up in `main.ts`), and a row in `GAMES` in the
 website's `MinigamesSetupEditor.tsx`. Keep the slash command count in mind: `/minigames` is one
 command however many games it has.

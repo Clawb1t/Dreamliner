@@ -10,12 +10,12 @@ export const zMinigamesConfig = z.strictObject({
   wordliner_enabled: z
     .boolean()
     .default(true)
-    .describe("Wordliner: the daily five-letter word, the same for everyone. Open it with /minigames wordliner."),
+    .describe("Wordliner: the daily five-letter word, the same for everyone."),
   altitude_enabled: z
     .boolean()
     .default(true)
     .describe(
-      "Altitude: name something nobody else would. Solo is five prompts a day, the same for everyone everywhere, with leaderboards; Party is a live game for everyone in the channel's Activity. Open it with /minigames altitude.",
+      "Altitude: name something nobody else would. Solo is five prompts a day, the same for everyone everywhere, with leaderboards; Party is a live game for everyone in the channel's Activity.",
     ),
   share_results: z
     .boolean()
