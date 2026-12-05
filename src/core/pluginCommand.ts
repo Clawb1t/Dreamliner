@@ -2,6 +2,7 @@ import type { GuildMember } from "discord.js";
 import type { SlashCommandContext } from "./types.js";
 import { hasPermission, resolveEffectivePluginConfig } from "./permissionRoles.js";
 import { resultReply, slashResultOptions } from "./responses.js";
+import { pluginDisplayName } from "./helpCategories.js";
 
 export async function requirePluginPermission(
   ctx: SlashCommandContext,
@@ -24,7 +25,7 @@ export async function requirePluginPermission(
     await interaction.reply(
       resultReply(
         t("common.pluginDisabledTitle", "Plugin disabled"),
-        t("common.pluginDisabledBody", "The **{plugin}** plugin is disabled for this server.", { plugin: pluginName }),
+        t("common.pluginDisabledBody", "The **{plugin}** plugin is disabled for this server.", { plugin: pluginDisplayName(pluginName) }),
         ephemeral,
         slashResultOptions(ctx, { tone: "error" }),
       ),

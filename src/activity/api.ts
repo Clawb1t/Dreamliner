@@ -7,6 +7,7 @@ import { MAX_GUESSES, scoreGuess } from "../plugins/minigames/wordliner/game.js"
 import { wordlinerShareMessage } from "../plugins/minigames/functions.js";
 import { getStats, getTodayInGuild, getTodayState, markShared, submitGuess, unmarkShared } from "../plugins/minigames/wordliner/store.js";
 import type { ActivityUser } from "./auth.js";
+import { get, post, type Route } from "./routes.js";
 
 /*
  * The Activity's game API. Every call is made by a signed-in Discord user (see auth.ts) from inside
@@ -153,13 +154,43 @@ export async function postWordlinerShare(client: Client, user: ActivityUser, bod
   return ok({ state: marked.state });
 }
 
+/** Avatars fetched in the last hour, so a leaderboard of 50 faces doesn't mean 50 trips to Discord each time. */
+const AVATAR_TTL_MS = 60 * 60_000;
+const AVATAR_CACHE_MAX = 600;
+const avatars = new Map<string, { at: number; type: string; data: Buffer }>();
+const avatarsInFlight = new Map<string, Promise<{ status: number; type?: string; data?: Buffer }>>();
+
 /** GET /api/avatar/:userId: a member's Discord avatar, through this server (the Activity can't load the CDN directly). */
 export async function getAvatar(client: Client, userId: string): Promise<{ status: number; type?: string; data?: Buffer }> {
   if (!SNOWFLAKE.test(userId)) return { status: 400 };
+  const hit = avatars.get(userId);
+  if (hit && Date.now() - hit.at < AVATAR_TTL_MS) return { status: 200, type: hit.type, data: hit.data };
+  const pending = avatarsInFlight.get(userId);
+  if (pending) return pending;
+  const run = fetchAvatar(client, userId).finally(() => avatarsInFlight.delete(userId));
+  avatarsInFlight.set(userId, run);
+  return run;
+}
+
+async function fetchAvatar(client: Client, userId: string): Promise<{ status: number; type?: string; data?: Buffer }> {
   const target = await client.users.fetch(userId).catch(() => null);
   if (!target) return { status: 404 };
   const res = await fetch(target.displayAvatarURL({ extension: "png", size: 128 }), { signal: AbortSignal.timeout(8_000) }).catch(() => null);
   if (!res?.ok) return { status: 502 };
-  return { status: 200, type: res.headers.get("content-type") ?? "image/png", data: Buffer.from(await res.arrayBuffer()) };
+  const type = res.headers.get("content-type") ?? "image/png";
+  const data = Buffer.from(await res.arrayBuffer());
+  if (avatars.size >= AVATAR_CACHE_MAX) avatars.delete(avatars.keys().next().value!);
+  avatars.set(userId, { at: Date.now(), type, data });
+  return { status: 200, type, data };
 }
+
+/** The shared session route and Wordliner's routes. */
+export const coreRoutes: Route[] = [get("/api/session", ({ client, user, query }) => getSession(client, user, query))];
+
+export const wordlinerRoutes: Route[] = [
+  get("/api/wordliner", ({ client, user, query }) => getWordliner(client, user, query)),
+  get("/api/wordliner/today", ({ client, user, query }) => getWordlinerToday(client, user, query)),
+  post("/api/wordliner/guess", ({ client, user, body }) => postWordlinerGuess(client, user, body), { key: "guess", perMinute: 30 }),
+  post("/api/wordliner/share", ({ client, user, body }) => postWordlinerShare(client, user, body), { key: "share", perMinute: 5 }),
+];
 

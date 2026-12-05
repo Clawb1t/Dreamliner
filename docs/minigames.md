@@ -43,9 +43,18 @@ There are two games:
 - Discord opens the Activity page, served by the bot itself from `src/activity/server.ts` on
   `ACTIVITY_PORT`. Discord proxies every request through `<application id>.discordsays.com`.
 - The page (`activity/`, bundled with esbuild when the server starts) signs in with the Embedded App
-  SDK (`identify` scope only), asks `/api/session` which games this server allows, and opens the
-  game. Opened from the App Launcher there is no remembered game, so it shows a picker (or opens the
-  only enabled game).
+  SDK (`identify` scope only), asks `/api/session` which games this server allows, and shows the game
+  list. Only a shared post's Play button opens a game straight away.
+- Serving (`src/activity/assets.ts`): the built files are held in memory, pre-compressed with Brotli
+  and gzip (the bundle goes from about 209 KB to 57 KB), with ETags and `?v=<hash>` stamps in
+  `index.html`, so stamped files are cached for good and a new build is picked up at once. The two
+  Latin font files are preloaded.
+- API (`src/activity/routes.ts`): a table of `get()`/`post()` routes, each with an optional
+  per-member limit. `api.ts` exports `coreRoutes` and `wordlinerRoutes`, `altitudeApi.ts` exports
+  `altitudeRoutes`, and `server.ts` serves them all through `routeTable()`, which refuses duplicates.
+- Page (`activity/src/`): each game is a `GameModule` (`lib.ts`) in `games/`, listed in
+  `games/index.ts`. `home.ts` builds the game list from that registry (art, tags, buttons), and
+  `main.ts` opens whichever game a Play button asked for.
 - Wordliner plays are stored in `wordliner_plays` (migration `0172_wordliner.sql`), one row per member per day.
   Guesses are checked on the server; the answer is never sent until the member has finished.
 - "Share to the channel" posts the coloured squares (never letters) as the bot, if sharing is on and
@@ -82,8 +91,13 @@ There are two games:
 
 ## Adding a game later
 
-Add it to `MINIGAMES` in `src/plugins/minigames/games.ts` with a `<game>_enabled` switch in
-`src/config/schemas/minigames.ts` (it appears in the Activity's game list automatically). Then add its API
-routes in `src/activity/`, its screen as a module in `activity/src/` (wired up in `main.ts`), and a row in `GAMES` in the
-website's `MinigamesSetupEditor.tsx`. Keep the slash command count in mind: `/minigames` is one
-command however many games it has.
+1. Add it to `MINIGAMES` in `src/plugins/minigames/games.ts` with a `<game>_enabled` switch in
+   `src/config/schemas/minigames.ts`. The session then lists it for servers that have it on.
+2. Write its API as a `Route[]` in a file in `src/activity/` and add that list to `ROUTES` in
+   `server.ts`.
+3. Write its page as a `GameModule` in `activity/src/games/<game>.ts` (id, tags, `art()`,
+   `actions()`, `open()`) and add it to `GAMES` in `activity/src/games/index.ts`. The game list,
+   Play buttons and start-up pick it up from there.
+4. Add a row to `GAMES` in the website's `MinigamesSetupEditor.tsx`.
+
+`/minigames` stays one slash command however many games there are.

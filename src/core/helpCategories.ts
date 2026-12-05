@@ -553,3 +553,8 @@ export function getEditorPluginCategories(): EditorPluginCategory[] {
     }))
     .filter((category) => category.plugins.length > 0);
 }
+
+/** A plugin's name as members see it ("Activity Rewards", not "activity_rewards"). */
+export function pluginDisplayName(key: string): string {
+  return PLUGIN_DISPLAY[key]?.name ?? key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}

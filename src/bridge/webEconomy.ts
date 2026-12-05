@@ -24,7 +24,7 @@ async function assertPluginEnabled(
 ): Promise<BridgeResult<{ config: EconomyConfig }>> {
   const guildConfig = await configManager.getEffectiveConfig(guildId);
   if (!pluginEnabled(guildConfig, "economy")) {
-    return { ok: false, error: "The economy plugin is disabled for this server.", status: 403 };
+    return { ok: false, error: "The Economy plugin is disabled for this server.", status: 403 };
   }
   return { ok: true, config: getEconomyConfig(guildConfig) };
 }

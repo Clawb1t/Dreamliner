@@ -1,5 +1,5 @@
-import { icon } from "./icons";
-import { api, app, avatar, countdown, ctx, el, homeButton, leavePage, loading, message, metric, onLeave, sectionHead, toast, topBar, type Session } from "./lib";
+import { icon } from "../icons";
+import { api, app, avatar, cardButton, countdown, ctx, el, homeButton, leavePage, loading, message, metric, onLeave, retryButton, sectionHead, toast, topBar, type GameModule, type Session } from "../lib";
 
 /* Wordliner: the daily five-letter word. */
 
@@ -19,7 +19,7 @@ export async function wordliner(session: Session): Promise<void> {
   try {
     data = await api(`/wordliner?guildId=${ctx.guildId}`);
   } catch (error) {
-    message("Couldn't load Wordliner", error instanceof Error ? error.message : "Try again in a moment.");
+    message("Couldn't load Wordliner", error instanceof Error ? error.message : "Try again in a moment.", retryButton(() => void wordliner(session)));
     return;
   }
   let { state, stats } = data;
@@ -254,3 +254,14 @@ export async function wordliner(session: Session): Promise<void> {
     help();
   }
 }
+
+export const wordlinerGame: GameModule = {
+  id: "wordliner",
+  tags: ["Daily", "Solo"],
+  art: () => {
+    const scores: LetterScore[] = ["correct", "absent", "present", "absent", "correct"];
+    return el("div", { class: "game-art art-wordliner", ariaHidden: "true" } as Partial<HTMLDivElement>, el("div", { class: "art-tiles" }, ..."plane".split("").map((ch, i) => el("span", { class: `tile ${scores[i]}`, textContent: ch }))));
+  },
+  actions: (session) => [cardButton("Play", "play", () => void wordliner(session))],
+  open: (session) => void wordliner(session),
+};

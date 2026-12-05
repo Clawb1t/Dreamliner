@@ -199,3 +199,29 @@ export function tabs<T extends string>(items: [T, string, IconName?][], current:
 export function metric(ic: IconName, label: string, value: string, sub?: string): HTMLElement {
   return el("div", { class: "metric" }, el("span", { class: "metric-label" }, icon(ic, 14), label), el("strong", { class: "metric-value", textContent: value }), sub ? el("span", { class: "metric-sub", textContent: sub }) : null);
 }
+
+/**
+ * One game in the Activity. Each game file exports one of these and games/index.ts lists them, so
+ * the game list, shared-post buttons and start-up all work the same way for every game.
+ */
+export type GameModule = {
+  id: string;
+  /** Small labels on its card, e.g. Daily, Party. */
+  tags: string[];
+  /** The flat picture at the top of its card. */
+  art: () => HTMLElement;
+  /** The buttons on its card in the game list. */
+  actions: (session: Session) => HTMLElement[];
+  /** Opens the game; `mode` comes from a shared post's Play button. */
+  open: (session: Session, mode: Mode | null) => void;
+};
+
+/** A "Try again" button for a screen that couldn't load. */
+export function retryButton(again: () => void): HTMLElement {
+  return el("button", { class: "btn btn-accent", type: "button", onclick: again }, icon("refresh", 16), "Try again");
+}
+
+/** A card button: the main one is a light pill, the rest are ghost pills. */
+export function cardButton(label: string, ic: IconName, onclick: () => void, primary = true): HTMLButtonElement {
+  return el("button", { class: `btn ${primary ? "btn-light" : "btn-ghost"}`, type: "button", onclick }, icon(ic, 15), label);
+}

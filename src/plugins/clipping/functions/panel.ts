@@ -25,6 +25,7 @@ import { translatorFor } from "../../../i18n/index.js";
 import { exportClipAndReply, PANEL_CLIP_SECONDS, pluginNumber } from "./clipActions.js";
 import { getSession, onClipSessionEvent, stopRecording, type ClipSession } from "./session.js";
 import { suppressAutoRecord } from "./autoRecord.js";
+import { pluginDisplayName } from "../../../core/helpCategories.js";
 
 const log = getLogger("clipping");
 
@@ -141,7 +142,7 @@ export async function handleClipPanelButton(interaction: ButtonInteraction): Pro
     await interaction.reply(
       resultReply(
         t("common.pluginDisabledTitle", "Plugin disabled"),
-        t("common.pluginDisabledBody", "The **{plugin}** plugin is disabled for this server.", { plugin: "clipping" }),
+        t("common.pluginDisabledBody", "The **{plugin}** plugin is disabled for this server.", { plugin: pluginDisplayName("clipping") }),
         true,
         { ...options, tone: "error" },
       ),

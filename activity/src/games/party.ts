@@ -1,5 +1,5 @@
-import { icon } from "./icons";
-import { app, avatar, ctx, dialog, el, homeButton, leavePage, loading, message, onLeave, sectionHead, toast, topBar, type Session } from "./lib";
+import { icon } from "../icons";
+import { app, avatar, ctx, dialog, el, homeButton, leavePage, loading, message, onLeave, sectionHead, toast, topBar, type Session } from "../lib";
 import { altitude, modeSwitch, tierChip, type Tier } from "./altitude";
 
 /*

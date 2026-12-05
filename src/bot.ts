@@ -132,6 +132,7 @@ import { MINIGAMES_PLAY_PREFIX, handleMinigamesPlayButton } from "./plugins/mini
 import { startActivityServer } from "./activity/server.js";
 import { setStatusInventory, startStatusMonitor } from "./core/statusMonitor.js";
 import { getLogger } from "./core/logger.js";
+import { pluginDisplayName } from "./core/helpCategories.js";
 const log = getLogger("bot");
 const cmdLog = getLogger("commands");
 
@@ -691,7 +692,7 @@ async function ensurePluginEnabledForModal(
     await interaction.reply(
       resultReply(
         t("common.pluginDisabledTitle", "Plugin disabled"),
-        t("common.pluginDisabledBody", "The **{plugin}** plugin is disabled for this server.", { plugin: pluginName }),
+        t("common.pluginDisabledBody", "The **{plugin}** plugin is disabled for this server.", { plugin: pluginDisplayName(pluginName) }),
         true,
         guildResultOptions(interaction.client, guildConfig, { tone: "error" }),
       ),
@@ -804,7 +805,7 @@ async function handleContextMenuCommand(
     await interaction.reply(
       resultReply(
         t("common.pluginDisabledTitle", "Plugin disabled"),
-        t("common.pluginDisabledBody", "The **{plugin}** plugin is disabled for this server.", { plugin: command.plugin }),
+        t("common.pluginDisabledBody", "The **{plugin}** plugin is disabled for this server.", { plugin: pluginDisplayName(command.plugin) }),
         true,
         guildResultOptions(interaction.client, guildConfig, { tone: "error" }),
       ),
@@ -949,7 +950,7 @@ async function handleSlashCommand(
     await interaction.reply(
       resultReply(
         t("common.pluginDisabledTitle", "Plugin disabled"),
-        t("common.pluginDisabledBody", "The **{plugin}** plugin is disabled for this server.", { plugin: command.plugin }),
+        t("common.pluginDisabledBody", "The **{plugin}** plugin is disabled for this server.", { plugin: pluginDisplayName(command.plugin) }),
         ephemeral,
         guildResultOptions(interaction.client, guildConfig, { tone: "error" }),
       ),
@@ -1054,7 +1055,7 @@ async function handleHelpInteraction(
     await interaction.reply(
       resultReply(
         t("common.pluginDisabledTitle", "Plugin disabled"),
-        t("common.pluginDisabledBody", "The **utility** plugin is disabled for this server.", { plugin: "utility" }),
+        t("common.pluginDisabledBody", "The **{plugin}** plugin is disabled for this server.", { plugin: pluginDisplayName("utility") }),
         true,
         guildResultOptions(interaction.client, guildConfig, { tone: "error" }),
       ),
@@ -1143,7 +1144,7 @@ async function handleStatsPermissionInteraction(
         .reply(
           resultReply(
             "Plugin disabled",
-            "The **stats** plugin is disabled for this server.",
+            "The **Stats** plugin is disabled for this server.",
             ephemeral,
             guildResultOptions(interaction.client, guildConfig, { tone: "error" }),
           ),
@@ -1177,7 +1178,7 @@ async function handleSearchButtonInteraction(
         .reply(
           resultReply(
             "Plugin disabled",
-            "The **utility** plugin is disabled for this server.",
+            "The **Utility** plugin is disabled for this server.",
             ephemeral,
             guildResultOptions(interaction.client, guildConfig, { tone: "error" }),
           ),

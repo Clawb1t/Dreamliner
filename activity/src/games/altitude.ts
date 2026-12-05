@@ -1,5 +1,5 @@
-import { icon } from "./icons";
-import { ApiError, api, app, avatar, countdown, ctx, dialog, el, errorMessage, feet, homeButton, leavePage, loading, message, metric, onLeave, sectionHead, tabs, toast, topBar, type Session } from "./lib";
+import { icon } from "../icons";
+import { ApiError, api, app, avatar, cardButton, countdown, ctx, dialog, el, errorMessage, feet, homeButton, leavePage, loading, message, metric, onLeave, pageHead, retryButton, sectionHead, tabs, toast, topBar, type GameModule, type Session } from "../lib";
 import { party } from "./party";
 
 /*
@@ -51,6 +51,18 @@ export function modeSwitch(current: "solo" | "party", session: Session): HTMLEle
   );
 }
 
+/** Leaderboards seen in the last 30 seconds, so flicking between tabs is instant. */
+const boards = new Map<Board["scope"], { at: number; board: Board }>();
+const BOARD_TTL_MS = 30_000;
+
+async function loadBoard(scope: Board["scope"], fresh = false): Promise<Board> {
+  const hit = boards.get(scope);
+  if (!fresh && hit && Date.now() - hit.at < BOARD_TTL_MS) return hit.board;
+  const board = await api<Board>(`/altitude/leaderboard?guildId=${ctx.guildId}&scope=${scope}`);
+  boards.set(scope, { at: Date.now(), board });
+  return board;
+}
+
 const LABELLED = new Set([10_000, 18_000, 29_032, 35_000, 42_000]);
 
 const ordinal = (n: number) => {
@@ -66,7 +78,7 @@ export async function altitude(session: Session): Promise<void> {
   try {
     data = await api(`/altitude?guildId=${ctx.guildId}`);
   } catch (error) {
-    message("Couldn't load Altitude", errorMessage(error, "Try again in a moment."));
+    message("Couldn't load Altitude", errorMessage(error, "Try again in a moment."), retryButton(() => void altitude(session)));
     return;
   }
   const { config } = data;
@@ -285,7 +297,7 @@ export async function altitude(session: Session): Promise<void> {
       skew = state.now - Date.now();
       if (missed && !state.finished) lastReveal = state.rounds.at(-1) ?? null;
       draw();
-      if (state.finished) void drawBoard();
+      if (state.finished) void drawBoard(true);
     } catch (error) {
       toast(errorMessage(error, "Couldn't reach Dreamliner."));
     }
@@ -326,7 +338,7 @@ export async function altitude(session: Session): Promise<void> {
         window.setTimeout(() => {
           if (!stage.isConnected) return;
           draw();
-          void drawBoard();
+          void drawBoard(true);
         }, 2200);
       } else draw();
     } catch (error) {
@@ -348,7 +360,7 @@ export async function altitude(session: Session): Promise<void> {
 
   // --- Leaderboards -------------------------------------------------------------------------------
 
-  async function drawBoard(): Promise<void> {
+  async function drawBoard(fresh = false): Promise<void> {
     const scopes: [Board["scope"], string][] = [
       ["global", "Everyone"],
       ["server", "Server"],
@@ -368,7 +380,7 @@ export async function altitude(session: Session): Promise<void> {
       list,
     );
     try {
-      const board = await api<Board>(`/altitude/leaderboard?guildId=${ctx.guildId}&scope=${boardScope}`);
+      const board = await loadBoard(boardScope, fresh);
       if (board.scope !== boardScope) return;
       const rows = board.players.map((p, i) =>
         el(
@@ -420,3 +432,51 @@ export async function altitude(session: Session): Promise<void> {
     help();
   }
 }
+
+function altitudeArt(): HTMLElement {
+  const steps: Tier[] = ["runway", "cruising", "high", "stratosphere", "space"];
+  return el(
+    "div",
+    { class: "game-art art-altitude", ariaHidden: "true" } as Partial<HTMLDivElement>,
+    el(
+      "div",
+      { class: "art-climb" },
+      ...steps.map((t, i) => {
+        const bar = el("i", { class: `t-${t}` });
+        bar.style.height = `${22 + i * 16}%`;
+        return bar;
+      }),
+    ),
+    el("span", { class: "art-plane" }, icon("climb", 16)),
+  );
+}
+
+/** Altitude opened from a shared post without a mode: solo or party. */
+function chooseMode(session: Session): void {
+  leavePage();
+  const card = (art: HTMLElement, title: string, text: string, button: HTMLElement) =>
+    el("article", { class: "game-card" }, art, el("div", { class: "game-body" }, el("div", { class: "game-title" }, el("h2", { textContent: title })), el("p", { class: "muted", textContent: text }), el("div", { class: "game-actions" }, button)));
+  const flat = (ic: "person" | "people") => el("div", { class: "game-art art-mode", ariaHidden: "true" } as Partial<HTMLDivElement>, el("span", { class: "game-art-icon" }, icon(ic, 28)));
+  app.replaceChildren(
+    el(
+      "div",
+      { class: "page" },
+      topBar(session.guild.name, homeButton()),
+      pageHead("Altitude", "Name something nobody else would. How do you want to play?"),
+      el(
+        "div",
+        { class: "game-grid" },
+        card(flat("person"), "Solo", "Today's five prompts, the same for everyone. Climb the global leaderboard.", cardButton("Play solo", "play", () => void altitude(session))),
+        card(flat("people"), "Party", "Play live with everyone in this channel. Last one with a seat wins.", cardButton("Start a party", "play", () => party(session))),
+      ),
+    ),
+  );
+}
+
+export const altitudeGame: GameModule = {
+  id: "altitude",
+  tags: ["Daily", "Solo", "Party"],
+  art: altitudeArt,
+  actions: (session) => [cardButton("Solo", "person", () => void altitude(session)), cardButton("Party", "people", () => party(session), false)],
+  open: (session, mode) => (mode === "solo" ? void altitude(session) : mode === "party" ? party(session) : chooseMode(session)),
+};

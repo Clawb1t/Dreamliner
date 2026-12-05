@@ -1,16 +1,16 @@
-import { createHash } from "node:crypto";
 import http from "node:http";
 import https from "node:https";
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Client } from "discord.js";
 import { getLogger } from "../core/logger.js";
 import { activityAuthConfigured, activityClientId, exchangeCode, userForToken, type ActivityUser } from "./auth.js";
-import { getAvatar, getSession, getWordliner, getWordlinerToday, postWordlinerGuess, postWordlinerShare, type ApiResult } from "./api.js";
-import { ACTIVITY_DIR, ACTIVITY_DIST, buildActivity } from "./build.js";
+import { coreRoutes, getAvatar, wordlinerRoutes } from "./api.js";
+import { altitudeRoutes } from "./altitudeApi.js";
+import { buildActivity } from "./build.js";
+import { loadAssets, serveAsset, serveIndex } from "./assets.js";
+import { routeTable } from "./routes.js";
 import { loadOrCreateSelfSigned } from "../bridge/tls.js";
 import { attachRealtime } from "./realtime.js";
-import { getAltitude, getAltitudeLeaderboard, getAltitudeToday, postAltitudeAnswer, postAltitudeOpen, postAltitudeShare } from "./altitudeApi.js";
 
 /*
  * The Discord Activity server (docs/minigames.md): serves the minigames page Discord loads inside
@@ -25,20 +25,6 @@ import { getAltitude, getAltitudeLeaderboard, getAltitudeToday, postAltitudeAnsw
 const log = getLogger("activity");
 
 const MAX_BODY = 4 * 1024;
-
-/** Built files under /assets/: the bundle, its stylesheet, font files and the logo. Flat names only. */
-const ASSET_TYPES: Record<string, string> = {
-  js: "text/javascript; charset=utf-8",
-  css: "text/css; charset=utf-8",
-  woff2: "font/woff2",
-  woff: "font/woff",
-  png: "image/png",
-};
-function assetFor(path: string): { file: string; type: string; immutable: boolean } | null {
-  const m = /^\/assets\/([A-Za-z0-9_-]+(?:-[A-Z0-9]{8})?)\.(js|css|woff2|woff|png)$/.exec(path);
-  if (!m) return null;
-  return { file: join(ACTIVITY_DIST, `${m[1]}.${m[2]}`), type: ASSET_TYPES[m[2]], immutable: m[2] === "woff2" || m[2] === "woff" };
-}
 
 /** Requests per key per minute, in a sliding minute bucket. */
 const buckets = new Map<string, { count: number; resetAt: number }>();
@@ -89,25 +75,8 @@ function clientIp(req: http.IncomingMessage): string {
   return first || req.socket.remoteAddress || "unknown";
 }
 
-let indexHtml: string | null = null;
-
-/** A short hash of a built file, added to its URL so no proxy or client can serve an old copy. */
-async function version(name: string): Promise<string> {
-  const data = await readFile(join(ACTIVITY_DIST, name)).catch(() => null);
-  return data ? createHash("sha1").update(data).digest("hex").slice(0, 10) : String(Date.now());
-}
-
-async function serveIndex(res: http.ServerResponse): Promise<void> {
-  if (!indexHtml) {
-    const [js, css] = await Promise.all([version("main.js"), version("main.css")]);
-    indexHtml = (await readFile(join(ACTIVITY_DIR, "index.html"), "utf8"))
-      .replace("__DISCORD_CLIENT_ID__", activityClientId() ?? "")
-      .replace('src="assets/main.js"', `src="assets/main.js?v=${js}"`)
-      .replace('href="assets/main.css"', `href="assets/main.css?v=${css}"`);
-  }
-  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-  res.end(indexHtml);
-}
+/** Every game's API routes. A new game adds its list here. */
+const ROUTES = routeTable(coreRoutes, wordlinerRoutes, altitudeRoutes);
 
 export async function startActivityServer(client: Client): Promise<void> {
   const port = Number(process.env.ACTIVITY_PORT);
@@ -118,6 +87,7 @@ export async function startActivityServer(client: Client): Promise<void> {
   }
   try {
     await buildActivity();
+    await loadAssets(activityClientId() ?? "");
   } catch (error) {
     log.error("Couldn't build the Activity page:", error);
     return;
@@ -131,14 +101,10 @@ export async function startActivityServer(client: Client): Promise<void> {
       const method = req.method ?? "GET";
       const ip = clientIp(req);
       try {
-        if (method === "GET" && (path === "/" || path === "/index.html")) return await serveIndex(res);
-
-        const asset = method === "GET" ? assetFor(path) : null;
-        if (asset) {
-          const data = await readFile(asset.file).catch(() => null);
-          if (!data) return send(res, 404, { error: "Not found" });
-          res.writeHead(200, { "Content-Type": asset.type, "Cache-Control": asset.immutable ? "public, max-age=31536000, immutable" : "no-cache" });
-          res.end(data);
+        const read = method === "GET" || method === "HEAD";
+        if (read && (path === "/" || path === "/index.html") && serveIndex(req, res)) return;
+        if (read && path.startsWith("/assets/")) {
+          if (!serveAsset(req, res, path, url.searchParams)) send(res, 404, { error: "Not found" });
           return;
         }
 
@@ -182,28 +148,11 @@ export async function startActivityServer(client: Client): Promise<void> {
         if (!user) return send(res, 401, { error: "Sign in again: close the game and open it." });
         if (limited(`user:${user.id}`, 120)) return send(res, 429, { error: "Slow down a little." });
 
-        let result: ApiResult;
-        if (method === "GET" && path === "/api/session") result = await getSession(client, user, url.searchParams);
-        else if (method === "GET" && path === "/api/wordliner") result = await getWordliner(client, user, url.searchParams);
-        else if (method === "GET" && path === "/api/wordliner/today") result = await getWordlinerToday(client, user, url.searchParams);
-        else if (method === "POST" && path === "/api/wordliner/guess") {
-          if (limited(`guess:${user.id}`, 30)) return send(res, 429, { error: "Slow down a little." });
-          result = await postWordlinerGuess(client, user, await readBody(req));
-        } else if (method === "POST" && path === "/api/wordliner/share") {
-          if (limited(`share:${user.id}`, 5)) return send(res, 429, { error: "Slow down a little." });
-          result = await postWordlinerShare(client, user, await readBody(req));
-        } else if (method === "GET" && path === "/api/altitude") result = await getAltitude(client, user, url.searchParams);
-        else if (method === "GET" && path === "/api/altitude/today") result = await getAltitudeToday(client, user, url.searchParams);
-        else if (method === "POST" && path === "/api/altitude/open") result = await postAltitudeOpen(client, user, await readBody(req));
-        else if (method === "POST" && path === "/api/altitude/answer") {
-          if (limited(`answer:${user.id}`, 40)) return send(res, 429, { error: "Slow down a little." });
-          result = await postAltitudeAnswer(client, user, await readBody(req));
-        } else if (method === "GET" && path === "/api/altitude/leaderboard") {
-          result = await getAltitudeLeaderboard(client, user, url.searchParams);
-        } else if (method === "POST" && path === "/api/altitude/share") {
-          if (limited(`share:${user.id}`, 5)) return send(res, 429, { error: "Slow down a little." });
-          result = await postAltitudeShare(client, user, await readBody(req));
-        } else result = { status: 404, body: { error: "Not found" } };
+        const route = ROUTES.get(`${method} ${path}`);
+        if (!route) return send(res, 404, { error: "Not found" });
+        if (route.limit && limited(`${route.limit.key}:${user.id}`, route.limit.perMinute)) return send(res, 429, { error: "Slow down a little." });
+        const body = method === "POST" ? await readBody(req) : {};
+        const result = await route.run({ client, user, query: url.searchParams, body });
         if (result.status >= 400 && path === "/api/session") {
           log.info(`Activity session refused for ${user.id} (${result.status}): ${JSON.stringify(result.body)}`);
         }

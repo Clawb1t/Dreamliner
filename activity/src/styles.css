@@ -1893,35 +1893,8 @@ button:focus-visible {
   box-shadow: var(--dash-card-shadow);
 }
 
-.game-art {
-  position: relative;
-  display: grid;
-  place-items: center;
-  height: 8.5rem;
-  background:
-    radial-gradient(120% 90% at 85% 0%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 60%),
-    radial-gradient(90% 80% at 0% 100%, color-mix(in srgb, var(--t-stratosphere) 45%, transparent), transparent 65%),
-    color-mix(in srgb, var(--accent) 22%, var(--surface));
-}
 
-.game-wordliner .game-art {
-  background:
-    radial-gradient(120% 90% at 85% 0%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 60%),
-    radial-gradient(90% 80% at 0% 100%, color-mix(in srgb, var(--tile-present) 45%, transparent), transparent 65%),
-    color-mix(in srgb, var(--accent) 22%, var(--surface));
-}
 
-.game-art-icon {
-  display: grid;
-  place-items: center;
-  width: 4rem;
-  height: 4rem;
-  border-radius: var(--r-lg);
-  background: rgb(255 255 255 / 0.16);
-  color: #fff;
-  backdrop-filter: blur(6px);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
-}
 
 .game-body {
   display: flex;
@@ -2024,47 +1997,10 @@ button:focus-visible {
   }
 }
 
-.art-tiles {
-  display: flex;
-  gap: 0.35rem;
-  transform: rotate(-4deg);
-}
 
-.art-tiles .tile {
-  width: 2.6rem;
-  font-size: 1.15rem;
-  box-shadow: 0 6px 16px rgb(0 0 0 / 0.22);
-}
 
-.art-climb {
-  position: absolute;
-  inset: 1.1rem 2.25rem 0;
-  display: flex;
-  align-items: flex-end;
-  gap: 0.45rem;
-}
 
-.art-climb i {
-  flex: 1;
-  border-radius: 8px 8px 0 0;
-  background: var(--t);
-  opacity: 0.92;
-}
 
-.art-plane {
-  position: absolute;
-  top: 0.7rem;
-  right: 1.4rem;
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 999px;
-  background: #fff;
-  color: var(--accent);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
-  transform: rotate(35deg);
-}
 
 /* Things that sit on a card use the muted surface so they don't vanish into it. */
 .card .chip-plain,
@@ -2093,4 +2029,89 @@ button:focus-visible {
 
 .card .tile:not(.correct):not(.present):not(.absent) {
   background: transparent;
+}
+
+/* Game card banners: flat. One tint per game, no gradients, shadows, blur or tilt. */
+.game-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 8rem;
+  overflow: hidden;
+  background: var(--accent-soft);
+}
+
+.art-wordliner {
+  background: color-mix(in srgb, var(--tile-present) 14%, var(--surface));
+}
+
+.art-altitude {
+  background: color-mix(in srgb, var(--t-cruising) 14%, var(--surface));
+}
+
+.game-art-icon {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: var(--r-lg);
+  background: var(--accent);
+  color: #fff;
+}
+
+.art-tiles {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.art-tiles .tile {
+  width: 2.5rem;
+  font-size: 1.1rem;
+  box-shadow: none;
+  animation: none;
+}
+
+.art-climb {
+  position: absolute;
+  inset: 1.25rem 2.5rem 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.45rem;
+}
+
+.art-climb i {
+  flex: 1;
+  border-radius: var(--r-xs) var(--r-xs) 0 0;
+  background: var(--t);
+}
+
+.art-plane {
+  position: absolute;
+  top: 0.75rem;
+  right: 1.5rem;
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+}
+
+.game-card,
+.btn-light {
+  box-shadow: none;
+}
+
+/* Screens fade in rather than snapping. */
+.page,
+.notice {
+  animation: page-in 180ms ease-out;
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }

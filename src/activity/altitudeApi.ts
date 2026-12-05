@@ -1,8 +1,9 @@
 import type { Client } from "discord.js";
 import type { ActivityUser } from "./auth.js";
+import { get, post, type Route } from "./routes.js";
 import { fail, ok, requireGame, shareChannel, type ApiResult } from "./api.js";
 import { MAX_ANSWER_LENGTH } from "../plugins/minigames/altitude/judge.js";
-import { CEILING_FEET, FEET_PER_POINT, LANDMARKS, PROMPTS_PER_DAY, ROUND_SECONDS, TIERS, TIER_ORDER } from "../plugins/minigames/altitude/game.js";
+import { CEILING_FEET, FEET_PER_POINT, LANDMARKS, PROMPTS_PER_DAY, ROUND_SECONDS, TIERS, TIER_ORDER, climbNumber } from "../plugins/minigames/altitude/game.js";
 import { answerPrompt, getPartyBoard, getStats, getTodayGlobal, getTodayGlobalRank, getTodayInGuild, getTodayState, markShared, openNextPrompt, unmarkShared } from "../plugins/minigames/altitude/store.js";
 import { listHiddenFromLeaderboards } from "../core/privacy/ghostMode.js";
 import { altitudeShareMessage } from "../plugins/minigames/functions.js";
@@ -79,6 +80,29 @@ export async function postAltitudeShare(client: Client, user: ActivityUser, body
 }
 
 /**
+ * Today's global top 50, shared by everyone for a few seconds: it's the same for every viewer
+ * (only their own rank differs), and a busy evening means many requests a second.
+ */
+const BOARD_TTL_MS = 10_000;
+let board: { at: number; day: number; hiddenKey: string; players: unknown[] } | null = null;
+let boardInFlight: Promise<unknown[]> | null = null;
+
+async function globalBoard(client: Client, hidden: ReadonlySet<string>): Promise<unknown[]> {
+  const day = climbNumber();
+  const hiddenKey = [...hidden].sort().join(",");
+  if (board && board.day === day && board.hiddenKey === hiddenKey && Date.now() - board.at < BOARD_TTL_MS) return board.players;
+  if (boardInFlight) return boardInFlight;
+  boardInFlight = (async () => {
+    const rows = await getTodayGlobal(hidden, 50);
+    const users = await Promise.all(rows.map((r) => client.users.cache.get(r.userId) ?? client.users.fetch(r.userId).catch(() => null)));
+    const players = rows.map((r, i) => ({ userId: r.userId, name: users[i]?.globalName || users[i]?.username || "Pilot", score: r.score, feet: r.feet, tiers: r.tiers }));
+    board = { at: Date.now(), day, hiddenKey, players };
+    return players;
+  })().finally(() => (boardInFlight = null));
+  return boardInFlight;
+}
+
+/**
  * GET /api/altitude/leaderboard?guildId&scope=global|server|party
  * global: today's climbs from every server (names are Discord display names, not server nicknames).
  * server: today's climbs started in this server. party: this server's party wins, all time.
@@ -92,20 +116,9 @@ export async function getAltitudeLeaderboard(client: Client, user: ActivityUser,
   hidden.delete(user.id);
 
   if (scope === "global") {
-    const [rows, place] = await Promise.all([getTodayGlobal(hidden, 50), getTodayGlobalRank(user.id, hidden)]);
-    const users = await Promise.all(rows.map((r) => client.users.fetch(r.userId).catch(() => null)));
-    return ok({
-      scope,
-      rank: place.rank,
-      total: place.total,
-      players: rows.map((r, i) => ({
-        userId: r.userId,
-        name: users[i]?.globalName || users[i]?.username || "Pilot",
-        score: r.score,
-        feet: r.feet,
-        tiers: r.tiers,
-      })),
-    });
+    const [players, place] = await Promise.all([globalBoard(client, hidden), getTodayGlobalRank(user.id, hidden)]);
+    // The viewer's own row is never hidden from themselves, even if the shared copy left it out.
+    return ok({ scope, rank: place.rank, total: place.total, players });
   }
 
   const rows =
@@ -127,3 +140,12 @@ export async function getAltitudeLeaderboard(client: Client, user: ActivityUser,
     players: (present as Awaited<ReturnType<typeof getPartyBoard>>).map((r) => ({ userId: r.userId, name: name(r.userId), wins: r.wins, played: r.played })),
   });
 }
+
+export const altitudeRoutes: Route[] = [
+  get("/api/altitude", ({ client, user, query }) => getAltitude(client, user, query)),
+  get("/api/altitude/today", ({ client, user, query }) => getAltitudeToday(client, user, query)),
+  get("/api/altitude/leaderboard", ({ client, user, query }) => getAltitudeLeaderboard(client, user, query)),
+  post("/api/altitude/open", ({ client, user, body }) => postAltitudeOpen(client, user, body), { key: "open", perMinute: 30 }),
+  post("/api/altitude/answer", ({ client, user, body }) => postAltitudeAnswer(client, user, body), { key: "answer", perMinute: 40 }),
+  post("/api/altitude/share", ({ client, user, body }) => postAltitudeShare(client, user, body), { key: "share", perMinute: 5 }),
+];

@@ -47,7 +47,7 @@ async function guard(interaction: ButtonInteraction | ModalSubmitInteraction, fl
   if (!interaction.inGuild() || !interaction.guildId) return deny(t("economy.serverOnly.title", "Server only"), t("economy.serverOnly.description", "Use this in a server."));
   const guildConfig = await configManager.getEffectiveConfig(interaction.guildId);
   if (!pluginEnabled(guildConfig, "economy")) {
-    return deny(t("economy.pluginDisabled.title", "Plugin disabled"), t("economy.pluginDisabled.description", "The **economy** plugin is disabled for this server."));
+    return deny(t("economy.pluginDisabled.title", "Plugin disabled"), t("economy.pluginDisabled.description", "The **Economy** plugin is disabled for this server."));
   }
   const member = interaction.member;
   if (member && typeof member !== "string" && !(await hasPermission(interaction.guildId, "economy", flag, member as GuildMember, guildConfig))) {

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull, notInArray, sql } from "drizzle-orm";
 import { getDb } from "../../../db/client.js";
 import { altitudePlays, minigamePartyStats } from "../../../db/schema.js";
 import { promptById, type Tier } from "./data.js";
@@ -249,19 +249,18 @@ export async function getTodayGlobalRank(userId: string, hidden: ReadonlySet<str
   const total = db.select({ n: sql<number>`count(*)` }).from(altitudePlays).where(finished).get()?.n ?? 0;
   const mine = await getRow(userId, day);
   if (!mine?.finishedAt) return { rank: null, total };
-  // Ahead: a higher score, or the same score finished earlier.
-  const ahead = db
-    .select({ userId: altitudePlays.userId })
+  // Ahead: a higher score, or the same score finished earlier. Counted in SQL, never loaded.
+  const ahead = and(
+    finished,
+    sql`(${altitudePlays.score} > ${mine.score} or (${altitudePlays.score} = ${mine.score} and ${altitudePlays.finishedAt} < ${mine.finishedAt.getTime()}))`,
+  );
+  const ids = [...hidden].slice(0, 900);
+  const count = db
+    .select({ n: sql<number>`count(*)` })
     .from(altitudePlays)
-    .where(
-      and(
-        finished,
-        sql`(${altitudePlays.score} > ${mine.score} or (${altitudePlays.score} = ${mine.score} and ${altitudePlays.finishedAt} < ${mine.finishedAt.getTime()}))`,
-      ),
-    )
-    .all();
-  const rank = ahead.filter((r) => !hidden.has(r.userId)).length + 1;
-  return { rank, total };
+    .where(ids.length ? and(ahead, notInArray(altitudePlays.userId, ids)) : ahead)
+    .get()?.n ?? 0;
+  return { rank: count + 1, total };
 }
 
 /** A server's Altitude party winners, all time. */
