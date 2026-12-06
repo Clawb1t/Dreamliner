@@ -314,6 +314,16 @@ export async function createBot(configManager: ConfigManager): Promise<{ client:
         });
       }, 60_000);
     });
+    // "Erase my data" grace period: erases accounts whose recovery window has passed. Once at
+    // boot (catches anything that came due while offline), then hourly.
+    void import("./core/dataDeletion/accountErasure.js").then(({ runDueErasures }) => {
+      const sweep = () =>
+        runDueErasures().catch((error) => {
+          log.error("[erasure] Grace period sweep failed.", error);
+        });
+      void sweep();
+      setInterval(sweep, 60 * 60_000).unref?.();
+    });
   });
 
   client.on(Events.EntitlementCreate, (entitlement) => {

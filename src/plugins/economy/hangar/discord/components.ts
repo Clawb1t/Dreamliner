@@ -14,8 +14,8 @@ import { baseEmbed } from "../../../../core/embeds.js";
 import { hasPermission } from "../../../../core/permissionRoles.js";
 import { pluginEnabled } from "../../../../core/pluginCommand.js";
 import { translatorFor, type Translator } from "../../../../i18n/index.js";
-import { HANGAR_SLOT_STEP_PRICE } from "../constants.js";
-import { expandHangar, getCopy, salvageCopies } from "../copies.js";
+import { HANGAR_STANDARD_SLOTS, hangarExpansionPrice } from "../constants.js";
+import { expandHangar, getCopy, hangarCapacity, salvageCopies } from "../copies.js";
 import { HangarError } from "../errors.js";
 import { claimFlights } from "../flights.js";
 import { getPartsBalance } from "../ledger.js";
@@ -143,22 +143,37 @@ export async function handleHangarButton(interaction: ButtonInteraction): Promis
 
   // Hangar expansion: ex (ask) / exc (confirm) :<viewer>
   if (action === "ex" || action === "exc") {
-    const [viewerId] = args;
+    const [viewerId, expectedRaw] = args;
     if (interaction.user.id !== viewerId) return notYours(interaction);
     const g = await guard(interaction, "can_view");
     if (!g) return true;
     await withErrors(interaction, g.t, async () => {
       if (action === "ex") {
+        const { slots } = hangarCapacity(viewerId!);
+        const cost = hangarExpansionPrice(slots);
+        if (cost === null) {
+          await replyEphemeral(interaction, notice(g.t("economy.hangar.expand.maxTitle", "Hangar at maximum"), g.t("economy.hangar.expand.max", "Your hangar is already as big as it can get."), "error"));
+          return;
+        }
+        const confirm =
+          slots >= HANGAR_STANDARD_SLOTS
+            ? g.t("economy.hangar.expand.confirmEscalating", "Buy more slots for {cost}. Past {standard} slots each expansion costs a little more than the last. Coins spent here are gone for good.", { cost: coins(cost), standard: HANGAR_STANDARD_SLOTS })
+            : g.t("economy.hangar.expand.confirm", "Buy more slots for {cost}. Coins spent here are gone for good.", { cost: coins(cost) });
         const container = baseEmbed()
           .setTitle(`${HE.hangar} ${g.t("economy.hangar.expand.confirmTitle", "Expand your hangar?")}`)
-          .setDescription(g.t("economy.hangar.expand.confirm", "Buy more slots for {cost}. Coins spent here are gone for good.", { cost: coins(HANGAR_SLOT_STEP_PRICE) }))
-          .toContainerComponent([row(button(`${HANGAR_PREFIX}exc:${viewerId}`, g.t("economy.hangar.expand.confirmButton", "Expand"), ButtonStyle.Primary, HE.hangar))]);
+          .setDescription(confirm)
+          .toContainerComponent([row(button(`${HANGAR_PREFIX}exc:${viewerId}:${slots}`, g.t("economy.hangar.expand.confirmButton", "Expand"), ButtonStyle.Primary, HE.hangar))]);
         await replyEphemeral(interaction, v2([container]));
         return;
       }
-      const result = expandHangar(viewerId!);
+      const expected = expectedRaw === undefined ? undefined : Number(expectedRaw);
+      const result = expandHangar(viewerId!, Number.isFinite(expected) ? expected : undefined);
+      const done =
+        result.nextCost === null
+          ? g.t("economy.hangar.expand.done", "You now have {slots} slots. Balance {balance}.", { slots: result.slots, balance: coins(result.balance) })
+          : g.t("economy.hangar.expand.doneNext", "You now have {slots} slots. Balance {balance}. The next expansion costs {next}.", { slots: result.slots, balance: coins(result.balance), next: coins(result.nextCost) });
       await interaction.update({
-        components: notice(g.t("economy.hangar.expand.title", "Hangar expanded"), g.t("economy.hangar.expand.done", "You now have {slots} slots. Balance {balance}.", { slots: result.slots, balance: coins(result.balance) }), "success").components,
+        components: notice(g.t("economy.hangar.expand.title", "Hangar expanded"), done, "success").components,
         flags: MessageFlags.IsComponentsV2,
         allowedMentions: NO_PINGS,
       });

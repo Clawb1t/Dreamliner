@@ -128,6 +128,26 @@ describe("stat values", () => {
     assert.equal(await value("music_minutes", A), 5);
   });
 
+  it("Wrapped: the latest edition opened and how many, with year tiers", async () => {
+    const { recordWrappedView } = await import("../wrapped/store.js");
+    recordWrappedView(B, 2026);
+    recordWrappedView(B, 2026); // opening it again doesn't add an edition
+    recordWrappedView(C, 2027); // skipped 2026: still on the 2027 tier
+    assert.equal(await value("wrapped_latest", B), 2026);
+    assert.equal(await value("wrapped_editions", B), 1);
+    assert.equal(await value("wrapped_latest", C), 2027);
+    recordWrappedView(B, 2027);
+    assert.equal(await value("wrapped_latest", B), 2027);
+    assert.equal(await value("wrapped_editions", B), 2);
+    assert.deepEqual(await metrics.getMetric("wrapped_latest")!.countAtLeast!(client, [2026, 2027, 2028]), [2, 2, 0]);
+
+    const latest = metrics.getMetric("wrapped_latest")!;
+    assert.equal(badges.tierLabel("wrapped_latest", { name: null, threshold: 2026 }), "Wrapped 2026");
+    assert.equal(badges.tierRequirement(latest, 2027), "Open Dreamliner Wrapped 2027");
+    const tiers = [2026, 2027].map((threshold, i) => ({ id: i + 1, position: i + 1, threshold, name: null }));
+    assert.equal(badges.badgeProgress({ metric: "wrapped_latest", tiers } as never, 2026, 1), null);
+  });
+
   it("Hangar trades count both sides of accepted trades only", async () => {
     for (const [from, to, status] of [
       [A, B, "accepted"],

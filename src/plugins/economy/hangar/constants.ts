@@ -128,7 +128,20 @@ export const BOARDING_PASS_STREAK_PARTS = 30;
 export const HANGAR_BASE_SLOTS = 100;
 export const HANGAR_SLOT_STEP = 25;
 export const HANGAR_SLOT_STEP_PRICE = 50;
-export const HANGAR_MAX_SLOTS = 500;
+/** Up to here every step costs HANGAR_SLOT_STEP_PRICE. Past it each step costs
+ *  HANGAR_SLOT_STEP_ESCALATION more than the one before (75, 100, 125, ...). */
+export const HANGAR_STANDARD_SLOTS = 500;
+export const HANGAR_SLOT_STEP_ESCALATION = 25;
+/** Technical ceiling (keeps one hangar's pages and queries sane). */
+export const HANGAR_MAX_SLOTS = 5000;
+
+/** Coins for the next HANGAR_SLOT_STEP slots when the hangar has `slots` now, or null at the ceiling. */
+export function hangarExpansionPrice(slots: number): number | null {
+  if (slots >= HANGAR_MAX_SLOTS) return null;
+  if (slots < HANGAR_STANDARD_SLOTS) return HANGAR_SLOT_STEP_PRICE;
+  const stepsPast = Math.floor((slots - HANGAR_STANDARD_SLOTS) / HANGAR_SLOT_STEP) + 1;
+  return HANGAR_SLOT_STEP_PRICE + stepsPast * HANGAR_SLOT_STEP_ESCALATION;
+}
 
 // ── Showcase ─────────────────────────────────────────────────────────────────
 

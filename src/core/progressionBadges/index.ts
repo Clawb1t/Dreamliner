@@ -1,6 +1,6 @@
 import type { Client } from "discord.js";
 import { findBadgeImage, getBadgeImageByKey, readBadgeImage } from "./assets.js";
-import { cachedMetricValues, countTrackedUsers, getMetric, MANUAL_METRIC_ID, METRICS, type MetricCategory, type SuggestedTier } from "./metrics.js";
+import { cachedMetricValues, countTrackedUsers, getMetric, MANUAL_METRIC_ID, METRICS, type BadgeMetric, type MetricCategory, type SuggestedTier } from "./metrics.js";
 import { resolveUnlocks, type HeldTier } from "./unlocks.js";
 import { isGeneratedArt } from "./store.js";
 import {
@@ -71,6 +71,8 @@ export function badgeProgress(
 ): BadgeProgress | null {
   const metric = getMetric(badge.metric);
   if (!metric || badge.metric === MANUAL_METRIC_ID) return null;
+  // A year isn't an amount to count up to: year badges show their tier, not a progress bar.
+  if (metric.kind === "year") return null;
   const nextTier = badge.tiers[tierNumber];
   return {
     value,
@@ -130,7 +132,14 @@ export function tierLabel(metricId: string, tier: Pick<StoredTier, "name" | "thr
   if (tier.name) return tier.name;
   const metric = getMetric(metricId);
   if (!metric || metricId === MANUAL_METRIC_ID) return null;
+  if (metric.kind === "year") return `${metric.unitOne} ${tier.threshold}`;
   return `${tier.threshold.toLocaleString("en-US")}+ ${metric.unit}`;
+}
+
+/** What reaching a tier takes, e.g. "Reach 1,000 messages" or "Open Dreamliner Wrapped 2026". */
+export function tierRequirement(metric: BadgeMetric, threshold: number): string {
+  if (metric.kind === "year") return (metric.yearRequirement ?? `${metric.unitOne} {year}`).replace("{year}", String(threshold));
+  return `Reach ${threshold.toLocaleString("en-US")} ${metric.unit}`;
 }
 
 /** Tiers reached by a value: tiers are in goal order, so this is how many goals are met. */
@@ -375,7 +384,7 @@ export async function getPublicBadgeInfo(client: Client, key: string): Promise<P
           requirement:
             assignedOnly || !metric
               ? "Assigned by the Dreamliner team"
-              : `Reach ${tier.threshold.toLocaleString("en-US")} ${metric.unit}`,
+              : tierRequirement(metric, tier.threshold),
           imageKey: `t/${tier.id}`,
           imageVersion: tier.imageVersion,
           holders: reached ? reached[index]! - (reached[index + 1] ?? 0) : null,
@@ -450,6 +459,8 @@ export type AdminMetric = {
   category: MetricCategory;
   /** A starting ladder the dashboard can prefill (never saved on its own). */
   suggestedTiers: SuggestedTier[];
+  /** "year" when each tier is a year (thresholds are years, shown without separators). */
+  kind: "count" | "year";
 };
 
 export async function listAdminBadges(client: Client): Promise<{ badges: AdminBadge[]; metrics: AdminMetric[] }> {
@@ -515,7 +526,7 @@ export async function listAdminBadges(client: Client): Promise<{ badges: AdminBa
 
   return {
     badges,
-    metrics: METRICS.map(({ id, label, unit, unitOne, description, levelUp, category, suggestedTiers }) => ({
+    metrics: METRICS.map(({ id, label, unit, unitOne, description, levelUp, category, suggestedTiers, kind }) => ({
       id,
       label,
       unit,
@@ -524,6 +535,7 @@ export async function listAdminBadges(client: Client): Promise<{ badges: AdminBa
       levelUp,
       category,
       suggestedTiers,
+      kind: kind ?? "count",
     })),
   };
 }

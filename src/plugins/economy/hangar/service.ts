@@ -3,8 +3,9 @@ import { getDb } from "../../../db/client.js";
 import { planeCardCopies, planeCardPackOpenings, planeCardTypes } from "../../../db/schema.js";
 import {
   HANGAR_MAX_SLOTS,
+  HANGAR_STANDARD_SLOTS,
   HANGAR_SLOT_STEP,
-  HANGAR_SLOT_STEP_PRICE,
+  hangarExpansionPrice,
   ROUTES,
   isLivery,
   isRarity,
@@ -146,8 +147,9 @@ export function hangarOverview(userId: string) {
       used: capacity.used,
       slots: capacity.slots,
       maxSlots: HANGAR_MAX_SLOTS,
+      standardSlots: HANGAR_STANDARD_SLOTS,
       expandStep: HANGAR_SLOT_STEP,
-      expandCost: capacity.slots >= HANGAR_MAX_SLOTS ? null : HANGAR_SLOT_STEP_PRICE,
+      expandCost: hangarExpansionPrice(capacity.slots),
     },
     boarding: boardingStatus(userId, at),
     activeFlights: listActiveFlights(userId).map((f) => flightView(f, ctx, at)),

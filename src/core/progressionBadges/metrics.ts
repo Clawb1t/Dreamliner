@@ -31,6 +31,11 @@ export type BadgeMetric = {
   icon: GlyphId;
   /** A starting ladder for a new badge on this stat (editable; never saved on its own). */
   suggestedTiers: SuggestedTier[];
+  /** "year": the value is a year and each tier is one (Wrapped 2026, Wrapped 2027...). Tiers are
+   *  named "<unitOne> <year>", there's no progress bar, and no thousands separator. Default "count". */
+  kind?: "count" | "year";
+  /** For year metrics: what reaching a tier takes, with {year} filled in. */
+  yearRequirement?: string;
   /** Values for a batch of users (missing = 0). */
   values(client: Client, userIds: string[]): Promise<Map<string, number>>;
   /** How many users reach each threshold, for the dashboard and rarity. Absent when it can't be
@@ -697,6 +702,43 @@ export function snowflakeCreatedAt(userId: string): number | null {
   }
 }
 
+// --- Dreamliner Wrapped ------------------------------------------------------------------------
+
+/** The latest edition they've opened. A badge on this has one tier per year, so it moves up each
+ *  December when they open the new one (and skipping a year doesn't hold them back). */
+const wrappedLatest = sqlMetric(
+  {
+    id: "wrapped_latest",
+    label: "Latest Wrapped opened",
+    unit: "Wrapped",
+    unitOne: "Wrapped",
+    description: "The most recent Dreamliner Wrapped they've opened",
+    levelUp: "Open Dreamliner Wrapped when it comes out each December.",
+    category: "account",
+    icon: "sparkle",
+    kind: "year",
+    yearRequirement: "Open Dreamliner Wrapped {year}",
+    suggestedTiers: ladder([2026, "Wrapped 2026"], [2027, "Wrapped 2027"], [2028, "Wrapped 2028"]),
+  },
+  (f) => sql`SELECT user_id, MAX(year) AS value FROM wrapped_views WHERE user_id ${f} GROUP BY user_id`,
+);
+
+/** How many editions they've opened, for a badge that grows with every year they come back. */
+const wrappedEditions = sqlMetric(
+  {
+    id: "wrapped_editions",
+    label: "Wrapped editions opened",
+    unit: "editions",
+    unitOne: "edition",
+    description: "How many years of Dreamliner Wrapped they've opened",
+    levelUp: "Open Dreamliner Wrapped when it comes out each December.",
+    category: "account",
+    icon: "calendar",
+    suggestedTiers: ladder([1, "First Wrapped"], [2, "Two years"], [3, "Three years"], [5, "Five years"]),
+  },
+  (f) => sql`SELECT user_id, COUNT(*) AS value FROM wrapped_views WHERE user_id ${f} GROUP BY user_id`,
+);
+
 const accountAge: BadgeMetric = {
   id: "account_age_days",
   label: "Discord account age",
@@ -837,6 +879,8 @@ export const METRICS: BadgeMetric[] = [
   dailyStreak,
   accountAge,
   dreamlinerDays,
+  wrappedLatest,
+  wrappedEditions,
   manual,
 ];
 

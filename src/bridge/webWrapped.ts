@@ -10,6 +10,7 @@ import type { Client } from "discord.js";
 import { buildWrapped, yearMessageTotals, type WrappedPayload } from "../core/wrapped/aggregate.js";
 import { yearVoiceTotals } from "../core/wrapped/extras.js";
 import { resolveWrappedAccess, wrappedWindow, type WrappedWindow } from "../core/wrapped/window.js";
+import { getLogger } from "../core/logger.js";
 import { cachedSwr } from "./responseCache.js";
 import { isDashboardSuperuser } from "./superuser.js";
 
@@ -40,6 +41,8 @@ export function parseWrappedYear(raw: string | null): number | null | "invalid" 
   return Number(raw.trim());
 }
 
+const log = getLogger("wrapped");
+
 export async function getWrappedForWeb(client: Client, userId: string, rawYear: string | null, preview = false): Promise<WrappedResponse> {
   const window = wrappedWindow();
   const parsed = parseWrappedYear(rawYear);
@@ -57,5 +60,13 @@ export async function getWrappedForWeb(client: Client, userId: string, rawYear: 
       pluginOf,
     }),
   );
+  // Their own deck (not a superuser preview) counts towards the Wrapped badges.
+  if (!access.preview) {
+    try {
+      (await import("../core/wrapped/store.js")).recordWrappedView(userId, access.year);
+    } catch (error) {
+      log.warn("Couldn't record a Wrapped view:", error instanceof Error ? error.message : error);
+    }
+  }
   return { ok: true, status: "open", preview: access.preview, window, wrapped };
 }

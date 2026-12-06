@@ -27,7 +27,8 @@ const sets = await import("./sets.js");
 const score = await import("./score.js");
 const { HangarError } = await import("./errors.js");
 const { seededRng } = await import("./random.js");
-const { ROUTES } = await import("./constants.js");
+const constants = await import("./constants.js");
+const { ROUTES } = constants;
 
 after(() => {
   try {
@@ -544,5 +545,35 @@ describe("erasing a user's Hangar", () => {
       .where(eq(schema.planeCoinLedger.userId, erase.ERASED_USER_ID))
       .all();
     assert.ok(burned.some((row) => row.kind === "pack"));
+  });
+});
+
+describe("hangar expansion pricing", () => {
+  const { hangarExpansionPrice, HANGAR_SLOT_STEP_PRICE, HANGAR_STANDARD_SLOTS, HANGAR_MAX_SLOTS } = constants;
+
+  it("is flat up to the standard size, then climbs a little each step", () => {
+    assert.equal(hangarExpansionPrice(100), HANGAR_SLOT_STEP_PRICE);
+    assert.equal(hangarExpansionPrice(475), HANGAR_SLOT_STEP_PRICE);
+    assert.equal(hangarExpansionPrice(HANGAR_STANDARD_SLOTS), 75);
+    assert.equal(hangarExpansionPrice(525), 100);
+    assert.equal(hangarExpansionPrice(550), 125);
+    assert.equal(hangarExpansionPrice(HANGAR_MAX_SLOTS), null);
+    for (let slots = HANGAR_STANDARD_SLOTS; slots < HANGAR_MAX_SLOTS - 25; slots += 25) {
+      assert.ok(hangarExpansionPrice(slots + 25)! > hangarExpansionPrice(slots)!);
+    }
+  });
+
+  it("charges the escalating price past 500 and refuses a stale confirm", () => {
+    const big = "300000000000000077";
+    money.creditGlobal(big, 10_000);
+    copies.hangarCapacity(big);
+    getDb().update(schema.planeCardUserState).set({ hangarSlots: HANGAR_STANDARD_SLOTS }).where(eq(schema.planeCardUserState.userId, big)).run();
+    const first = copies.expandHangar(big, HANGAR_STANDARD_SLOTS);
+    assert.equal(first.cost, 75);
+    assert.equal(first.slots, HANGAR_STANDARD_SLOTS + 25);
+    assert.equal(first.nextCost, 100);
+    expectHangar(() => copies.expandHangar(big, HANGAR_STANDARD_SLOTS), "conflict");
+    assert.equal(copies.expandHangar(big).cost, 100);
+    assert.equal(money.getGlobalBalance(big), 10_000 - 175);
   });
 });

@@ -1,7 +1,7 @@
 import { ButtonStyle, type TopLevelComponentData } from "discord.js";
 import { baseEmbed } from "../../../../core/embeds.js";
 import type { Translator } from "../../../../i18n/index.js";
-import { HANGAR_MAX_SLOTS, HANGAR_SLOT_STEP, HANGAR_SLOT_STEP_PRICE } from "../constants.js";
+import { HANGAR_SLOT_STEP, hangarExpansionPrice } from "../constants.js";
 import { getCopies, getCopy, hangarCapacity } from "../copies.js";
 import { boardingStatus } from "../packs.js";
 import { getCoinBalance, getPartsBalance } from "../ledger.js";
@@ -75,11 +75,12 @@ export async function buildHangarPage(opts: { viewerId: string; targetId: string
       button(`${HANGAR_PREFIX}sv:${viewerId}:${view.id}`, t("economy.hangar.salvageButton", "Salvage ({parts} Parts)", { parts: view.salvageValue.toLocaleString("en-US") }), ButtonStyle.Danger, HE.salvage, Boolean(view.locked)),
     );
     const capacity = hangarCapacity(targetId);
-    if (capacity.slots < HANGAR_MAX_SLOTS) {
+    const expandCost = hangarExpansionPrice(capacity.slots);
+    if (expandCost !== null) {
       navRow.push(
         button(
           `${HANGAR_PREFIX}ex:${viewerId}`,
-          t("economy.hangar.expandButton", "+{slots} slots ({cost})", { slots: HANGAR_SLOT_STEP, cost: coinsLabel(HANGAR_SLOT_STEP_PRICE) }),
+          t("economy.hangar.expandButton", "+{slots} slots ({cost})", { slots: HANGAR_SLOT_STEP, cost: coinsLabel(expandCost) }),
           ButtonStyle.Secondary,
           HE.hangar,
         ),

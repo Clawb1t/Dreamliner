@@ -6,7 +6,7 @@ import {
   FIRST_EDITION_MAX_SERIAL,
   HANGAR_MAX_SLOTS,
   HANGAR_SLOT_STEP,
-  HANGAR_SLOT_STEP_PRICE,
+  hangarExpansionPrice,
   LIVERIES,
   MAX_LEVEL,
   LEVEL_XP,
@@ -117,17 +117,23 @@ export function ensureCopyCapacity(userId: string, countAfter: number): void {
   }
 }
 
-/** Buys HANGAR_SLOT_STEP more slots for HANGAR_SLOT_STEP_PRICE coins (burned). */
-export function expandHangar(userId: string): { slots: number; cost: number; balance: number } {
+/** Buys HANGAR_SLOT_STEP more slots (coins burned). Flat price up to HANGAR_STANDARD_SLOTS, then
+ *  each step costs a little more (hangarExpansionPrice). `expectedSlots`, when given, must match
+ *  the current size, so a stale confirm button can't charge a price the user never saw. */
+export function expandHangar(userId: string, expectedSlots?: number): { slots: number; cost: number; balance: number; nextCost: number | null } {
   return inTx(() => {
     const state = ensureUserState(userId);
-    if (state.hangarSlots >= HANGAR_MAX_SLOTS) {
+    const cost = hangarExpansionPrice(state.hangarSlots);
+    if (cost === null) {
       throw hangarError("limit", "Your hangar is already at the maximum of {max} slots.", { max: HANGAR_MAX_SLOTS });
     }
+    if (expectedSlots !== undefined && expectedSlots !== state.hangarSlots) {
+      throw hangarError("conflict", "Your hangar size changed. Open it again to see the current price.");
+    }
     const slots = Math.min(HANGAR_MAX_SLOTS, state.hangarSlots + HANGAR_SLOT_STEP);
-    const balance = burnCoins(userId, HANGAR_SLOT_STEP_PRICE, "hangar_slot", `slots:${slots}`);
+    const balance = burnCoins(userId, cost, "hangar_slot", `slots:${slots}`);
     updateUserState(userId, { hangarSlots: slots });
-    return { slots, cost: HANGAR_SLOT_STEP_PRICE, balance };
+    return { slots, cost, balance, nextCost: hangarExpansionPrice(slots) };
   });
 }
 

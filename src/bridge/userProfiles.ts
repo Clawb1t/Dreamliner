@@ -529,6 +529,12 @@ export async function previewUserPersonalData(userId: string): Promise<UserDataI
       description: "How many times you used each Dreamliner command, per year, for Dreamliner Wrapped.",
       total: import("../core/wrapped/store.js").then((m) => m.countUserWrappedData(userId).commands),
     },
+    {
+      key: "wrapped_views",
+      label: "Wrapped editions opened",
+      description: "Which years of Dreamliner Wrapped you opened and when, for the Wrapped badges.",
+      total: import("../core/wrapped/store.js").then((m) => m.countUserWrappedData(userId).views),
+    },
   ];
 
   const items: UserDataInventoryItem[] = await Promise.all(
@@ -711,6 +717,7 @@ export async function deleteUserPersonalData(userId: string): Promise<DeleteUser
   deleted.wrapped_emoji = wrappedDeleted.emoji;
   deleted.music_play_log = wrappedDeleted.music;
   deleted.wrapped_commands = wrappedDeleted.commands;
+  deleted.wrapped_views = wrappedDeleted.views;
   // Server music history: the songs stay, who requested them is removed.
   deleted.music_history = (await import("../plugins/music/functions/history.js")).anonymiseUserMusicHistory(userId);
   (await import("./responseCache.js")).invalidateCached(`wrapped:${userId}:`);
@@ -734,6 +741,8 @@ export async function deleteUserPersonalData(userId: string): Promise<DeleteUser
   // Premium gift links: the server keeps its days and the link keeps its use; who redeemed
   // it is removed.
   deleted.one_gift_redemptions = (await import("./oneGifts.js")).anonymiseUserGiftRedemptions(userId);
+  // Done for good: nothing left to restore, so any pending grace period ends here too.
+  (await import("../core/dataDeletion/accountErasure.js")).cancelAccountErasure(userId);
 
   return { ok: true, userId, deleted };
 }

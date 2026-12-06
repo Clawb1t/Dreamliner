@@ -18,7 +18,10 @@ export type InviteMessageKind = "join" | "leave" | "unknown";
 /** Everything the join/leave templates can show about one join. */
 export type InviteMessageFacts = {
   inviterId: string | null;
+  /** The inviter's username (e.g. "eulmdev"), for {inviter_name}. */
   inviterName: string | null;
+  /** Their display name in the server (e.g. "Eulm"), for {inviter_display}. Falls back to the username. */
+  inviterDisplay?: string | null;
   counts: InviteCounts;
   code: string | null;
   linkName: string | null;
@@ -30,10 +33,13 @@ export type InviteMessageFacts = {
 /** {inviter}/{invites}/{join_source}/... for one join. Every name is mention-neutralized. */
 export function inviteTemplateVars(facts: InviteMessageFacts, now = Date.now()): Record<string, string> {
   const inviterName = facts.inviterName ? neutralizeMentions(facts.inviterName) : null;
+  const inviterDisplay = facts.inviterDisplay ? neutralizeMentions(facts.inviterDisplay) : inviterName;
   const linkName = facts.linkName ? neutralizeMentions(facts.linkName) : null;
   return {
     inviter: facts.inviterId ? `<@${facts.inviterId}>` : "someone",
+    // Same pair as {user_name} / {user_display}: the username, and the name shown in the server.
     inviter_name: inviterName ?? "someone",
+    inviter_display: inviterDisplay ?? "someone",
     inviter_id: facts.inviterId ?? "",
     invites: formatCount(facts.counts.total),
     invites_regular: formatCount(facts.counts.regular),
@@ -42,17 +48,18 @@ export function inviteTemplateVars(facts: InviteMessageFacts, now = Date.now()):
     invites_bonus: formatCount(facts.counts.bonus),
     invite_code: facts.code ?? "",
     invite_link_name: linkName ?? "",
-    join_source: describeJoinSource(facts.source, { inviterName, linkName }),
+    join_source: describeJoinSource(facts.source, { inviterName: inviterDisplay, linkName }),
     join_count: formatCount(facts.joinCount),
     account_age: formatAccountAge(facts.accountCreatedAt, now),
   };
 }
 
 /** Sample vars for the dashboard preview. */
-export function sampleInviteVars(kind: InviteMessageKind, viewerName: string): Record<string, string> {
+export function sampleInviteVars(kind: InviteMessageKind, viewerName: string, viewerDisplay = viewerName): Record<string, string> {
   return inviteTemplateVars({
     inviterId: kind === "unknown" ? null : "000000000000000000",
     inviterName: kind === "unknown" ? null : viewerName,
+    inviterDisplay: kind === "unknown" ? null : viewerDisplay,
     counts: { regular: 14, left: 2, fake: 1, bonus: 1, total: 12 },
     code: kind === "unknown" ? null : "dreamliner",
     linkName: kind === "unknown" ? "Twitter bio" : null,

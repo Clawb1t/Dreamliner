@@ -285,7 +285,7 @@ describe("buildWrapped", () => {
     const deleted = deleteUserWrappedData(ALICE);
     assert.ok(deleted.emoji > 0 && deleted.music > 0 && deleted.commands > 0);
     flushEmojiUsage(); // the pending 🎉 must not come back
-    assert.deepEqual(countUserWrappedData(ALICE), { emoji: 0, music: 0, commands: 0 });
+    assert.deepEqual(countUserWrappedData(ALICE), { emoji: 0, music: 0, commands: 0, views: 0 });
     assert.equal(countUserWrappedData(BOB).commands, 1);
   });
 });

@@ -9,6 +9,7 @@
  * admin, data export for the user themselves) read the underlying tables directly and are not
  * gated, so abuse can still be investigated. No public or server-staff surface is exempt.
  */
+import { isErasurePending, listPendingErasureIds } from "../dataDeletion/accountErasure.js";
 import { and, desc, eq, gt, isNull, or, inArray, count } from "drizzle-orm";
 import { getDb } from "../../db/client.js";
 import { ghostModeAllowlist, userProfiles } from "../../db/schema.js";
@@ -133,6 +134,8 @@ export function removeFromGhostAllowlist(userId: string, viewerId: string): void
  */
 export function canViewCrossServerData(viewerId: string | null | undefined, subjectId: string, now = new Date()): CrossServerAccess {
   if (viewerId && viewerId === subjectId) return "live";
+  // An account waiting out its erasure grace period is hidden from everyone, allow list included.
+  if (isErasurePending(subjectId)) return "hidden";
   const ghost = getGhostState(subjectId);
   const allowlisted = Boolean(viewerId) && isGhostAllowlisted(subjectId, viewerId!);
   return resolveCrossServerAccess({ viewerId, subjectId, ghost, allowlisted, now });
@@ -147,12 +150,13 @@ export function crossServerAccessForMany(subjectIds: readonly string[], now = ne
 function ghostedAmong(subjectIds: readonly string[], now: Date): Set<string> {
   const unique = [...new Set(subjectIds)];
   if (!unique.length) return new Set();
+  const erasing = listPendingErasureIds();
   const rows = getDb()
     .select({ userId: userProfiles.userId })
     .from(userProfiles)
     .where(and(inArray(userProfiles.userId, unique), eq(userProfiles.ghostMode, true), or(isNull(userProfiles.ghostUntil), gt(userProfiles.ghostUntil, now))))
     .all();
-  return new Set(rows.map((row) => row.userId));
+  return new Set([...rows.map((row) => row.userId), ...unique.filter((id) => erasing.has(id))]);
 }
 
 /** Everyone currently left off the leaderboards (Ghost Mode active, or the separate switch). Same set as listHiddenFromLeaderboards. */
@@ -167,7 +171,8 @@ export function listHiddenFromGlobalBoards(now = new Date()): Set<string> {
       ),
     )
     .all();
-  return new Set(rows.map((row) => row.userId));
+  // Accounts waiting out their erasure grace period are off every board too.
+  return new Set([...rows.map((row) => row.userId), ...listPendingErasureIds()]);
 }
 
 /**

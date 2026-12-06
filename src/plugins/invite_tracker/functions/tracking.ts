@@ -107,24 +107,23 @@ async function attribute(guild: Guild, isBot: boolean, behind: number, trackedCo
   return attributeJoin({ before, after, isBot: false, trackedCodes });
 }
 
-function inviterName(guild: Guild, inviterId: string | null): string | null {
-  if (!inviterId) return null;
-  const member = guild.members.cache.get(inviterId);
-  return member?.displayName ?? guild.client.users.cache.get(inviterId)?.username ?? null;
-}
+type InviterNames = { name: string | null; display: string | null };
 
-async function resolveInviterName(guild: Guild, inviterId: string | null): Promise<string | null> {
-  if (!inviterId) return null;
-  const cached = inviterName(guild, inviterId);
-  if (cached) return cached;
-  const user = await guild.client.users.fetch(inviterId).catch(() => null);
-  return user?.displayName ?? user?.username ?? null;
+/** The inviter's username ({inviter_name}) and the name they show in this server ({inviter_display}). */
+async function resolveInviterNames(guild: Guild, inviterId: string | null): Promise<InviterNames> {
+  if (!inviterId) return { name: null, display: null };
+  const member = guild.members.cache.get(inviterId);
+  const user = member?.user ?? guild.client.users.cache.get(inviterId) ?? (await guild.client.users.fetch(inviterId).catch(() => null));
+  if (!user) return { name: null, display: null };
+  return { name: user.username, display: member?.displayName ?? user.displayName ?? user.username };
 }
 
 async function factsFor(guild: Guild, join: InviteJoin, linkName: string | null): Promise<InviteMessageFacts> {
+  const names = await resolveInviterNames(guild, join.inviterId);
   return {
     inviterId: join.inviterId,
-    inviterName: await resolveInviterName(guild, join.inviterId),
+    inviterName: names.name,
+    inviterDisplay: names.display,
     counts: join.inviterId ? getCounts(guild.id, join.inviterId) : { ...EMPTY_COUNTS },
     code: join.code,
     linkName,

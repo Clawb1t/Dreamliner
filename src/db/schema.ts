@@ -4444,6 +4444,21 @@ export const wrappedCommandUsage = sqliteTable(
   (table) => [primaryKey({ columns: [table.userId, table.year, table.commandName] })],
 );
 
+/** Dreamliner Wrapped: which editions a user has opened (their own deck, not a superuser preview).
+ *  Drives the Wrapped progression badge metrics. Recorded from views on; there's no earlier history.
+ *  Migration 0175. */
+export const wrappedViews = sqliteTable(
+  "wrapped_views",
+  {
+    userId: text("user_id").notNull(),
+    year: integer("year", { mode: "number" }).notNull(),
+    firstViewedAt: integer("first_viewed_at", { mode: "number" }).notNull(),
+    lastViewedAt: integer("last_viewed_at", { mode: "number" }).notNull(),
+    views: integer("views", { mode: "number" }).notNull().default(1),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.year] }), index("wrapped_views_year").on(table.year)],
+);
+
 // --- Website notifications (the bell in the site navbar) ------------------------------
 // Superuser-written notifications. The audience is JSON (bridge/siteNotificationsModel.ts) and is
 // matched when a user reads their notifications, so there are no per-user delivery rows: the only
@@ -4618,4 +4633,46 @@ export const minigamePartyStats = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.guildId, table.userId, table.game] }), index("minigame_party_stats_guild_game").on(table.guildId, table.game, table.wins)],
+);
+
+/** "Erase my data" grace period: the erasure waits until `purgeAfter` (ms). Signing back in on the
+ *  website before then cancels it; the hourly sweep (core/dataDeletion/accountErasure.ts) erases
+ *  everything after. While pending the account is hidden from everyone else. Migration 0176. */
+export const pendingAccountErasures = sqliteTable(
+  "pending_account_erasures",
+  {
+    userId: text("user_id").primaryKey(),
+    requestedAt: integer("requested_at", { mode: "number" }).notNull(),
+    purgeAfter: integer("purge_after", { mode: "number" }).notNull(),
+  },
+  (table) => [index("pending_account_erasures_due").on(table.purgeAfter)],
+);
+
+/** Server data deletion requests from owners/managers, plus the audit trail of every deletion a
+ *  superuser carried out (kind "guild" or "user"). Kept after the deletion: ids, names and counts
+ *  only, no deleted content. Migration 0176. */
+export const dataDeletionRequests = sqliteTable(
+  "data_deletion_requests",
+  {
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    kind: text("kind").notNull(),
+    targetId: text("target_id").notNull(),
+    targetName: text("target_name"),
+    requesterId: text("requester_id").notNull(),
+    requesterIsOwner: integer("requester_is_owner", { mode: "boolean" }).notNull().default(false),
+    requesterCanManage: integer("requester_can_manage", { mode: "boolean" }).notNull().default(false),
+    reason: text("reason"),
+    /** pending | completed | declined | withdrawn */
+    status: text("status").notNull().default("pending"),
+    createdAt: integer("created_at", { mode: "number" }).notNull(),
+    reviewedBy: text("reviewed_by"),
+    reviewedAt: integer("reviewed_at", { mode: "number" }),
+    reviewNote: text("review_note"),
+    deletedRows: integer("deleted_rows", { mode: "number" }),
+  },
+  (table) => [
+    index("data_deletion_requests_status").on(table.status, table.createdAt),
+    index("data_deletion_requests_requester").on(table.requesterId),
+    index("data_deletion_requests_target").on(table.kind, table.targetId),
+  ],
 );

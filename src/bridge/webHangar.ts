@@ -377,7 +377,9 @@ export async function handleUserHangar(req: UserHangarRequest): Promise<BridgeRe
     }
 
     if (section === "expand" && !id && method === "POST") {
-      return ok(expandHangar(userId));
+      const body = (await req.readJson().catch(() => ({}))) as { expectedSlots?: unknown };
+      const expected = typeof body?.expectedSlots === "number" && Number.isInteger(body.expectedSlots) ? body.expectedSlots : undefined;
+      return ok(expandHangar(userId, expected));
     }
 
     if (section === "showcase" && !id && (method === "PUT" || method === "POST")) {

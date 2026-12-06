@@ -2042,6 +2042,16 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
+        // Erasure grace period, the server data request portal and superuser deletion.
+        if (/^\/bridge\/(users\/\d{15,22}\/(erasure|data-requests)|platform\/data-deletion)/.test(url.pathname)) {
+          const { handleDataDeletionRoute } = await import("./dataDeletion.js");
+          const result = await handleDataDeletionRoute(client, req.method ?? "GET", url.pathname, url.searchParams, async () => JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>);
+          if (result) {
+            sendJson(res, result.status, result.body);
+            return;
+          }
+        }
+
         if (deleteDataMatch && req.method === "GET") {
           const { previewUserPersonalData } = await import("./userProfiles.js");
           sendJson(res, 200, {

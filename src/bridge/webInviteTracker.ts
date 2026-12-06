@@ -317,6 +317,6 @@ export async function previewInviteTrackerMessage(
     embed: parsed.data.embed,
     card: parsed.data.card,
     sampleUserId: userId,
-    extra: sampleInviteVars(kind, viewer?.displayName ?? "Dreamliner"),
+    extra: sampleInviteVars(kind, viewer?.user.username ?? "dreamliner", viewer?.displayName ?? "Dreamliner"),
   });
 }

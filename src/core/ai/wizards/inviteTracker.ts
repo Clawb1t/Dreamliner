@@ -36,7 +36,7 @@ const MAX_BLACKLIST_ROLES = 25;
 
 const INVITE_PLACEHOLDER_NOTE =
   "Invite placeholders: {inviter} (mentions the inviter, \"someone\" when unknown), {inviter_name} " +
-  "(the inviter's name without a ping), {inviter_id}, {invites} (the inviter's total), {invites_regular}, " +
+  "(the inviter's username without a ping), {inviter_display} (the inviter's display name in the server), {inviter_id}, {invites} (the inviter's total), {invites_regular}, " +
   "{invites_left}, {invites_fake}, {invites_bonus}, {invite_code}, {invite_link_name} (the tracked link's " +
   "name), {join_source} (how they joined, e.g. \"the vanity URL\"), {join_count} (how many times this member " +
   "has joined), {account_age} (e.g. \"3 days\"). Leave messages use {user_name} for the member who left. " +

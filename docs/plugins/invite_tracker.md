@@ -85,7 +85,7 @@ On top of the usual welcomer placeholders (`{user}`, `{user_name}`, `{user_displ
 | Token | Meaning |
 |-------|---------|
 | `{inviter}` | The inviter's mention (never pinged), or `someone` |
-| `{inviter_name}` / `{inviter_id}` | The inviter's name and ID |
+| `{inviter_name}` / `{inviter_display}` / `{inviter_id}` | The inviter's username, their display name in the server, and their ID |
 | `{invites}` | The inviter's total invites |
 | `{invites_regular}` / `{invites_left}` / `{invites_fake}` / `{invites_bonus}` | The parts of that total |
 | `{invite_code}` | The invite code used |

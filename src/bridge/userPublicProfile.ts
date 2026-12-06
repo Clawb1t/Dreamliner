@@ -1,4 +1,5 @@
 import type { Client, User } from "discord.js";
+import { isErasurePending } from "../core/dataDeletion/accountErasure.js";
 import { invalidateCached } from "./responseCache.js";
 import { getUserProfile } from "./userProfiles.js";
 import { canViewCrossServerData, getGhostState, type CrossServerAccess } from "../core/privacy/ghostMode.js";
@@ -184,7 +185,8 @@ export async function buildPublicProfileIdentity(
     // themselves (computed website-side, since it needs image decoding this process doesn't do).
     accentColor: profile.accentColor,
     bio: profile.bio,
-    profileVisible: profile.profileVisible,
+    // Waiting out an erasure grace period: private to everyone but its owner.
+    profileVisible: profile.profileVisible && (viewerId === userId || !isErasurePending(userId)),
     showTradingCards: profile.showTradingCards,
     badges,
     oneOwner: oneOwnerSince != null,
@@ -363,7 +365,7 @@ export async function buildPublicProfileCards(userId: string, viewerId: string |
     rarest: null,
     cards: [],
   };
-  if (!profile.showTradingCards || !profile.profileVisible) return empty;
+  if (!profile.showTradingCards || !profile.profileVisible || (viewerId !== userId && isErasurePending(userId))) return empty;
   // Ghost Mode hides the Hangar collection (Fleet Value and Pilot Rank move with activity) from
   // everyone but the owner and the people they allow.
   if (canViewCrossServerData(viewerId, userId) === "hidden") return empty;

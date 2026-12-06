@@ -1,4 +1,5 @@
 import { loadImageSafe } from "../../../core/safeImage.js";
+import { isErasurePending } from "../../../core/dataDeletion/accountErasure.js";
 import { createCanvas, type Canvas, type Image, type SKRSContext2D } from "@napi-rs/canvas";
 import type { Client, User } from "discord.js";
 import { siteFont } from "../../welcome_message/functions/cardFonts.js";
@@ -1551,7 +1552,7 @@ export async function renderUserProfileCard(client: Client, user: User, viewerId
       .catch(() => null),
   ]);
   // Same rule as the site: a private profile is only visible to its owner.
-  if (!profile.profileVisible && viewerId !== user.id) return { ok: false, reason: "private", displayName };
+  if ((!profile.profileVisible || isErasurePending(user.id)) && viewerId !== user.id) return { ok: false, reason: "private", displayName };
 
   const avatarURL = fetched.displayAvatarURL({ size: 512, extension: "png" });
   let accent = profile.accentColor;

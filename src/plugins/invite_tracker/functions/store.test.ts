@@ -157,6 +157,7 @@ describe("template vars", () => {
     const vars = inviteTemplateVars({
       inviterId: A,
       inviterName: "@everyone <@&123>",
+      inviterDisplay: "<@&789> here",
       counts: { regular: 3, left: 1, fake: 0, bonus: 0, total: 2 },
       code: "abc",
       linkName: "<@456>",
@@ -166,9 +167,22 @@ describe("template vars", () => {
     });
     assert.ok(!vars.inviter_name!.includes("@everyone"));
     assert.ok(!vars.inviter_name!.includes("<@&"));
+    assert.ok(!vars.inviter_display!.includes("<@&"));
     assert.ok(!vars.invite_link_name!.includes("<@"));
     assert.ok(!vars.join_source!.includes("@everyone"));
     assert.equal(vars.invites, "2");
     assert.equal(vars.account_age, "3 days");
+  });
+
+  it("{inviter_name} is the username and {inviter_display} the display name", () => {
+    const base = { inviterId: A, counts: { regular: 1, left: 0, fake: 0, bonus: 0, total: 1 }, code: "abc", linkName: null, source: "invite" as const, joinCount: 1, accountCreatedAt: Date.now() };
+    const vars = inviteTemplateVars({ ...base, inviterName: "eulmdev", inviterDisplay: "Eulm" });
+    assert.equal(vars.inviter_name, "eulmdev");
+    assert.equal(vars.inviter_display, "Eulm");
+    assert.equal(vars.join_source, "an invite from Eulm");
+    // No display name known: both show the username.
+    assert.equal(inviteTemplateVars({ ...base, inviterName: "eulmdev" }).inviter_display, "eulmdev");
+    const unknown = inviteTemplateVars({ ...base, inviterId: null, inviterName: null });
+    assert.equal(unknown.inviter_display, "someone");
   });
 });

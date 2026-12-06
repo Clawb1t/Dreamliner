@@ -8,6 +8,7 @@ import {
   SlashCommandBuilder,
   SlashCommandIntegerOption,
 } from "discord.js";
+import { isErasurePending } from "../../../core/dataDeletion/accountErasure.js";
 import { canViewStatsChannel } from "../functions/ui/channelAccess.js";
 import type { SlashCommandContext, SlashCommandDefinition } from "../../../core/types.js";
 import { deferReplyOptions, resultEdit, resultReply, slashResultOptions } from "../../../core/responses.js";
@@ -236,7 +237,7 @@ export const statsCommands: SlashCommandDefinition[] = [
       const user = ctx.interaction.options.getUser("user") ?? ctx.interaction.user;
       const isSelf = user.id === ctx.interaction.user.id;
       // Same rule as the website: a private profile is only visible to its owner.
-      if (!isSelf && !(await getUserProfile(user.id)).profileVisible) {
+      if (!isSelf && (!(await getUserProfile(user.id)).profileVisible || isErasurePending(user.id))) {
         await ctx.interaction.reply(
           resultReply(
             ctx.t("stats.profileTitle", "Profile"),
