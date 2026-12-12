@@ -301,7 +301,7 @@ export async function buildPublicProfileServers(
   if (access === "hidden") return [];
   const profile = await getUserProfile(userId);
   if (profile.hideServersSection && viewerId !== userId) return [];
-  return listUserGuildSummaries(client, userId, 12, access);
+  return listUserGuildSummaries(client, userId, 12, access, viewerId);
 }
 
 export type PublicProfileCard = {

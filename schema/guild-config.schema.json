@@ -18028,6 +18028,25 @@
                       "description": "Alert after this many days without activity. 0 = off.",
                       "title": "Inactivity Days"
                     },
+                    "inactivity_ping": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "Ping a role with each inactivity alert. Off posts the alert quietly.",
+                      "title": "Inactivity Ping"
+                    },
+                    "inactivity_ping_role_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Role pinged for inactivity alerts (defaults to the manager roles). Paste a Discord role ID.",
+                      "title": "Inactivity Ping Role Id",
+                      "x-dreamliner": {
+                        "kind": "role",
+                        "setup": "Enable Developer Mode in Discord, then right-click the role → Copy Role ID."
+                      }
+                    },
                     "report_channel_id": {
                       "type": [
                         "string",
@@ -18620,6 +18639,8 @@
                   "week_start": "monday",
                   "staff_channel_ids": [],
                   "inactivity_days": 7,
+                  "inactivity_ping": true,
+                  "inactivity_ping_role_id": null,
                   "report_channel_id": null,
                   "scheduled_reports": false,
                   "points_mode": false,

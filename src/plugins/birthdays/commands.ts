@@ -1,4 +1,5 @@
 import { SlashCommandBuilder, type SlashCommandSubcommandBuilder, type User } from "discord.js";
+import { datePrefsFor } from "../../core/dates/userDateFormat.js";
 import {
   BIRTHDAY_DATE_EMOJI,
   BIRTHDAY_EMOJI,
@@ -54,6 +55,11 @@ function whenLabel(ctx: SlashCommandContext, config: BirthdaysConfig, birthday: 
   return `<t:${Math.floor(at.getTime() / 1000)}:R>`;
 }
 
+/** The person running the command's date order ("March 14" for US readers), see core/dates. */
+function readerOrder(ctx: SlashCommandContext): "dmy" | "mdy" | "ymd" {
+  return datePrefsFor(ctx.interaction.user.id, ctx.interaction.locale).order;
+}
+
 /** "14 March, turning 27, in 4 days" for a birthday, from the server's point of view. */
 function describe(ctx: SlashCommandContext, config: BirthdaysConfig, birthday: Birthday, memberTimezone: string | null): string {
   const today = localMoment(new Date(), config.timezone);
@@ -62,7 +68,7 @@ function describe(ctx: SlashCommandContext, config: BirthdaysConfig, birthday: B
     ? today.year
     : today.year + 1;
   const age = config.show_age ? ageOn(birthday, nextYear) : null;
-  const parts = [`**${formatBirthday(birthday)}**`];
+  const parts = [`**${formatBirthday(birthday, false, readerOrder(ctx))}**`];
   if (age) parts.push(ctx.t("birthdays.turning", "turning {age}", { age }));
   parts.push(whenLabel(ctx, config, birthday, memberTimezone));
   return parts.join(" · ");
@@ -338,7 +344,7 @@ export const birthdaysCommands: SlashCommandDefinition[] = [
         list.length
           ? list
               .map(({ member, birthday, days }) =>
-                `${days === 0 ? BIRTHDAY_EMOJI : BIRTHDAY_DATE_EMOJI} <@${member.id}> · ${formatBirthday(birthday)} · ${whenLabel(ctx, config, birthday, birthday.timezone)}`,
+                `${days === 0 ? BIRTHDAY_EMOJI : BIRTHDAY_DATE_EMOJI} <@${member.id}> · ${formatBirthday(birthday, false, readerOrder(ctx))} · ${whenLabel(ctx, config, birthday, birthday.timezone)}`,
               )
               .join("\n")
           : t("birthdays.upcomingNone", "Nobody here has set a birthday yet. Members can add theirs with `/birthday set`."),

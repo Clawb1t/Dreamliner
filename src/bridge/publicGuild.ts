@@ -5,6 +5,7 @@ import { getDreamlinerOnePublicStatusWithRefresh } from "./dreamlinerOne.js";
 import { getTopChannelsByDaily } from "../plugins/stats/functions/queries.js";
 import { serveGuildBoard } from "./leaderboardCache.js";
 import { activeAppealsConfig } from "../plugins/appeals/functions/config.js";
+import { isGuildGhosted } from "../core/privacy/guildGhostMode.js";
 
 function colorIntToHex(value: number): string {
   return `#${Math.max(0, Math.min(0xffffff, Math.floor(value)))
@@ -248,12 +249,11 @@ const SHOWCASE_LIMIT = 300;
 
 /**
  * The servers Dreamliner is in, for the website home page's rotating showcase: just what a server
- * picker card shows (name, icon, banner, member count). Every server already has a public page, so
- * this exposes nothing new.
+ * picker card shows (name, icon, banner, member count). Servers in Server Ghost Mode are left out.
  */
 export function buildShowcaseServers(client: Client) {
   return [...client.guilds.cache.values()]
-    .filter((guild) => guild.available && guild.memberCount > 1)
+    .filter((guild) => guild.available && guild.memberCount > 1 && !isGuildGhosted(guild.id))
     .sort((a, b) => b.memberCount - a.memberCount)
     .slice(0, SHOWCASE_LIMIT)
     .map((guild) => ({

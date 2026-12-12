@@ -237,3 +237,21 @@ test("config defaults parse and match the contract", () => {
   assert.ok(zTeamControlConfig.safeParse({ ranks: [{ id: "rank_ab12cd", name: "x".repeat(32), role_id: null }] }).success);
   assert.ok(!zTeamControlConfig.safeParse({ ranks: [{ id: "Bad Id", name: "x" }] }).success);
 });
+
+test("inactivity alerts ping the alert role, the managers, or nobody", async () => {
+  const { inactivityPingRoles } = await import("./config.js");
+  const base = zTeamControlConfig.parse({ manager_role_ids: ["111111111111111111"] });
+  assert.equal(base.activity.inactivity_ping, true);
+  assert.deepEqual(inactivityPingRoles(base), ["111111111111111111"]);
+  const custom = { ...base, activity: { ...base.activity, inactivity_ping_role_id: "222222222222222222" } };
+  assert.deepEqual(inactivityPingRoles(custom), ["222222222222222222"]);
+  const quiet = { ...custom, activity: { ...custom.activity, inactivity_ping: false } };
+  assert.deepEqual(inactivityPingRoles(quiet), []);
+});
+
+test("period labels follow the reader's date order", () => {
+  const wed = new Date(Date.UTC(2026, 10, 4, 12));
+  const week = periodRange("weekly", "monday", "current", wed);
+  assert.equal(periodLabel(week, "dmy"), "Week of 2 Nov");
+  assert.equal(periodLabel(week, "mdy"), "Week of Nov 2");
+});

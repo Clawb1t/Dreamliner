@@ -36,9 +36,12 @@ export function isValidBirthday(month: number, day: number, year: number | null 
   return true;
 }
 
-/** "14 March" style label, with the year when known and asked for. */
-export function formatBirthday(birthday: Birthday, withYear = false): string {
-  const base = `${birthday.day} ${MONTH_NAMES[birthday.month - 1]}`;
+/** "14 March" style label, with the year when known and asked for. `order` "mdy" (a US reader,
+ *  see core/dates) gives "March 14" / "March 14, 2000"; public announcements keep day first. */
+export function formatBirthday(birthday: Birthday, withYear = false, order: "dmy" | "mdy" | "ymd" = "dmy"): string {
+  const month = MONTH_NAMES[birthday.month - 1];
+  if (order === "mdy") return withYear && birthday.year ? `${month} ${birthday.day}, ${birthday.year}` : `${month} ${birthday.day}`;
+  const base = `${birthday.day} ${month}`;
   return withYear && birthday.year ? `${base} ${birthday.year}` : base;
 }
 

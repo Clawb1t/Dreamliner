@@ -73,3 +73,23 @@ export const GLOBAL_TABLE_INTERNALS = [
   "plugins/economy/hangar/ledger.ts",
   "bridge/userProfiles.ts",
 ];
+
+/**
+ * Every place a server is shown to people who may not be in it. Each one must ask the Server
+ * Ghost Mode gate (core/privacy/guildGhostMode.ts: guildVisibleTo, hiddenGuildIdsFor,
+ * isGuildGhosted or ghostedGuildIds); the test next to this file checks it. Adding a surface that
+ * names a server to non-members: list it here.
+ */
+export const GUILD_PROTECTED_SURFACES: Array<{ name: string; file: string }> = [
+  { name: "Public server page, its JSON and link preview", file: "bridge/dashboardBridge.ts" },
+  { name: "Public server leaderboard (page, board API, old share links)", file: "bridge/dashboardBridge.ts" },
+  { name: "Leaderboard page warmer", file: "bridge/leaderboardCache.ts" },
+  { name: "Profile servers (As seen in, Servers tab, activity rows, profile JSON)", file: "bridge/userActivity.ts" },
+  { name: "Global stats page top channels", file: "bridge/webStats.ts" },
+  { name: "Home page showcase", file: "bridge/publicGuild.ts" },
+  { name: "Bot status snapshot (server lookup, clips server page)", file: "bridge/dashboardBridge.ts" },
+  { name: "Wrapped share card top server", file: "bridge/webWrapped.ts" },
+  { name: "Appeals, Passport and kiosk page metadata", file: "bridge/webAppeals.ts" },
+  { name: "Passport page metadata", file: "bridge/webPassport.ts" },
+  { name: "Kiosk page metadata", file: "bridge/webTeamKiosk.ts" },
+];

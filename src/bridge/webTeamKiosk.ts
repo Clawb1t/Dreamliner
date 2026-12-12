@@ -1,4 +1,5 @@
 import type { Guild, GuildMember } from "discord.js";
+import { isGuildGhosted } from "../core/privacy/guildGhostMode.js";
 import { configManager } from "../config/manager.js";
 import type { TeamControlConfig } from "../config/schemas/teamControl.js";
 import { decodeBase64Upload, readPageAsset, savePageAsset } from "../core/pageAssets.js";
@@ -51,7 +52,7 @@ export class KioskBridgeError extends Error {
 export type KioskPagePayload = {
   ok: true;
   availability: KioskAvailability;
-  guild: { id: string; name: string; icon: string | null; banner: string | null };
+  guild: { id: string; name: string; icon: string | null; banner: string | null; ghostMode: boolean };
   theme: { accentColor: string };
   background: { type: TeamControlConfig["kiosk"]["background"]; color: string; url: string };
   page: {
@@ -143,7 +144,8 @@ export async function buildKioskPage(guild: Guild): Promise<KioskPagePayload> {
   return {
     ok: true,
     availability: runtime.availability,
-    guild: { id: guild.id, name: guild.name, icon: guild.icon, banner: guild.banner },
+    // ghostMode: Server Ghost Mode; the website hides the server's name and icon until a member signs in.
+    guild: { id: guild.id, name: guild.name, icon: guild.icon, banner: guild.banner, ghostMode: isGuildGhosted(guild.id) },
     theme: { accentColor: colorIntToHex(kiosk.inherit_accent ? runtime.guildConfig.server_accent_color : kiosk.accent_color) },
     background: { type: kiosk.background, color: colorIntToHex(kiosk.background_color), url: backgroundUrl },
     page: {

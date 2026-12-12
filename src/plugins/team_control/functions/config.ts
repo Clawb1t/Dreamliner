@@ -56,6 +56,12 @@ export async function loadActiveTeamControl(guildId: string): Promise<{ guildCon
 }
 
 /** A configured channel, falling back to the plugin's default log channel. */
+/** Who an inactivity alert pings: nobody when pings are off, else the alert role or the manager roles. */
+export function inactivityPingRoles(config: TeamControlConfig): string[] {
+  if (!config.activity.inactivity_ping) return [];
+  return config.activity.inactivity_ping_role_id ? [config.activity.inactivity_ping_role_id] : config.manager_role_ids;
+}
+
 export function channelOr(config: TeamControlConfig, channelId: string | null): string | null {
   return channelId ?? config.log_channel_id;
 }

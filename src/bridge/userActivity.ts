@@ -1,4 +1,5 @@
 import type { Client } from "discord.js";
+import { hiddenGuildIdsFor } from "../core/privacy/guildGhostMode.js";
 import { fetchMemberCached } from "./people.js";
 import { guildRank, guildTrafficTotal } from "./userStats.js";
 import { guildCountsFor } from "../core/privacy/crossServer.js";
@@ -42,8 +43,20 @@ export async function listUserGuildSummaries(
   /** From canViewCrossServerData: "snapshot" uses 00:00 UTC counts and leaves out servers first
    *  messaged in today, "hidden" returns nothing. */
   access: CrossServerAccess = "snapshot",
+  /** Who is looking (null = signed out). Servers in Server Ghost Mode are left out for anyone but
+   *  the person themselves and, when the server allows it, its own members. */
+  viewerId: string | null = null,
 ): Promise<UserGuildSummary[]> {
-  const rows = guildCountsFor(userId, access);
+  const counted = guildCountsFor(userId, access);
+  const hidden =
+    viewerId === userId
+      ? new Set<string>()
+      : await hiddenGuildIdsFor(
+          client,
+          counted.map((row) => row.guildId),
+          viewerId,
+        );
+  const rows = hidden.size ? counted.filter((row) => !hidden.has(row.guildId)) : counted;
 
   // Only the servers that can make the cut are checked for membership, and those checks run
   // together (shared and remembered, see people.ts) instead of one Discord request after another

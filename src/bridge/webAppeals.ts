@@ -1,4 +1,5 @@
 import { ChannelType, PermissionFlagsBits, type Guild } from "discord.js";
+import { isGuildGhosted } from "../core/privacy/guildGhostMode.js";
 import { configManager } from "../config/manager.js";
 import type { AppealStatus, AppealsConfig } from "../config/schemas/appeals.js";
 import { APPEAL_STATUSES } from "../config/schemas/appeals.js";
@@ -83,7 +84,8 @@ export type AppealsPagePayload = {
   ok: true;
   enabled: boolean;
   accepting: boolean;
-  guild: { id: string; name: string; icon: string | null; banner: string | null };
+  /** ghostMode: Server Ghost Mode is on, so the website keeps the page out of search and link previews. */
+  guild: { id: string; name: string; icon: string | null; banner: string | null; ghostMode: boolean };
   theme: { accentColor: string };
   background: { type: string; color: string; url: string };
   page: {
@@ -211,7 +213,7 @@ export async function buildAppealsPagePayload(guild: Guild, viewerUserId?: strin
     ok: true,
     enabled,
     accepting: config.accepting,
-    guild: { id: guild.id, name: guild.name, icon: guild.icon, banner: guild.banner },
+    guild: { id: guild.id, name: guild.name, icon: guild.icon, banner: guild.banner, ghostMode: isGuildGhosted(guild.id) },
     theme: { accentColor: pageAccent(guildConfig, config) },
     background: {
       type: page.background,

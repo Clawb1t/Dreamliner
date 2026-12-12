@@ -8,6 +8,7 @@ import {
   SlashCommandBuilder,
   SlashCommandIntegerOption,
 } from "discord.js";
+import { datePrefsFor } from "../../../core/dates/userDateFormat.js";
 import { isErasurePending } from "../../../core/dataDeletion/accountErasure.js";
 import { canViewStatsChannel } from "../functions/ui/channelAccess.js";
 import type { SlashCommandContext, SlashCommandDefinition } from "../../../core/types.js";
@@ -134,7 +135,7 @@ export const statsCommands: SlashCommandDefinition[] = [
       }
 
       await ctx.interaction.deferReply(deferReplyOptions(ctx.ephemeral));
-      const message = await buildStatsMessage(state, ctx.interaction.guild!, ctx.client, ctx.guildConfig, ctx.ephemeral, ctx.t);
+      const message = await buildStatsMessage(state, ctx.interaction.guild!, ctx.client, ctx.guildConfig, ctx.ephemeral, ctx.t, datePrefsFor(ctx.interaction.user.id, ctx.interaction.locale));
       const sent = await ctx.interaction.editReply({
         flags: MessageFlags.IsComponentsV2,
         files: message.files,
@@ -272,7 +273,7 @@ export const statsCommands: SlashCommandDefinition[] = [
         clearTimeout(watchdog);
       };
       try {
-      const result = await renderUserProfileCard(ctx.client, user, ctx.interaction.user.id);
+      const result = await renderUserProfileCard(ctx.client, user, ctx.interaction.user.id, datePrefsFor(ctx.interaction.user.id, ctx.interaction.locale));
       if (!result.ok) {
         await ctx.interaction.editReply({
           content: ctx.t("stats.profilePrivate", "<@{user}>'s profile is private.", { user: user.id }),

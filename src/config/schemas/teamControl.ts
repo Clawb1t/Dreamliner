@@ -135,6 +135,8 @@ export const zTeamControlConfig = z.strictObject({
       week_start: z.enum(TEAM_WEEK_STARTS).default("monday"),
       staff_channel_ids: z.array(z.string()).max(50).default([]).describe("Channels whose messages count as staff messages."),
       inactivity_days: z.number().int().min(0).max(60).default(7).describe("Alert after this many days without activity. 0 = off."),
+      inactivity_ping: z.boolean().default(true).describe("Ping a role with each inactivity alert. Off posts the alert quietly."),
+      inactivity_ping_role_id: nullableRoleId("Role pinged for inactivity alerts (defaults to the manager roles)."),
       report_channel_id: nullableChannelId("Channel activity reports are posted in."),
       scheduled_reports: z.boolean().default(false).describe("Post a report at the end of every period (Premium)."),
       points_mode: z.boolean().default(false).describe("Measure quotas in weighted points instead of per-metric targets (Premium)."),

@@ -4676,3 +4676,21 @@ export const dataDeletionRequests = sqliteTable(
     index("data_deletion_requests_target").on(table.kind, table.targetId),
   ],
 );
+
+/** Server Ghost Mode (migration 0177): hides a server from the public website. See core/privacy/guildGhostMode.ts. */
+export const guildGhostMode = sqliteTable("guild_ghost_mode", {
+  guildId: text("guild_id").primaryKey(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+  /** Signed-in members of the server can still open its server page and see it on profiles. */
+  membersCanView: integer("members_can_view", { mode: "boolean" }).notNull().default(true),
+  updatedBy: text("updated_by"),
+  updatedAt: integer("updated_at", { mode: "number" }).notNull(),
+});
+
+/** A user's chosen date order and clock (migration 0178). Null columns = automatic. See core/dates. */
+export const userDateFormats = sqliteTable("user_date_formats", {
+  userId: text("user_id").primaryKey(),
+  dateOrder: text("date_order"),
+  clock: text("clock"),
+  updatedAt: integer("updated_at", { mode: "number" }).notNull(),
+});

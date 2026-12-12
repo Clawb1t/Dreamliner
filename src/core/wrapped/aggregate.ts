@@ -23,7 +23,15 @@ import { buildExtras, yearVoiceTotals, type WrappedExtras } from "./extras.js";
 /** Music slides need at least this many plays. */
 export const MIN_MUSIC_PLAYS = 5;
 
-export type WrappedServer = { id: string; name: string; icon: string | null; messages: number; share: number };
+export type WrappedServer = {
+  id: string;
+  name: string;
+  icon: string | null;
+  messages: number;
+  share: number;
+  /** Set when served: the server is in Server Ghost Mode, so shareable images leave its name out. */
+  ghostMode?: boolean;
+};
 
 export type WrappedPayload = {
   year: number;

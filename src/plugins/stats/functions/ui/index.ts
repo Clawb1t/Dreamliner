@@ -14,6 +14,8 @@ import { buildStatsPayload, type ChartUpgrade } from "./buildPayload.js";
 import { claimMessageView, upgradeToGif } from "../animatedReply.js";
 import { parseCustomId, permissionForScope, STATS_PREFIX, type StatsState } from "./state.js";
 import { getLogger } from "../../../../core/logger.js";
+import { DEFAULT_DATE_PREFS, type DatePrefs } from "../../../../core/dates/format.js";
+import { datePrefsFor } from "../../../../core/dates/userDateFormat.js";
 import { defaultTranslator, translatorFor, type Translator } from "../../../../i18n/index.js";
 const log = getLogger("stats");
 
@@ -27,8 +29,9 @@ export async function buildStatsMessage(
   guildConfig: GuildConfig,
   ephemeral: boolean,
   t: Translator = defaultTranslator,
+  dates: DatePrefs = DEFAULT_DATE_PREFS,
 ): Promise<InteractionReplyOptions & { chartUpgrade?: ChartUpgrade }> {
-  const payload = await buildStatsPayload(state, guild, client, guildConfig, t);
+  const payload = await buildStatsPayload(state, guild, client, guildConfig, t, dates);
   return { ...containerReply(payload.embed, ephemeral, payload.rows), files: payload.files, chartUpgrade: payload.chartUpgrade };
 }
 
@@ -38,8 +41,9 @@ export async function buildStatsUpdate(
   client: Client,
   guildConfig: GuildConfig,
   t: Translator = defaultTranslator,
+  dates: DatePrefs = DEFAULT_DATE_PREFS,
 ): Promise<{ update: InteractionUpdateOptions; chartUpgrade?: ChartUpgrade }> {
-  const payload = await buildStatsPayload(state, guild, client, guildConfig, t);
+  const payload = await buildStatsPayload(state, guild, client, guildConfig, t, dates);
   return { update: { ...containerEdit(payload.embed, payload.rows), files: payload.files }, chartUpgrade: payload.chartUpgrade };
 }
 
@@ -89,7 +93,7 @@ export async function handleStatsInteraction(
 
     // A newer view of this message makes any GIF still rendering for an older one stale.
     const isCurrent = claimMessageView(interaction.message.id);
-    const { update, chartUpgrade } = await buildStatsUpdate(nextState, interaction.guild, interaction.client, guildConfig, t);
+    const { update, chartUpgrade } = await buildStatsUpdate(nextState, interaction.guild, interaction.client, guildConfig, t, datePrefsFor(interaction.user.id, interaction.locale));
     await interaction.update(update);
     // An animated leaderboard: the still is up, the GIF replaces it when ready.
     if (chartUpgrade) {

@@ -18,7 +18,8 @@ source of truth; Dreamliner keeps what roles can't (when someone joined the team
 - **Activity and quotas**: per period (weekly, biweekly or monthly, UTC): time on shift, mod actions
   (cases they opened), tickets closed, messages in staff channels and voice time. Each rank can require
   any of these; a member on leave for at least half the period is excused. Members inactive for
-  `inactivity_days` get one alert per inactive streak.
+  `inactivity_days` get one alert per inactive streak. The alert pings `inactivity_ping_role_id` (or the
+  manager roles); turn `inactivity_ping` off to keep the alert but post it without a ping.
 - **Roster**: one auto-updating message listing every rank and who's on duty, with Clock in, Break and
   Clock out buttons, plus a **Web kiosk** link button when the kiosk is on.
 - **Web clock-in kiosk**: a page on the website (`/kiosk/<guildId>`) where staff sign in with Discord
@@ -137,6 +138,8 @@ plugins:
         week_start: monday         # monday | sunday
         staff_channel_ids: []      # empty = staff messages aren't counted
         inactivity_days: 7         # 0 = off
+        inactivity_ping: true      # false posts inactivity alerts without pinging anyone
+        inactivity_ping_role_id: null  # null = the manager roles
         report_channel_id: null
         scheduled_reports: false   # Premium
         points_mode: false         # Premium

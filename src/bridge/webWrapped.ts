@@ -13,6 +13,7 @@ import { resolveWrappedAccess, wrappedWindow, type WrappedWindow } from "../core
 import { getLogger } from "../core/logger.js";
 import { cachedSwr } from "./responseCache.js";
 import { isDashboardSuperuser } from "./superuser.js";
+import { isGuildGhosted } from "../core/privacy/guildGhostMode.js";
 
 const HOUR = 60 * 60_000;
 
@@ -68,5 +69,18 @@ export async function getWrappedForWeb(client: Client, userId: string, rawYear: 
       log.warn("Couldn't record a Wrapped view:", error instanceof Error ? error.message : error);
     }
   }
-  return { ok: true, status: "open", preview: access.preview, window, wrapped };
+  return { ok: true, status: "open", preview: access.preview, window, wrapped: markGhostedServers(wrapped) };
+}
+
+/**
+ * The deck is the user's own, so it keeps every server's name. Servers in Server Ghost Mode are
+ * marked (at serve time, so a change applies to cached decks too) and the website's shareable card
+ * leaves their name and icon out.
+ */
+function markGhostedServers(wrapped: WrappedPayload): WrappedPayload {
+  if (!wrapped.servers) return wrapped;
+  return {
+    ...wrapped,
+    servers: { ...wrapped.servers, top: wrapped.servers.top.map((server) => ({ ...server, ghostMode: isGuildGhosted(server.id) })) },
+  };
 }

@@ -1380,6 +1380,8 @@ plugins:
         week_start: monday
         staff_channel_ids: []
         inactivity_days: 7
+        inactivity_ping: true
+        inactivity_ping_role_id: null
         report_channel_id: null
         scheduled_reports: false
         points_mode: false

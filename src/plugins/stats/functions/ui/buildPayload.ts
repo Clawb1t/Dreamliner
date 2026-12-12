@@ -8,6 +8,7 @@ import {
   type Guild,
   type MessageActionRowComponentBuilder,
 } from "discord.js";
+import { DEFAULT_DATE_PREFS, type DatePrefs } from "../../../../core/dates/format.js";
 import type { GuildConfig } from "../../../../config/schemas/guild.js";
 import { getGlobalLeaderboardUrl } from "../../../../core/docsUrl.js";
 import { containerEdit, type ContainerPayload } from "../../../../core/responses.js";
@@ -409,6 +410,7 @@ export async function buildStatsPayload(
   client: Client,
   guildConfig: GuildConfig,
   t: Translator = defaultTranslator,
+  dates: DatePrefs = DEFAULT_DATE_PREFS,
 ): Promise<{
   embed: ResultContainer;
   files: AttachmentBuilder[];
@@ -424,7 +426,7 @@ export async function buildStatsPayload(
   let caption = "";
   let animateChart: (() => Promise<Buffer | null>) | undefined;
   if (cat.charts > 0) {
-    const chart = await renderStatsChart(normalized, guild, t);
+    const chart = await renderStatsChart(normalized, guild, t, dates);
     chartBuffer = chart.buffer;
     caption = chart.caption;
     animateChart = chart.animate;

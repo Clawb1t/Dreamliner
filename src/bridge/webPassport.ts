@@ -1,4 +1,5 @@
 import { PermissionFlagsBits, type Client, type Guild, type Role } from "discord.js";
+import { isGuildGhosted } from "../core/privacy/guildGhostMode.js";
 import { configManager } from "../config/manager.js";
 import { renderTemplate } from "../core/templates.js";
 import { getPassportConfig, isPassportEnabled } from "../plugins/passport/functions/loadConfig.js";
@@ -52,6 +53,7 @@ export type PassportPagePayload = {
     icon: string | null;
     banner: string | null;
     memberCount: number;
+    ghostMode: boolean;
   };
   theme: { accentColor: string };
   altDetectionEnabled: boolean;
@@ -175,6 +177,8 @@ export async function buildPassportPagePayload(
       icon: guild.icon,
       banner: guild.banner,
       memberCount: guild.memberCount,
+      // Server Ghost Mode: the website keeps the page out of search and link previews.
+      ghostMode: isGuildGhosted(guild.id),
     },
     theme: { accentColor },
     altDetectionEnabled: config.alt_detection,

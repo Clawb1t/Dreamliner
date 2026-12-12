@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { getGuildGhostState, ghostedGuildIds, guildVisibleTo, onGuildGhostModeChange, setGuildGhostMode } from "../core/privacy/guildGhostMode.js";
 import { GLOBAL_BOARD_IDS, GUILD_BOARD_IDS, clampBoardLimit, markBoardsStale, serveGlobalBoard, serveGuildBoard, startLeaderboardWarmer, type GlobalBoardId, type GuildBoardId } from "./leaderboardCache.js";
 import { fetchMemberCached } from "./people.js";
 import { validateGuildTargets } from "../core/guildChannel.js";
@@ -51,6 +52,10 @@ export type BridgeGuildSnapshot = {
   /** ISO timestamp of when the guild's current subscription started, null if inactive/unknown —
    *  powers the One badge's "subscribed for X" tooltip on the dashboard sidebar/server picker. */
   oneActiveSince: string | null;
+  /** Server Ghost Mode: the website must not show this server to non-members. */
+  ghostMode: boolean;
+  /** With ghostMode, whether signed-in members may still see it. */
+  ghostMembersCanView: boolean;
 };
 
 export type BridgeStatusPayload = {
@@ -98,6 +103,7 @@ async function guildSnapshot(client: Client): Promise<BridgeGuildSnapshot[]> {
   const { listActiveOneGuildsSince } = await import("./dreamlinerOne.js");
   const oneSince = await listActiveOneGuildsSince();
   const guilds = [...client.guilds.cache.values()];
+  const ghosted = ghostedGuildIds();
   const snapshot = guilds.map((guild) => {
     const cachedOwner = guild.members.cache.get(guild.ownerId);
     if (cachedOwner && !ownerInfo.has(guild.ownerId)) {
@@ -120,6 +126,8 @@ async function guildSnapshot(client: Client): Promise<BridgeGuildSnapshot[]> {
       memberCount: guild.memberCount,
       oneActive: oneSince.has(guild.id),
       oneActiveSince: oneSince.get(guild.id) ?? null,
+      ghostMode: ghosted.has(guild.id),
+      ghostMembersCanView: ghosted.has(guild.id) ? getGuildGhostState(guild.id).membersCanView : true,
     };
   });
   void fillOwnerInfo(client);
@@ -203,6 +211,17 @@ function invalidatePublicProfileCaches(userId: string): void {
   // pick up the change (accent colour, badges, totals) while the current copy keeps being served.
   markBoardsStale();
   dropCached("stats:global:");
+}
+
+/** Drops every cached public view that can name one server (Server Ghost Mode changes). */
+function invalidateGuildPublicCaches(guildId: string): void {
+  dropCached(`public-guild-home:${guildId}`);
+  // Profile server lists are cached per (user, viewer); any of them can include this server.
+  for (const prefix of ["pp:", "pp-servers:"]) dropCached(prefix);
+  dropCached("stats:global:");
+  dropCached("showcase-servers");
+  dropCached("bridge-status");
+  markBoardsStale(`leaderboard:guild:${guildId}:`);
 }
 
 function sendBinary(
@@ -441,6 +460,8 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
 
   // Ghost Mode on/off or an allow list change: nothing cached may keep showing the old view.
   onGhostModeChange((userId) => invalidatePublicProfileCaches(userId));
+  // Server Ghost Mode on/off: its page, boards and every profile/stats view naming it.
+  onGuildGhostModeChange((guildId) => invalidateGuildPublicCaches(guildId));
 
   // Website notifications: how the feed sees servers and members (built once, on first use).
   let notifDeps: import("./siteNotifications.js").NotificationDeps | null = null;
@@ -961,6 +982,27 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             return;
           }
           sendJson(res, 200, { ok: true });
+          return;
+        }
+
+        // Date and time format (website Settings > Language & region), so the bot's replies match.
+        const dateFormatMatch = /^\/bridge\/users\/(\d{15,22})\/date-format$/.exec(url.pathname);
+        if (dateFormatMatch && (req.method === "GET" || req.method === "PUT")) {
+          const { getUserDateFormat, setUserDateFormat } = await import("../core/dates/userDateFormat.js");
+          if (req.method === "GET") {
+            sendJson(res, 200, { ok: true, ...getUserDateFormat(dateFormatMatch[1]!) });
+            return;
+          }
+          let body: { order?: unknown; clock?: unknown };
+          try {
+            body = JSON.parse((await readBody(req)) || "{}") as typeof body;
+          } catch {
+            sendJson(res, 400, { error: "Invalid JSON body" });
+            return;
+          }
+          const order = body.order === "dmy" || body.order === "mdy" || body.order === "ymd" ? body.order : null;
+          const clock = body.clock === "12h" || body.clock === "24h" ? body.clock : null;
+          sendJson(res, 200, { ok: true, ...setUserDateFormat(dateFormatMatch[1]!, { order, clock }) });
           return;
         }
 
@@ -2050,6 +2092,43 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             sendJson(res, result.status, result.body);
             return;
           }
+        }
+
+        // Server Ghost Mode (core/privacy/guildGhostMode.ts): Manage Server or above.
+        const guildGhostMatch = /^\/bridge\/guilds\/(\d{15,22})\/ghost-mode$/.exec(url.pathname);
+        if (guildGhostMatch) {
+          const ghostGuild = client.guilds.cache.get(guildGhostMatch[1]!);
+          if (!ghostGuild) {
+            sendJson(res, 404, { error: "Guild not found (bot is not in that server)." });
+            return;
+          }
+          const method = req.method ?? "GET";
+          const body = method === "PUT" ? (JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>) : {};
+          const actorId = String(url.searchParams.get("userId") ?? body.userId ?? "").trim();
+          if (!/^\d{15,22}$/.test(actorId) || !(await memberCanManage(ghostGuild, actorId))) {
+            sendJson(res, 403, { error: "You need Manage Server to change this." });
+            return;
+          }
+          if (method === "GET") {
+            sendJson(res, 200, { ok: true, state: getGuildGhostState(ghostGuild.id) });
+            return;
+          }
+          if (method === "PUT") {
+            if (typeof body.enabled !== "boolean" || (body.membersCanView !== undefined && typeof body.membersCanView !== "boolean")) {
+              sendJson(res, 400, { error: "enabled must be true or false." });
+              return;
+            }
+            const state = setGuildGhostMode(
+              ghostGuild.id,
+              { enabled: body.enabled, membersCanView: body.membersCanView as boolean | undefined },
+              actorId,
+            );
+            log.info(`Server Ghost Mode ${state.enabled ? "on" : "off"} in ${ghostGuild.id} by ${actorId}`);
+            sendJson(res, 200, { ok: true, state });
+            return;
+          }
+          sendJson(res, 405, { error: "Method not allowed" });
+          return;
         }
 
         if (deleteDataMatch && req.method === "GET") {
@@ -7975,6 +8054,11 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             sendJson(res, 405, { error: "Method not allowed" });
             return;
           }
+          // Server Ghost Mode: only signed-in members (when allowed) see the board.
+          if (!(await guildVisibleTo(client, guild.id, profileViewerId(url)))) {
+            sendJson(res, 404, { error: "This server is private.", ghostMode: true });
+            return;
+          }
           const board = publicLeaderboardMatch ? "messages" : publicVoiceLeaderboardMatch ? "voice" : publicBoardMatch![2]!;
           if (!(GUILD_BOARD_IDS as readonly string[]).includes(board)) {
             sendJson(res, 404, { error: "Unknown leaderboard" });
@@ -7988,6 +8072,11 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         if (publicGuildMatch) {
           if (req.method !== "GET") {
             sendJson(res, 405, { error: "Method not allowed" });
+            return;
+          }
+          // Server Ghost Mode: only signed-in members (when allowed) see the page.
+          if (!(await guildVisibleTo(client, guild.id, profileViewerId(url)))) {
+            sendJson(res, 404, { error: "This server is private.", ghostMode: true });
             return;
           }
           const { buildPublicGuildHome } = await import("./publicGuild.js");

@@ -667,6 +667,12 @@ export async function deleteUserPersonalData(userId: string): Promise<DeleteUser
     db.delete(ghostModeAllowlist).where(eq(ghostModeAllowlist.userId, userId)).returning(),
   );
   await wipe("dashboard_pins", db.delete(dashboardPins).where(eq(dashboardPins.userId, userId)).returning());
+  // Date and time format chosen on the website (Settings > Language & region).
+  {
+    const { userDateFormats } = await import("../db/schema.js");
+    await wipe("date_format", db.delete(userDateFormats).where(eq(userDateFormats.userId, userId)).returning());
+    (await import("../core/dates/userDateFormat.js")).forgetUserDateFormat(userId);
+  }
   const { deleteUserInviteData } = await import("../plugins/invite_tracker/functions/store.js");
   deleted.invite_tracker = deleteUserInviteData(userId);
   const { deleteUserTeamData } = await import("../plugins/team_control/functions/store.js");

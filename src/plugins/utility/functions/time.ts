@@ -1,4 +1,6 @@
 import * as chrono from "chrono-node";
+import { formatDateFor, type DatePrefs } from "../../../core/dates/format.js";
+import { datePrefsFor } from "../../../core/dates/userDateFormat.js";
 import type { AutocompleteInteraction } from "discord.js";
 import type { Translator } from "../../../i18n/index.js";
 
@@ -196,31 +198,14 @@ export function discordTimestamp(date: Date, style: DiscordTimestampStyle): stri
 
 // ---- Autocomplete -----------------------------------------------------
 
-function formatAbsoluteHuman(date: Date, tz: ResolvedTimezone): string {
-  if (tz.iana) {
-    return new Intl.DateTimeFormat("en-US", {
-      timeZone: tz.iana,
-      weekday: "short",
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(date);
-  }
+/** The preview's absolute time in the person's order and clock (core/dates). */
+function formatAbsoluteHuman(date: Date, tz: ResolvedTimezone, prefs: DatePrefs): string {
+  const options: Intl.DateTimeFormatOptions = { weekday: "short", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+  if (tz.iana) return formatDateFor(date, { ...options, timeZone: tz.iana }, prefs);
   // A bare fixed offset (e.g. "GMT+5") isn't a valid Intl timeZone — shift the instant by the
   // offset by hand, then format the shifted instant as UTC to display those wall-clock fields.
   const shifted = new Date(date.getTime() + tz.offsetMinutes * 60_000);
-  const formatted = new Intl.DateTimeFormat("en-US", {
-    timeZone: "UTC",
-    weekday: "short",
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(shifted);
-  return `${formatted} ${tz.label}`;
+  return `${formatDateFor(shifted, { ...options, timeZone: "UTC" }, prefs)} ${tz.label}`;
 }
 
 const RELATIVE_FORMAT = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
@@ -245,8 +230,8 @@ function formatRelativeHuman(date: Date, now: Date): string {
   return "now";
 }
 
-function previewChoice(phrase: string, date: Date, tz: ResolvedTimezone, now: Date): { name: string; value: string } {
-  const name = `${phrase} → ${formatAbsoluteHuman(date, tz)} (${formatRelativeHuman(date, now)})`;
+function previewChoice(phrase: string, date: Date, tz: ResolvedTimezone, now: Date, prefs: DatePrefs): { name: string; value: string } {
+  const name = `${phrase} → ${formatAbsoluteHuman(date, tz, prefs)} (${formatRelativeHuman(date, now)})`;
   return { name: name.slice(0, 100), value: phrase.slice(0, 100) };
 }
 
@@ -286,12 +271,14 @@ export function buildTimeAutocomplete(
   query: string,
   timezoneRaw: string | null | undefined,
   now: Date = new Date(),
+  /** The person typing (core/dates); defaults to month-first with a 12-hour clock. */
+  prefs: DatePrefs = { order: "mdy", clock: "12h" },
 ): { name: string; value: string }[] {
   const tz = resolveTimezoneInput(timezoneRaw, now) ?? { offsetMinutes: 0, label: "UTC", iana: "UTC" };
   const trimmed = query.trim();
 
   if (!trimmed) {
-    return PRESETS.map(({ phrase, ms }) => previewChoice(phrase, new Date(now.getTime() + ms), tz, now));
+    return PRESETS.map(({ phrase, ms }) => previewChoice(phrase, new Date(now.getTime() + ms), tz, now, prefs));
   }
 
   const bareNumber = /^\d{1,4}$/.exec(trimmed);
@@ -299,21 +286,21 @@ export function buildTimeAutocomplete(
     const n = Number(bareNumber[0]);
     const choices: { name: string; value: string }[] = [];
     for (const { unit, ms } of NUMBER_UNITS) {
-      choices.push(previewChoice(`in ${n} ${unit}`, new Date(now.getTime() + n * ms), tz, now));
-      choices.push(previewChoice(`${n} ${unit} ago`, new Date(now.getTime() - n * ms), tz, now));
+      choices.push(previewChoice(`in ${n} ${unit}`, new Date(now.getTime() + n * ms), tz, now, prefs));
+      choices.push(previewChoice(`${n} ${unit} ago`, new Date(now.getTime() - n * ms), tz, now, prefs));
     }
     return choices;
   }
 
   const parsed = parseWhenInput(trimmed, tz, now);
   if (parsed) {
-    return [previewChoice(trimmed, parsed.date, tz, now)];
+    return [previewChoice(trimmed, parsed.date, tz, now, prefs)];
   }
 
   const examples: { name: string; value: string }[] = [];
   for (const example of EXAMPLE_PHRASES) {
     const result = parseWhenInput(example, tz, now);
-    if (result) examples.push(previewChoice(example, result.date, tz, now));
+    if (result) examples.push(previewChoice(example, result.date, tz, now, prefs));
   }
   return examples;
 }
@@ -325,6 +312,6 @@ export async function handleTimeAutocomplete(interaction: AutocompleteInteractio
     return;
   }
   const timezoneRaw = interaction.options.getString("timezone");
-  const choices = buildTimeAutocomplete(String(focused.value ?? ""), timezoneRaw);
+  const choices = buildTimeAutocomplete(String(focused.value ?? ""), timezoneRaw, new Date(), datePrefsFor(interaction.user.id, interaction.locale));
   await interaction.respond(choices);
 }

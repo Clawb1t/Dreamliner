@@ -93,6 +93,8 @@ export function teamControlConfigSchema(): Record<string, unknown> {
         week_start: nullable(oneOf(TEAM_WEEK_STARTS)),
         staff_channel_ids: nullable(idArray("text_channel")),
         inactivity_days: nullable(int()),
+        inactivity_ping: nullable(bool()),
+        inactivity_ping_role_id: nullable(idOrEmpty("role")),
         report_channel_id: nullable(idOrEmpty("text_channel")),
       }),
     ),
@@ -187,7 +189,7 @@ export function validateTeamControlConfig(config: Record<string, unknown>, ctx: 
     ["shifts", [["duty_role_id", "role"], ["log_channel_id", "text_channel"]]],
     ["leave", [["loa_role_id", "role"], ["ra_role_id", "role"], ["request_channel_id", "text_channel"], ["ping_role_id", "role"]]],
     ["actions", [["log_channel_id", "text_channel"], ["announce_channel_id", "text_channel"], ["suspended_role_id", "role"]]],
-    ["activity", [["report_channel_id", "text_channel"]]],
+    ["activity", [["report_channel_id", "text_channel"], ["inactivity_ping_role_id", "role"]]],
     ["roster", [["channel_id", "text_channel"]]],
     ["onboarding", [["review_channel_id", "text_channel"]]],
   ];
@@ -306,7 +308,8 @@ export const teamControlWizard: AiWizardDefinition = {
     "the default is notifying managers at 3 strikes).\n" +
     "- activity: enabled, period weekly|biweekly|monthly, week_start monday|sunday, staff_channel_ids (channels " +
     "whose messages count toward the messages quota), inactivity_days (0-60, alert after this many quiet days, " +
-    "0 = off), report_channel_id.\n" +
+    "0 = off), inactivity_ping (false posts inactivity alerts without pinging anyone), inactivity_ping_role_id " +
+    "(role pinged for inactivity alerts, \"\" for the manager roles), report_channel_id.\n" +
     "- roster: enabled, channel_id, title (max 100 characters).\n" +
     `- onboarding: enabled, checklist (null to keep, or up to ${MAX_CHECKLIST} items of { id slug, label max 80, ` +
     "description max 200 or \"\" }), trial_rank_id (the id of the rank new staff are on trial at, from your " +

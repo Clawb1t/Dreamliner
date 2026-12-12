@@ -5,7 +5,8 @@ import {
   renderPieChart,
   renderWeekdayChart,
 } from "../charts.js";
-import { formatStatsWindowLong, getFilledChannelDailyStats, getFilledDailyStats, getFilledUserDailyStats, shortDateLabel } from "../daily.js";
+import { formatStatsWindowLong, getFilledChannelDailyStats, getFilledDailyStats, getFilledUserDailyStats } from "../daily.js";
+import { DEFAULT_DATE_PREFS, formatChartDay, type DatePrefs } from "../../../../core/dates/format.js";
 import { getFilledDailyActiveUsers } from "../queries.js";
 import {
   renderAllTimeUsersLeaderboard,
@@ -31,7 +32,10 @@ export async function renderStatsChart(
   state: StatsState,
   guild: Guild,
   t: Translator = defaultTranslator,
+  datePrefs: DatePrefs = DEFAULT_DATE_PREFS,
 ): Promise<{ buffer: Buffer | null; caption: string; animate?: () => Promise<Buffer | null> }> {
+  // Axis labels in the viewer's order (9/12 or 12/9).
+  const shortDateLabel = (iso: string) => formatChartDay(iso, datePrefs);
   const guildId = guild.id;
   const { days, category, chartPage } = state;
   const WEEKDAY_LABELS = weekdayLabels(t);

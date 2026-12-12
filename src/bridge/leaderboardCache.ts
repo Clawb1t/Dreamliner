@@ -28,6 +28,7 @@ import { getDb } from "../db/client.js";
 import { leaderboardCache } from "../db/schema.js";
 import { getLogger } from "../core/logger.js";
 import { listHiddenFromLeaderboards } from "../core/privacy/ghostMode.js";
+import { isGuildGhosted } from "../core/privacy/guildGhostMode.js";
 
 const log = getLogger("leaderboards");
 
@@ -360,7 +361,8 @@ export async function warmLeaderboards(client: Client): Promise<void> {
   }
   for (const guildId of guildsToWarm()) {
     const guild = client.guilds.cache.get(guildId);
-    if (!guild) continue;
+    // Server Ghost Mode: its board only builds when a member opens it.
+    if (!guild || isGuildGhosted(guildId)) continue;
     for (const board of GUILD_BOARD_IDS) {
       const key = leaderboardKeys.guild(guildId, board);
       const entry = getBoardEntry(key);

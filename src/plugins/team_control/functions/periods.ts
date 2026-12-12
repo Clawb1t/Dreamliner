@@ -51,20 +51,21 @@ export function periodRange(kind: TeamPeriodKind, weekStart: TeamWeekStart, whic
   return { kind, start: new Date(start), end: new Date(end) };
 }
 
-function shortDate(ms: number): string {
+function shortDate(ms: number, order: "dmy" | "mdy" | "ymd"): string {
   const d = new Date(ms);
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  return order === "mdy" ? `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}` : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
-/** "Week of Nov 2", "Nov 2 – Nov 15", "November 2026". */
-export function periodLabel(range: PeriodRange): string {
+/** "Week of Nov 2", "Nov 2 – Nov 15", "November 2026". Replies pass the reader's order (core/dates):
+ *  day-first readers get "Week of 2 Nov". Shared posts keep the month first. */
+export function periodLabel(range: PeriodRange, order: "dmy" | "mdy" | "ymd" = "mdy"): string {
   const start = range.start.getTime();
   if (range.kind === "monthly") {
     const d = new Date(start);
     return `${MONTHS_LONG[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
   }
-  if (range.kind === "weekly") return `Week of ${shortDate(start)}`;
-  return `${shortDate(start)} – ${shortDate(range.end.getTime() - DAY_MS)}`;
+  if (range.kind === "weekly") return `Week of ${shortDate(start, order)}`;
+  return `${shortDate(start, order)} – ${shortDate(range.end.getTime() - DAY_MS, order)}`;
 }
 
 export function toTeamPeriod(range: PeriodRange): TeamPeriod {

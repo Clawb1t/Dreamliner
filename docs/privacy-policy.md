@@ -106,7 +106,7 @@ Impersonation Detection's watchlist and identity comparisons are scoped to the i
 
 When you sign in to the dashboard, we use Discord's OAuth2 login flow to receive your Discord user ID, username, avatar, and the list of servers you belong to (so we can show you servers you can manage). We do not request or receive your Discord password, email address, or payment methods through this flow.
 
-The dashboard uses a session cookie to keep you signed in. This is functionally necessary for the dashboard to work and is not used for cross-site advertising tracking.
+The dashboard uses a session cookie to keep you signed in. This is functionally necessary for the dashboard to work and is not used for cross-site advertising tracking. The website also keeps a few preference cookies in your browser, such as your theme, language, date and time format, and timezone. To pick a sensible date format the first time you visit, the site reads the country your connection comes from, as reported by our hosting provider; only the country is used, it is not stored on our servers, and you can choose a format yourself in Settings > Language & region.
 
 Like essentially any web server, dreamliner.site's infrastructure incidentally logs standard request metadata (IP address, user agent, timestamps, and requested paths) for security, abuse prevention, and troubleshooting. These operational logs are not used to build advertising profiles.
 

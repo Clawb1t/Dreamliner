@@ -1,4 +1,5 @@
 import { loadImageSafe } from "../../../core/safeImage.js";
+import { DEFAULT_DATE_PREFS, formatDayMonth, formatShortDate, type DatePrefs } from "../../../core/dates/format.js";
 import { isErasurePending } from "../../../core/dataDeletion/accountErasure.js";
 import { createCanvas, type Canvas, type Image, type SKRSContext2D } from "@napi-rs/canvas";
 import type { Client, User } from "discord.js";
@@ -87,6 +88,8 @@ export type ProfileCardBadge = {
 };
 
 export type ProfileCardData = {
+  /** The viewer's date order (core/dates): "21 Jan 2017" or "Jan 21, 2017". Default day first. */
+  datePrefs?: DatePrefs;
   displayName: string;
   username: string;
   avatarURL: string | null;
@@ -206,14 +209,11 @@ function ellipsize(ctx: SKRSContext2D, text: string, maxWidth: number): string {
   return truncateToFit(text, (candidate) => ctx.measureText(candidate).width <= maxWidth);
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** "21 Jan 2017" (UTC), the date style of Discord's "Member Since". Null for a missing/bad date. */
-export function formatProfileDate(value: Date | string | null | undefined): string | null {
+/** "21 Jan 2017" or "Jan 21, 2017" (UTC, the viewer's order), the date style of Discord's "Member
+ *  Since". Null for a missing/bad date. */
+export function formatProfileDate(value: Date | string | null | undefined, prefs: DatePrefs = DEFAULT_DATE_PREFS): string | null {
   if (!value) return null;
-  const date = typeof value === "string" ? new Date(value) : value;
-  if (Number.isNaN(date.getTime())) return null;
-  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+  return formatShortDate(value, prefs) || null;
 }
 
 /** A Discord avatar decoration URL as a static PNG at `size` (passthrough=false: no animation). */
@@ -713,8 +713,8 @@ async function composeProfileCard(
   };
 
   // Like Discord's "Member Since": the Discord account, then when Dreamliner first saw them.
-  const created = formatProfileDate(data.accountCreatedAt ?? null);
-  const firstSeen = formatProfileDate(data.firstSeenAt ?? null);
+  const created = formatProfileDate(data.accountCreatedAt ?? null, data.datePrefs);
+  const firstSeen = formatProfileDate(data.firstSeenAt ?? null, data.datePrefs);
   if (created || firstSeen) {
     addSection("Member since", sectionRowH, (top) => {
       const centerY = top + sectionRowH / 2;
@@ -747,7 +747,7 @@ async function composeProfileCard(
       rowText(contentX + 23, centerY, seen.active ? "Active now" : formatAgo(Math.max(0, now.getTime() - data.lastActiveAt!.getTime())));
     });
   }
-  const oneSince = formatProfileDate(data.oneSince ?? null);
+  const oneSince = formatProfileDate(data.oneSince ?? null, data.datePrefs);
   if (oneSince) {
     addSection("Premium", sectionRowH, (top) => {
       const centerY = top + sectionRowH / 2;
@@ -1025,7 +1025,7 @@ async function composeProfileCard(
           const endDate = new Date(now.getTime() - (stats.asOf ? 86_400_000 : 0));
           const dayLabel = (index: number) => {
             const date = new Date(endDate.getTime() - (days.length - 1 - index) * 86_400_000);
-            return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
+            return formatDayMonth(date, data.datePrefs ?? DEFAULT_DATE_PREFS);
           };
           const axisY = barsTop + barsH + 10;
           ctx.font = siteFont(500, 10.5);
@@ -1120,7 +1120,7 @@ async function composeProfileCard(
           ctx.drawImage(icon.draw, x + 10, centerY - art / 2, art, art);
           const textX = x + 10 + art + 10;
           const textW = colW - (textX - x) - 10;
-          const since = formatProfileDate(icon.data.since ?? null);
+          const since = formatProfileDate(icon.data.since ?? null, data.datePrefs);
           const sub = icon.data.tierName ?? (since ? `Since ${since}` : null);
           ctx.textBaseline = "middle";
           ctx.font = siteFont(650, 12.5);
@@ -1516,7 +1516,12 @@ export type ProfileCardResult =
   | { ok: false; reason: "private"; displayName: string };
 
 /** Everything the site's profile hero shows, for one user, rendered as the /profile card. */
-export async function renderUserProfileCard(client: Client, user: User, viewerId: string): Promise<ProfileCardResult> {
+export async function renderUserProfileCard(
+  client: Client,
+  user: User,
+  viewerId: string,
+  datePrefs: DatePrefs = DEFAULT_DATE_PREFS,
+): Promise<ProfileCardResult> {
   // Banners aren't on cached users: a forced fetch is needed to see one.
   const fetched = await withTimeout("user fetch", 4_000, client.users.fetch(user.id, { force: true }), user);
   const displayName = fetched.globalName ?? fetched.username;
@@ -1618,6 +1623,7 @@ export async function renderUserProfileCard(client: Client, user: User, viewerId
     stats: summary,
     // Fixed, so the GIF version (rendered moments later) says the same "last seen".
     now: new Date(),
+    datePrefs,
   };
   const buffer = await renderProfileCard(cardData);
   const background = cardData.cosmetics?.background;

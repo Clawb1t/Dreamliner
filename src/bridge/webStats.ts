@@ -81,6 +81,7 @@ import {
   getGuildMessageCount,
 } from "../plugins/utility/functions/messageCounts.js";
 import { globalMessageCountFor } from "../core/privacy/crossServer.js";
+import { isGuildGhosted } from "../core/privacy/guildGhostMode.js";
 
 /** Rows in the stats pages' top-people lists, and how many ranked users are fetched to fill them
  *  (Ghost Mode and unresolvable users are skipped, see resolveTopPeople in leaderboards.ts). */
@@ -158,7 +159,8 @@ function resolveChannels(
 }
 
 /** Global top channels for the public stats page: only channels an ordinary member of that server
- *  can see (@everyone or a Passport-verified role), so private and staff channels never show. */
+ *  can see (@everyone or a Passport-verified role), so private and staff channels never show, and
+ *  never a server in Server Ghost Mode. */
 async function resolveGlobalChannels(
   client: Client,
   entries: Array<{ channelId: string; guildId: string; count: number }>,
@@ -171,6 +173,7 @@ async function resolveGlobalChannels(
     if (visible.length >= limit) break;
     const channel = client.channels.cache.get(entry.channelId);
     const guild = client.guilds.cache.get(entry.guildId);
+    if (isGuildGhosted(entry.guildId)) continue;
     if (!channel || !guild || !("guild" in channel) || !("name" in channel) || typeof channel.name !== "string") continue;
     if (!(await isPublic(guild, channel))) continue;
     visible.push({ entry, channelName: `#${channel.name}`, guildName: guild.name });

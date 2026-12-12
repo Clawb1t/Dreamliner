@@ -13,6 +13,7 @@ import {
   type GuildMember,
   type MessageActionRowComponentBuilder,
 } from "discord.js";
+import { datePrefsFor } from "../../core/dates/userDateFormat.js";
 import { getTeamKioskUrl, siteLinkRow } from "../../core/docsUrl.js";
 import { embedField, type ResultContainer } from "../../core/embeds.js";
 import { hasPermission } from "../../core/permissionRoles.js";
@@ -303,7 +304,7 @@ export const teamControlCommands: SlashCommandDefinition[] = [
           const lines = members.map((m, i) => `${medals[i] ?? `**${i + 1}.**`} <@${m.userId}> · ${formatMinutes(m.metrics.shiftMinutes)}`);
           await replyCard(
             ctx,
-            teamCard(ctx.client, guildConfig, t("team_control.leaderboardTitle", "Shift leaderboard · {period}", { period: periodLabel(range) }), lines.join("\n") || t("team_control.noShifts", "No shifts yet this period.")),
+            teamCard(ctx.client, guildConfig, t("team_control.leaderboardTitle", "Shift leaderboard · {period}", { period: periodLabel(range, datePrefsFor(ctx.interaction.user.id, ctx.interaction.locale).order) }), lines.join("\n") || t("team_control.noShifts", "No shifts yet this period.")),
             ctx.ephemeral,
           );
           return;
@@ -606,7 +607,7 @@ export const teamControlCommands: SlashCommandDefinition[] = [
         fields.push(embedField("Quota", quotaText(summary)));
         await replyCard(
           ctx,
-          teamCard(ctx.client, guildConfig, t("team_control.activityTitle", "Activity · {period}", { period: periodLabel(range) }), `<@${target.id}>`, { fields }),
+          teamCard(ctx.client, guildConfig, t("team_control.activityTitle", "Activity · {period}", { period: periodLabel(range, datePrefsFor(ctx.interaction.user.id, ctx.interaction.locale).order) }), `<@${target.id}>`, { fields }),
         );
         return;
       }

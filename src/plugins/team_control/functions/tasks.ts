@@ -2,7 +2,7 @@ import type { Client, Guild, Message } from "discord.js";
 import { getLogger } from "../../../core/logger.js";
 import { endSuspension } from "./actions.js";
 import { lastActivity } from "./activity.js";
-import { DAY_MS } from "./config.js";
+import { DAY_MS, inactivityPingRoles } from "./config.js";
 import { processDueLeave } from "./leave.js";
 import { loadTeamRuntime, shouldFullFetch, syncGuildTeam } from "./members.js";
 import { postTeamMessage, teamCard } from "./messages.js";
@@ -121,7 +121,7 @@ async function checkInactivity(client: Client, guild: Guild, config: NonNullable
       teamCard(client, guildConfig, "Inactive staff member", `<@${row.userId}> hasn't had a shift, mod action, closed ticket or staff message in **${days}** days (last activity <t:${Math.floor(lastAt / 1000)}:R>).`, {
         tone: "warning",
       }),
-      { pingRoleIds: config.manager_role_ids },
+      { pingRoleIds: inactivityPingRoles(config) },
     );
   }
 }
