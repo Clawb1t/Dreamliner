@@ -14,7 +14,8 @@ import { configManager } from "../../config/manager.js";
 import { getPluginSettings } from "../../core/permissionRoles.js";
 import { pluginEnabled } from "../../core/pluginCommand.js";
 import { recordUserMessage } from "./functions/messageCounts.js";
-import { handleExpandMessageLinks } from "./functions/expandMessageLinks.js";
+import { expandOptionsFrom, handleExpandMessageLinks } from "./functions/expandMessageLinks.js";
+import { channelInList } from "../../core/channelMatch.js";
 import { handleGiftLinks } from "./functions/oneGiftLinks.js";
 import { recordDeletedMessage } from "./functions/snipe.js";
 import { registerIntervalTask } from "../../core/scheduler.js";
@@ -22,6 +23,10 @@ import { sweepExpiredMessageContent } from "../../core/contentRetentionSweep.js"
 import { handleGlobalWatchdogMemberAdd } from "./functions/globalWatchdog.js";
 import { getLogger } from "../../core/logger.js";
 const log = getLogger("utility");
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
 
 export const utilityPlugin = definePlugin({
   name: "utility",
@@ -57,11 +62,7 @@ export const utilityPlugin = definePlugin({
 
         const pluginConfig = getPluginSettings(guildConfig, "utility");
         if (pluginConfig.expand_message_links !== false) {
-          const maxLength =
-            typeof pluginConfig.expand_message_links_max_length === "number"
-              ? pluginConfig.expand_message_links_max_length
-              : 0;
-          await handleExpandMessageLinks(msg, maxLength).catch(() => null);
+          await handleExpandMessageLinks(msg, expandOptionsFrom(pluginConfig)).catch(() => null);
         }
         // Premium gift links: a claim card (checks gift_link_embeds itself).
         await handleGiftLinks(msg, guildConfig).catch((err) => log.warn("Gift link card error:", err));
@@ -77,6 +78,8 @@ export const utilityPlugin = definePlugin({
         if (!msg.guild || msg.partial) return;
         const guildConfig = await configManager.getEffectiveConfig(msg.guild.id);
         if (!pluginEnabled(guildConfig, "utility")) return;
+        const pluginConfig = getPluginSettings(guildConfig, "utility");
+        if (channelInList(stringList(pluginConfig.snipe_ignored_channels), msg.channel)) return;
         recordDeletedMessage(msg);
       },
     },

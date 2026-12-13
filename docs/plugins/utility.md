@@ -47,6 +47,14 @@ The Utility plugin provides server management, search, info, message tools, voic
 | `jumbo_size` | `128` | Pixel size for `/jumbo` (max 2048) |
 | `autojoin_threads` | `true` | Bot auto-joins new threads |
 | `expand_message_links` | `true` | Paste a Discord message link to expand it in chat |
+| `expand_message_links_style` | `repost` | `repost` posts as the original author (webhook); `card` posts a compact quote card with a Jump to message button |
+| `expand_message_links_max_links` | `1` | How many links in one message are previewed (1-3) |
+| `expand_message_links_max_length` | `0` | Skip linked messages longer than this many characters (0 = no limit) |
+| `expand_message_links_other_servers` | `true` | Also preview links to other servers' messages the poster can read |
+| `expand_message_links_ignored_channels` | `[]` | Channels or categories where links aren't previewed |
+| `snipe_window_minutes` | `5` | How long `/snipe` works after a deletion (1-60) |
+| `snipe_ignored_channels` | `[]` | Channels or categories whose deleted messages are never kept |
+| `gift_link_embeds` | `true` | Claim card for Premium gift links |
 | `info_on_single_result` | `true` | `/search` shows user info when exactly one match |
 
 ---
@@ -316,4 +324,4 @@ When `expand_message_links` is enabled (default on), pasting a Discord message l
 - Message content, embeds, and attachments
 - Small “Message found by Dreamliner” footer with a jump link
 
-Requires **Manage Webhooks** for the bot in that channel. If webhooks are unavailable, Dreamliner falls back to a normal bot message. Toggle this in the dashboard under Utility plugin settings.
+Requires **Manage Webhooks** for the bot in that channel. If webhooks are unavailable, Dreamliner falls back to a normal bot message. Toggle this in the dashboard under Utility plugin settings. With `expand_message_links_style: card` no webhook is needed: Dreamliner posts a quote card (author, text, first image, channel and time) with a Jump to message button. Add `--silent` to the end of a message to skip previews for it.

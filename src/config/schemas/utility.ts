@@ -89,6 +89,38 @@ export const zUtilityConfig = z.strictObject({
     .describe(
       "Skip quoting a linked message if its content is longer than this many characters (0 = no limit).",
     ),
+  expand_message_links_style: z
+    .enum(["repost", "card"])
+    .default("repost")
+    .describe(
+      "repost: post the linked message as its author (name and avatar). card: a compact quote card from Dreamliner with a link back.",
+    ),
+  expand_message_links_max_links: z
+    .number()
+    .int()
+    .min(1)
+    .max(3)
+    .default(1)
+    .describe("How many message links in one message are previewed."),
+  expand_message_links_other_servers: z
+    .boolean()
+    .default(true)
+    .describe("Also preview links to messages in other servers (only ones the poster can read there)."),
+  expand_message_links_ignored_channels: z
+    .array(z.string())
+    .default([])
+    .describe("Channels or categories where message links are never previewed."),
+  snipe_window_minutes: z
+    .number()
+    .int()
+    .min(1)
+    .max(60)
+    .default(5)
+    .describe("How long after a deletion /snipe can still bring the message back, in minutes."),
+  snipe_ignored_channels: z
+    .array(z.string())
+    .default([])
+    .describe("Channels or categories where deleted messages are never kept for /snipe."),
   gift_link_embeds: z
     .boolean()
     .default(true)

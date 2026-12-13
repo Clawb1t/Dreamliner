@@ -18,17 +18,40 @@ import type { Translator } from "../../../i18n/index.js";
 const DREAMLINER_SITE = "https://dreamliner.site";
 const AUTO_TRANSLATE_MAX = 1900;
 
-function translateFooter(t: Translator): string {
-  return t(
-    "translation.footer",
-    "-# <:dreamlinerlogo:1536010087468892161> Translated with [Dreamliner](<{site}>)",
-    { site: DREAMLINER_SITE },
+export type AutoTranslateBlock = { to: string; text: string };
+
+export type AutoTranslateContentOptions = {
+  /** One block per target language. More than one is labelled with each language's flag. */
+  blocks: AutoTranslateBlock[];
+  /** The language the original was written in. */
+  from: string;
+  /** Link back to the original message. */
+  originalUrl?: string | null;
+};
+
+function translateFooter(t: Translator, options: AutoTranslateContentOptions): string {
+  const language = getLanguage(options.from).name;
+  const base = t(
+    "translation.footerFrom",
+    "-# <:dreamlinerlogo:1536010087468892161> Translated from {language} with [Dreamliner](<{site}>)",
+    { site: DREAMLINER_SITE, language },
   );
+  if (!options.originalUrl) return base;
+  return `${base} · ${t("translation.footerOriginal", "[Original](<{url}>)", { url: options.originalUrl })}`;
 }
 
-function buildAutoTranslateContent(t: Translator, translated: string): string {
-  const body = translated.trim().slice(0, AUTO_TRANSLATE_MAX);
-  return `${body}\n${translateFooter(t)}`;
+export function buildAutoTranslateContent(t: Translator, options: AutoTranslateContentOptions): string {
+  const footer = translateFooter(t, options);
+  const room = Math.max(200, AUTO_TRANSLATE_MAX - footer.length);
+  const blocks = options.blocks.filter((block) => block.text.trim());
+  if (blocks.length <= 1) {
+    return `${(blocks[0]?.text ?? "").trim().slice(0, room)}\n${footer}`;
+  }
+  const each = Math.floor(room / blocks.length) - 8;
+  const body = blocks
+    .map((block) => `${getLanguage(block.to).flag} ${block.text.trim().slice(0, each)}`)
+    .join("\n\n");
+  return `${body}\n${footer}`;
 }
 
 function clipLabel(text: string, max = 80): string {
@@ -119,12 +142,10 @@ export function buildTranslationPayload(
 /** Fallback bot reply when webhooks are unavailable. */
 export function buildAutoTranslatePayload(
   t: Translator,
-  options: {
-    translated: string;
-  },
+  options: AutoTranslateContentOptions,
 ): MessageCreateOptions {
   return {
-    content: buildAutoTranslateContent(t, options.translated),
+    content: buildAutoTranslateContent(t, options),
     flags: MessageFlags.SuppressNotifications,
     allowedMentions: { parse: [], repliedUser: false },
   };
@@ -133,17 +154,21 @@ export function buildAutoTranslatePayload(
 /** Webhook payload: Discord author avatar/name + silent plain text. */
 export function buildAutoTranslateWebhookPayload(
   t: Translator,
-  options: {
-    translated: string;
+  options: AutoTranslateContentOptions & {
     author: User;
+    /** The author's server nickname, when there is one. */
+    displayName?: string | null;
+    avatarUrl?: string | null;
+    threadId?: string;
   },
 ): WebhookMessageCreateOptions {
-  const name = (options.author.displayName || options.author.username).slice(0, 80);
+  const name = (options.displayName || options.author.displayName || options.author.username).slice(0, 80);
   return {
     username: name,
-    avatarURL: options.author.displayAvatarURL({ size: 256, extension: "png" }),
-    content: buildAutoTranslateContent(t, options.translated),
+    avatarURL: options.avatarUrl || options.author.displayAvatarURL({ size: 256, extension: "png" }),
+    content: buildAutoTranslateContent(t, options),
     flags: MessageFlags.SuppressNotifications,
     allowedMentions: { parse: [] },
+    ...(options.threadId ? { threadId: options.threadId } : {}),
   };
 }

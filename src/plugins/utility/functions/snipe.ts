@@ -21,10 +21,20 @@ export type SnipedMessage = {
   deletedAt: number;
 };
 
+/** Default window, and the longest a server can choose (`snipe_window_minutes`, 1-60). Entries are
+ *  kept for the longest window; each server's own window is applied when reading. */
 export const SNIPE_WINDOW_MS = 5 * 60_000;
+export const SNIPE_MAX_WINDOW_MS = 60 * 60_000;
 
 const lastDeletedByChannel = new Map<string, SnipedMessage>();
-const pruneSnipes = createPruner(lastDeletedByChannel, (entry, now) => now - entry.deletedAt > SNIPE_WINDOW_MS);
+const pruneSnipes = createPruner(lastDeletedByChannel, (entry, now) => now - entry.deletedAt > SNIPE_MAX_WINDOW_MS);
+
+/** A server's /snipe window in ms, from `snipe_window_minutes`. */
+export function snipeWindowMs(pluginConfig: Record<string, unknown>): number {
+  const minutes = Number(pluginConfig.snipe_window_minutes);
+  if (!Number.isFinite(minutes)) return SNIPE_WINDOW_MS;
+  return Math.min(60, Math.max(1, Math.round(minutes))) * 60_000;
+}
 
 /** Called from the utility plugin's MessageDelete listener. Only records messages discord.js
  *  already had fully cached (non-partial) — a partial carries no content, and there's no
@@ -50,10 +60,10 @@ export type SnipeResult =
 /** Nothing (`found: false`, no `lastDeletedAt`) if no message has ever been deleted in this
  *  channel since the bot last started. Still `found: false` but with `lastDeletedAt` set if
  *  the most recent deletion here is older than the snipe window. */
-export function getSnipe(channelId: string): SnipeResult {
+export function getSnipe(channelId: string, windowMs = SNIPE_WINDOW_MS): SnipeResult {
   const entry = lastDeletedByChannel.get(channelId);
   if (!entry) return { found: false };
-  if (Date.now() - entry.deletedAt > SNIPE_WINDOW_MS) {
+  if (Date.now() - entry.deletedAt > windowMs) {
     return { found: false, lastDeletedAt: entry.deletedAt };
   }
   return { found: true, message: entry };

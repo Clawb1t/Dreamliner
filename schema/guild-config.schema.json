@@ -569,6 +569,64 @@
                   "description": "Skip quoting a linked message if its content is longer than this many characters (0 = no limit).",
                   "title": "Expand Message Links Max Length"
                 },
+                "expand_message_links_style": {
+                  "type": "string",
+                  "enum": [
+                    "repost",
+                    "card"
+                  ],
+                  "default": "repost",
+                  "description": "repost: post the linked message as its author (name and avatar). card: a compact quote card from Dreamliner with a link back.",
+                  "title": "Expand Message Links Style"
+                },
+                "expand_message_links_max_links": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3,
+                  "default": 1,
+                  "description": "How many message links in one message are previewed.",
+                  "title": "Expand Message Links Max Links"
+                },
+                "expand_message_links_other_servers": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Also preview links to messages in other servers (only ones the poster can read there).",
+                  "title": "Expand Message Links Other Servers"
+                },
+                "expand_message_links_ignored_channels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "default": [],
+                  "description": "Channels or categories where message links are never previewed.",
+                  "title": "Expand Message Links Ignored Channels",
+                  "x-dreamliner": {
+                    "kind": "channel",
+                    "setup": "Enable Developer Mode in Discord (User Settings → Advanced), then right-click the channel → Copy Channel ID."
+                  }
+                },
+                "snipe_window_minutes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60,
+                  "default": 5,
+                  "description": "How long after a deletion /snipe can still bring the message back, in minutes.",
+                  "title": "Snipe Window Minutes"
+                },
+                "snipe_ignored_channels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "default": [],
+                  "description": "Channels or categories where deleted messages are never kept for /snipe.",
+                  "title": "Snipe Ignored Channels",
+                  "x-dreamliner": {
+                    "kind": "channel",
+                    "setup": "Enable Developer Mode in Discord (User Settings → Advanced), then right-click the channel → Copy Channel ID."
+                  }
+                },
                 "gift_link_embeds": {
                   "type": "boolean",
                   "default": true,
@@ -1233,6 +1291,12 @@
                 "autojoin_threads": true,
                 "expand_message_links": true,
                 "expand_message_links_max_length": 0,
+                "expand_message_links_style": "repost",
+                "expand_message_links_max_links": 1,
+                "expand_message_links_other_servers": true,
+                "expand_message_links_ignored_channels": [],
+                "snipe_window_minutes": 5,
+                "snipe_ignored_channels": [],
                 "gift_link_embeds": true,
                 "info_on_single_result": true,
                 "global_watchdog_action": "off",
@@ -2067,11 +2131,79 @@
                 "auto_translate": {
                   "type": "boolean",
                   "default": false,
-                  "description": "Premium only. When true, react with the server default-language flag on messages that are not in that language. Members can press the reaction for a translation reply.",
+                  "description": "Premium only. Spot messages that are not in the server language and offer (or post) a translation.",
                   "title": "Auto Translate",
                   "x-dreamliner": {
                     "oneExclusive": true
                   }
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "reaction",
+                    "automatic"
+                  ],
+                  "default": "reaction",
+                  "description": "reaction: add the language flag and translate when a member presses it. automatic: post the translation straight away.",
+                  "title": "Mode"
+                },
+                "extra_languages": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "es",
+                      "fr",
+                      "de",
+                      "it",
+                      "pt",
+                      "nl",
+                      "pl",
+                      "ru",
+                      "uk",
+                      "tr",
+                      "ar",
+                      "he",
+                      "hi",
+                      "bn",
+                      "ja",
+                      "ko",
+                      "zh-CN",
+                      "zh-TW",
+                      "th",
+                      "vi",
+                      "id",
+                      "ms",
+                      "sv",
+                      "no",
+                      "da",
+                      "fi",
+                      "cs",
+                      "ro",
+                      "hu",
+                      "el",
+                      "bg",
+                      "hr",
+                      "sk",
+                      "sl",
+                      "lt",
+                      "lv",
+                      "et",
+                      "fil",
+                      "sw"
+                    ]
+                  },
+                  "maxItems": 3,
+                  "default": [],
+                  "description": "Other languages to offer alongside the server language, for servers with more than one main language.",
+                  "title": "Extra Languages"
+                },
+                "flag_reactions": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Premium only. Members can press any country flag on a message to get it in that language.",
+                  "title": "Flag Reactions"
                 },
                 "ignored_channels": {
                   "type": "array",
@@ -2079,12 +2211,76 @@
                     "type": "string"
                   },
                   "default": [],
-                  "description": "Channel IDs where auto-translate reactions are skipped.",
+                  "description": "Channel IDs (or categories) where Auto Translate is skipped.",
                   "title": "Ignored Channels",
                   "x-dreamliner": {
                     "kind": "channel",
                     "setup": "Enable Developer Mode in Discord (User Settings → Advanced), then right-click the channel → Copy Channel ID."
                   }
+                },
+                "ignored_roles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "default": [],
+                  "description": "Role IDs whose messages Auto Translate leaves alone.",
+                  "title": "Ignored Roles",
+                  "x-dreamliner": {
+                    "kind": "role",
+                    "setup": "Enable Developer Mode in Discord, then right-click the role → Copy Role ID."
+                  }
+                },
+                "channel_languages": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "es",
+                      "fr",
+                      "de",
+                      "it",
+                      "pt",
+                      "nl",
+                      "pl",
+                      "ru",
+                      "uk",
+                      "tr",
+                      "ar",
+                      "he",
+                      "hi",
+                      "bn",
+                      "ja",
+                      "ko",
+                      "zh-CN",
+                      "zh-TW",
+                      "th",
+                      "vi",
+                      "id",
+                      "ms",
+                      "sv",
+                      "no",
+                      "da",
+                      "fi",
+                      "cs",
+                      "ro",
+                      "hu",
+                      "el",
+                      "bg",
+                      "hr",
+                      "sk",
+                      "sl",
+                      "lt",
+                      "lv",
+                      "et",
+                      "fil",
+                      "sw"
+                    ]
+                  },
+                  "default": {},
+                  "description": "Channel ID to language. In these channels (and their threads) that language is used instead of the server language.",
+                  "title": "Channel Languages"
                 },
                 "can_translate": {
                   "type": "boolean",
@@ -2100,7 +2296,12 @@
               "additionalProperties": false,
               "default": {
                 "auto_translate": false,
+                "mode": "reaction",
+                "extra_languages": [],
+                "flag_reactions": true,
                 "ignored_channels": [],
+                "ignored_roles": [],
+                "channel_languages": {},
                 "can_translate": false
               },
               "title": "Config"

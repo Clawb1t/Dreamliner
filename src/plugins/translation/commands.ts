@@ -14,6 +14,18 @@ import { translateText } from "./functions/translate.js";
 
 const SNOWFLAKE_RE = /^\d{17,20}$/;
 
+/** A message's text, or for a message that is only an embed (most bot posts), the embed's text. */
+function messageText(message: Message): string {
+  const content = message.content?.trim() ?? "";
+  if (content) return content;
+  const embed = message.embeds[0];
+  if (!embed) return "";
+  return [embed.title, embed.description, ...embed.fields.map((field) => `${field.name}\n${field.value}`)]
+    .filter((part): part is string => Boolean(part?.trim()))
+    .join("\n\n")
+    .trim();
+}
+
 export async function handleTranslateAutocomplete(interaction: AutocompleteInteraction): Promise<void> {
   const focused = interaction.options.getFocused(true);
   if (focused.name !== "language") {
@@ -167,7 +179,7 @@ export const translationCommands: SlashCommandDefinition[] = [
         }
 
         sourceMessage = resolved.message;
-        sourceText = sourceMessage.content?.trim() ?? "";
+        sourceText = messageText(sourceMessage);
         if (!sourceText) {
           await ctx.interaction.reply(
             resultReply(

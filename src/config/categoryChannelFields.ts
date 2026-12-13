@@ -29,6 +29,10 @@ export const CATEGORY_CHANNEL_FIELDS = [
   "team_control.activity.staff_channel_ids",
   // translation/functions/autoTranslate.ts isIgnoredChannel
   "translation.ignored_channels",
+  // utility/functions/expandMessageLinks.ts handleExpandMessageLinks
+  "utility.expand_message_links_ignored_channels",
+  // utility/index.ts MessageDelete (snipe)
+  "utility.snipe_ignored_channels",
   // characters/functions/triggers.ts channelAllowed
   "characters.allowed_channels",
   "characters.blocked_channels",

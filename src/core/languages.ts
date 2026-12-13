@@ -113,3 +113,26 @@ export function languageChoices(query = ""): Array<{ name: string; value: string
     value: lang.code,
   }));
 }
+
+/** Extra country flags members commonly press for a language whose catalog flag is a different country. */
+const EXTRA_FLAG_LANGUAGES: Record<string, string> = {
+  "🇺🇸": "en", "🇦🇺": "en", "🇨🇦": "en", "🇮🇪": "en", "🇳🇿": "en", "🏴󠁧󠁢󠁥󠁮󠁧󠁿": "en",
+  "🇲🇽": "es", "🇦🇷": "es", "🇨🇴": "es", "🇨🇱": "es", "🇵🇪": "es",
+  "🇧🇷": "pt", "🇦🇴": "pt",
+  "🇦🇹": "de",
+  "🇧🇪": "nl", "🇸🇷": "nl",
+  "🇭🇰": "zh-TW", "🇲🇴": "zh-TW",
+  "🇪🇬": "ar", "🇦🇪": "ar", "🇲🇦": "ar", "🇯🇴": "ar",
+  "🇹🇿": "sw",
+};
+
+const byFlag = new Map<string, string>([
+  ...LANGUAGES.map((lang) => [lang.flag, lang.code] as [string, string]),
+  ...Object.entries(EXTRA_FLAG_LANGUAGES),
+]);
+
+/** The language a flag reaction asks for, or null when the emoji isn't a known language flag. */
+export function languageForFlag(emoji: string | null | undefined): string | null {
+  if (!emoji) return null;
+  return byFlag.get(emoji.replace(/\uFE0F/g, "")) ?? null;
+}

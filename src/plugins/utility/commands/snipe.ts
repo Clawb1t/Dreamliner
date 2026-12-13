@@ -3,7 +3,7 @@ import type { SlashCommandDefinition } from "../../../core/types.js";
 import { baseEmbed, commandHeader, discordTs, embedField, setEmbedAuthor } from "../../../core/embeds.js";
 import { embedEdit, resultEdit, slashResultOptions, deferReplyOptions } from "../../../core/responses.js";
 import { requireUtilityPermission } from "../functions/commandHelpers.js";
-import { getSnipe } from "../functions/snipe.js";
+import { getSnipe, snipeWindowMs } from "../functions/snipe.js";
 
 export const snipeCommands: SlashCommandDefinition[] = [
   {
@@ -18,7 +18,9 @@ export const snipeCommands: SlashCommandDefinition[] = [
       const { interaction, guildConfig, client } = ctx;
       await interaction.deferReply(deferReplyOptions(ctx.ephemeral));
 
-      const result = getSnipe(interaction.channelId);
+      const windowMs = snipeWindowMs(auth.pluginConfig);
+      const windowMinutes = Math.round(windowMs / 60_000);
+      const result = getSnipe(interaction.channelId, windowMs);
 
       if (!result.found) {
         if (result.lastDeletedAt) {
@@ -27,8 +29,8 @@ export const snipeCommands: SlashCommandDefinition[] = [
               ctx.t("utility.snipe.tooLateTitle", "Too late to snipe"),
               ctx.t(
                 "utility.snipe.tooLateBody",
-                "The last deleted message in this channel was removed {ts}. /snipe only works within 5 minutes of a deletion.",
-                { ts: discordTs(new Date(result.lastDeletedAt)) },
+                "The last deleted message in this channel was removed {ts}. On this server, /snipe works for {minutes} minutes after a deletion.",
+                { ts: discordTs(new Date(result.lastDeletedAt)), minutes: windowMinutes },
               ),
               slashResultOptions(ctx, { tone: "warning" }),
             ),
