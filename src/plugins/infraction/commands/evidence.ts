@@ -44,7 +44,7 @@ export const evidenceCommands: SlashCommandDefinition[] = [
         caseId: null,
       });
 
-      if (captured === 0) {
+      if (!captured) {
         await replyOrEdit(
           ctx.interaction,
           resultReply(
@@ -64,7 +64,7 @@ export const evidenceCommands: SlashCommandDefinition[] = [
           ctx.t(
             "infraction.evidenceCaptured",
             "Captured **{count}** recent message(s) from {user}. View them in the dashboard under Moderation → Evidence.",
-            { count: captured, user: String(user) },
+            { count: captured.count, user: String(user) },
           ),
           ctx.ephemeral,
           slashResultOptions(ctx),

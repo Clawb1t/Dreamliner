@@ -6,6 +6,8 @@ import { manageCommands } from "./commands/manage.js";
 import { evidenceCommands } from "./commands/evidence.js";
 import { processExpiredInfractions } from "./functions/infractions.js";
 import { sweepExpiredEvidence } from "../../core/evidence.js";
+import { sweepEvidenceDetails } from "../../core/evidenceEvents.js";
+import { sweepExpiredInvestigations } from "../../core/investigations/run.js";
 import { getLogger } from "../../core/logger.js";
 const log = getLogger("infraction");
 
@@ -20,9 +22,14 @@ export const infractionPlugin = definePlugin({
       });
     }, 60_000);
     setInterval(() => {
-      sweepExpiredEvidence().catch((err) => {
-        log.error("Evidence retention sweep failed:", err);
-      });
+      sweepExpiredEvidence()
+        .then(() => {
+          sweepEvidenceDetails();
+          sweepExpiredInvestigations();
+        })
+        .catch((err) => {
+          log.error("Evidence retention sweep failed:", err);
+        });
     }, 60 * 60_000);
   },
   events: [

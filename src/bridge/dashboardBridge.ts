@@ -4066,7 +4066,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           url.pathname,
         );
         const statsIntelMatch =
-          /^\/bridge\/guilds\/(\d+)\/stats\/(insights|activity|members|channels|moderation|timeline|correlations|range)$/.exec(
+          /^\/bridge\/guilds\/(\d+)\/stats\/(insights|activity|members|channels|moderation|timeline|correlations|range|health)$/.exec(
             url.pathname,
           );
         // Custom commands: /commands, /commands/catalog|templates|validate|import, /commands/c/:name[/runs|test|export|duplicate].
@@ -4228,6 +4228,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         const messageKitsMatch = /^\/bridge\/guilds\/(\d+)\/message-kits\/([a-z]+(?:\/[a-z0-9]{1,32}){0,4})$/.exec(url.pathname);
         // Server Autopilot: scan, generate, generations[/:id], plan, build, builds[/:id[/cancel]],
         // backups[/:id[/restore]].
+        const evidencePagesMatch = /^\/bridge\/guilds\/(\d+)\/evidence\/((?:events|investigations)(?:\/[a-zA-Z0-9-]{1,64}(?:\/[a-z]{1,20})?)?)$/.exec(url.pathname);
         const serverAutopilotMatch = /^\/bridge\/guilds\/(\d+)\/server-autopilot\/([a-z]+(?:\/[a-z0-9]{1,20}){0,2})$/.exec(url.pathname);
         // First-run setup (webOnboarding.ts): state (GET/PUT) and "Create one for me" (POST create).
         const onboardingMatch = /^\/bridge\/guilds\/(\d+)\/onboarding(?:\/(create))?$/.exec(url.pathname);
@@ -4402,6 +4403,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           !teamKioskMatch &&
           !messageKitsMatch &&
           !serverAutopilotMatch &&
+          !evidencePagesMatch &&
           !onboardingMatch &&
           !birthdaysMatch &&
           !rolePanelsPreviewMatch &&
@@ -4543,6 +4545,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           teamKioskMatch?.[1] ??
           messageKitsMatch?.[1] ??
           serverAutopilotMatch?.[1] ??
+          evidencePagesMatch?.[1] ??
           onboardingMatch?.[1] ??
           birthdaysMatch?.[1] ??
           rolePanelsPreviewMatch?.[1] ??
@@ -5847,7 +5850,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
-        if (serverAutopilotMatch) {
+        if (serverAutopilotMatch || evidencePagesMatch) {
           const method = req.method ?? "GET";
           if (!["GET", "POST", "DELETE"].includes(method)) {
             sendJson(res, 405, { error: "Method not allowed" });
@@ -5875,9 +5878,15 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             sendJson(res, 403, { error: "Missing Manage Server permission." });
             return;
           }
+          if (evidencePagesMatch) {
+            const { handleEvidenceBridge } = await import("./webEvidenceEvents.js");
+            const result = await handleEvidenceBridge(client, guild, method, evidencePagesMatch[2]!.split("/"), url.searchParams, body, userId);
+            sendJson(res, result.status, result.json);
+            return;
+          }
           const { handleServerAutopilotBridge } = await import("./webServerAutopilot.js");
           try {
-            const result = await handleServerAutopilotBridge(client, guild, method, serverAutopilotMatch[2]!.split("/"), body, userId);
+            const result = await handleServerAutopilotBridge(client, guild, method, serverAutopilotMatch![2]!.split("/"), body, userId);
             sendJson(res, result.status, result.json);
           } catch (error) {
             log.error("Server Autopilot bridge request failed:", error);
@@ -10771,6 +10780,25 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             return;
           }
           const section = statsIntelMatch[2]!;
+          if (section === "health") {
+            const { parseWebStatsRangeQuery } = await import("./webStatsRange.js");
+            const { buildWebCommunityHealth } = await import("./webCommunityHealth.js");
+            const { cachedSwr } = await import("./responseCache.js");
+            const healthQuery = parseWebStatsRangeQuery(url);
+            if ("error" in healthQuery) {
+              sendJson(res, 400, { error: healthQuery.error });
+              return;
+            }
+            // Never served stale: the page updates itself while it's open, and a new message should show.
+            const payload = await cachedSwr(
+              `stats-health:${guild.id}:${healthQuery.from}:${healthQuery.to}:${healthQuery.compare}`,
+              5_000,
+              5_000,
+              () => buildWebCommunityHealth(guild, healthQuery),
+            );
+            sendJson(res, 200, payload);
+            return;
+          }
           if (section === "range") {
             // The stats page's date-range view: explicit from/to (validated, clamped to this guild's
             // own data and a max span), optional comparison range, cached per range key.

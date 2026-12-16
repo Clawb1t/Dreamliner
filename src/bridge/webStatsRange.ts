@@ -47,15 +47,15 @@ function isIsoDate(value: string | null): value is string {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
 }
 
-function addDays(iso: string, days: number): string {
+export function addDays(iso: string, days: number): string {
   return new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
-function spanDays(from: string, to: string): number {
+export function spanDays(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
 }
 
-function minusOneYear(iso: string): string {
+export function minusOneYear(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
   // 29 Feb maps to 28 Feb.
   const date = new Date(Date.UTC(y - 1, m - 1, Math.min(d, m === 2 ? 28 : d)));

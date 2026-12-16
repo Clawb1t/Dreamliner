@@ -120,6 +120,10 @@ export function bucketFor(method: string, pathname: string): Bucket {
   if (method === "POST" && /^\/bridge\/users\/\d+\/billing\/one\/session$/.test(pathname)) return "billing";
   if (method !== "GET" && SERVER_AUTOPILOT_AI.test(pathname)) return "ai";
   if (method !== "GET" && SERVER_AUTOPILOT_HEAVY.test(pathname)) return "send";
+  // Evidence pages: asking a question spends an AI call, everything else is a small write (the
+  // screenshot uploads live under /moderation/cases and are matched as uploads below).
+  if (method !== "GET" && /\/guilds\/\d+\/evidence\/investigations$/.test(pathname)) return "ai";
+  if (method !== "GET" && /\/guilds\/\d+\/evidence\//.test(pathname)) return "write";
   if (/\/ai(?:\/|$)/.test(pathname) || /\/characters\/\d+\/test$/.test(pathname)) return "ai";
   if (method !== "GET" && MESSAGE_KITS_HEAVY.test(pathname)) return "send";
   // Bulk suggestion actions edit, post and DM for up to 50 suggestions per call.

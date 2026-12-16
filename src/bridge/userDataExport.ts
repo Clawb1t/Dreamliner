@@ -389,6 +389,18 @@ export async function exportUserPersonalData(userId: string): Promise<UserDataEx
       description: "Records of automod rule hits attributed to you.",
       rows: serializable(await db.select().from(automodHits).where(eq(automodHits.userId, userId)).all()),
     },
+    community_health: {
+      label: "Community Health counts",
+      description: "Daily counts per server of your messages read as hostile or kind, and of hostile messages aimed at you. Message text isn't stored.",
+      rows: serializable(
+        await import("../plugins/stats/functions/health/tally.js").then((m) => m.listUserCommunityHealth(userId)),
+      ),
+    },
+    investigations: {
+      label: "Investigations",
+      description: "Questions you asked Autopilot on a server's Investigations page. Kept 42 days.",
+      rows: serializable(await import("../core/investigations/run.js").then((m) => m.listUserInvestigations(userId))),
+    },
     welcome_join_messages: {
       label: "Welcomer join records",
       description: "Join welcome / wave tracking messages tied to your account.",

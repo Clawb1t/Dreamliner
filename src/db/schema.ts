@@ -1143,7 +1143,10 @@ export const automodHits = sqliteTable(
     messageId: text("message_id"),
     createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   },
-  (table) => [index("automod_hits_guild_user").on(table.guildId, table.userId)],
+  (table) => [
+    index("automod_hits_guild_user").on(table.guildId, table.userId),
+    index("automod_hits_guild_rule_created").on(table.guildId, table.ruleId, table.createdAt),
+  ],
 );
 
 /** Per-guild daily slash/custom command uses. */
@@ -4694,3 +4697,77 @@ export const userDateFormats = sqliteTable("user_date_formats", {
   clock: text("clock"),
   updatedAt: integer("updated_at", { mode: "number" }).notNull(),
 });
+
+/** Community Health Index (migration 0179): daily counts of hostile and kind messages, per server,
+ * channel and member. Counts only, never message text. See plugins/stats/functions/health. */
+export const communityHealthDaily = sqliteTable(
+  "community_health_daily",
+  {
+    guildId: text("guild_id").notNull(),
+    statDate: text("stat_date").notNull(),
+    entityType: text("entity_type").notNull(), // "guild" | "channel" | "user"
+    entityId: text("entity_id").notNull(),
+    /** Messages read. Not kept on "user" rows, which only exist for members with something to count. */
+    scanned: integer("scanned", { mode: "number" }).notNull().default(0),
+    /** Hostile messages, each counted once under its most serious kind. */
+    insults: integer("insults", { mode: "number" }).notNull().default(0),
+    slurs: integer("slurs", { mode: "number" }).notNull().default(0),
+    threats: integer("threats", { mode: "number" }).notNull().default(0),
+    /** The hostile messages above that were aimed at another person. */
+    harassment: integer("harassment", { mode: "number" }).notNull().default(0),
+    /** "user" rows: hostile messages aimed at this member. */
+    targeted: integer("targeted", { mode: "number" }).notNull().default(0),
+    /** Thanks, praise and encouragement. */
+    kind: integer("kind", { mode: "number" }).notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.guildId, table.statDate, table.entityType, table.entityId] }),
+    index("community_health_daily_entity").on(table.entityType, table.entityId),
+  ],
+);
+
+/** One row once Community Health has counted the messages stored before it existed (migration 0180). */
+export const communityHealthBackfill = sqliteTable("community_health_backfill", {
+  id: integer("id", { mode: "number" }).primaryKey(),
+  finishedAt: integer("finished_at", { mode: "timestamp_ms" }).notNull(),
+  messages: integer("messages", { mode: "number" }).notNull(),
+});
+
+/** A title and staff note on one evidence event (migration 0181): a capture id, or "file-<id>". */
+export const evidenceDetails = sqliteTable(
+  "evidence_details",
+  {
+    guildId: text("guild_id").notNull(),
+    eventId: text("event_id").notNull(),
+    title: text("title"),
+    note: text("note"),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.guildId, table.eventId] })],
+);
+
+/** Investigations (migration 0181): a moderator's question and Autopilot's report on it. Reports
+ * quote messages, so rows are deleted 42 days after they're made. See core/investigations. */
+export const investigations = sqliteTable(
+  "investigations",
+  {
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    guildId: text("guild_id").notNull(),
+    createdBy: text("created_by").notNull(),
+    question: text("question").notNull(),
+    /** The member the question is about, when one was picked. */
+    subjectId: text("subject_id"),
+    /** The channel or category it's limited to, when one was picked (migration 0182). */
+    channelId: text("channel_id"),
+    status: text("status").notNull(), // "running" | "done" | "failed"
+    step: text("step"), // "planning" | "searching" | "writing"
+    reportJson: text("report_json"),
+    error: text("error"),
+    /** A free Autopilot use was spent, so a failure gives it back. */
+    charged: integer("charged", { mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [index("investigations_guild_created").on(table.guildId, table.createdAt)],
+);

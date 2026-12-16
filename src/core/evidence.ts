@@ -6,9 +6,10 @@ import { evidenceMessages, logMessages } from "../db/schema.js";
 
 /** Evidence snapshots are kept 42 days regardless of the server's content-retention
  * setting, the same fixed window as the `log_messages` table they're sourced from. */
-const RETENTION_MS = 42 * 24 * 60 * 60 * 1000;
+export const EVIDENCE_KEEP_MS = 42 * 24 * 60 * 60 * 1000;
 
-export type EvidenceSource = "case" | "manual";
+/** "investigation": messages a moderator saved from an investigation report. */
+export type EvidenceSource = "case" | "manual" | "investigation";
 
 export type CaptureEvidenceInput = {
   guildId: string;
@@ -17,6 +18,8 @@ export type CaptureEvidenceInput = {
   capturedBy?: string | null;
   source: EvidenceSource;
   caseId?: number | null;
+  /** Leaves out channels the person capturing can't read. */
+  canRead?: (channelId: string) => boolean;
 };
 
 export type CapturedEvidenceMessage = {
@@ -45,46 +48,68 @@ export type EvidenceCapture = {
 /**
  * Snapshots a member's `limit` most recent messages (from `log_messages`, which already
  * retains 42 days of content for every message regardless of the server's content-retention
- * setting) into `evidence_messages` under one new capture id. Returns the number of messages
- * captured, 0 if the member has no recent tracked messages in this server.
+ * setting) into `evidence_messages` under one new capture id. Null if the member has no recent
+ * tracked messages in this server.
  */
-export async function captureEvidence(input: CaptureEvidenceInput): Promise<number> {
+export async function captureEvidence(input: CaptureEvidenceInput): Promise<{ captureId: string; count: number } | null> {
   const db = getDb();
+  const theirs = and(eq(logMessages.guildId, input.guildId), eq(logMessages.authorId, input.userId));
+  const channels = input.canRead
+    ? db
+        .selectDistinct({ id: logMessages.channelId })
+        .from(logMessages)
+        .where(theirs)
+        .all()
+        .map((row) => row.id)
+        .filter(input.canRead)
+    : null;
   const rows = await db
     .select()
     .from(logMessages)
-    .where(and(eq(logMessages.guildId, input.guildId), eq(logMessages.authorId, input.userId)))
+    .where(channels ? and(theirs, inArray(logMessages.channelId, channels)) : theirs)
     .orderBy(desc(logMessages.updatedAt))
     .limit(input.limit)
     .all();
 
-  if (rows.length === 0) return 0;
+  if (rows.length === 0) return null;
+  const captureId = insertCapture({ ...input, messages: rows.map((row) => ({ ...row, sentAt: row.updatedAt })) });
+  return { captureId, count: rows.length };
+}
 
+/** Saves these messages as one capture and returns its id. */
+export function insertCapture(
+  input: Pick<CaptureEvidenceInput, "guildId" | "userId" | "capturedBy" | "source" | "caseId"> & {
+    messages: Array<{ channelId: string; messageId: string; authorName: string; content: string; sentAt: Date }>;
+  },
+): string {
   const captureId = randomUUID();
   const now = new Date();
-  await db.insert(evidenceMessages).values(
-    rows.map((row) => ({
-      guildId: input.guildId,
-      userId: input.userId,
-      captureId,
-      channelId: row.channelId,
-      messageId: row.messageId,
-      authorName: row.authorName,
-      content: row.content,
-      sentAt: row.updatedAt,
-      capturedAt: now,
-      capturedBy: input.capturedBy ?? null,
-      source: input.source,
-      caseId: input.caseId ?? null,
-    })),
-  );
-  return rows.length;
+  getDb()
+    .insert(evidenceMessages)
+    .values(
+      input.messages.map((message) => ({
+        guildId: input.guildId,
+        userId: input.userId,
+        captureId,
+        channelId: message.channelId,
+        messageId: message.messageId,
+        authorName: message.authorName,
+        content: message.content,
+        sentAt: message.sentAt,
+        capturedAt: now,
+        capturedBy: input.capturedBy ?? null,
+        source: input.source,
+        caseId: input.caseId ?? null,
+      })),
+    )
+    .run();
+  return captureId;
 }
 
 /** Deletes evidence captures older than the fixed 42-day window. */
 export async function sweepExpiredEvidence(): Promise<number> {
   const db = getDb();
-  const cutoff = new Date(Date.now() - RETENTION_MS);
+  const cutoff = new Date(Date.now() - EVIDENCE_KEEP_MS);
   const deleted = await db
     .delete(evidenceMessages)
     .where(lt(evidenceMessages.capturedAt, cutoff))
@@ -115,7 +140,7 @@ function groupIntoCaptures(
       caseId: first.caseId,
       capturedBy: first.capturedBy,
       capturedAt: capturedAt.toISOString(),
-      expiresAt: new Date(capturedAt.getTime() + RETENTION_MS).toISOString(),
+      expiresAt: new Date(capturedAt.getTime() + EVIDENCE_KEEP_MS).toISOString(),
       messages: groupRows
         .sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime())
         .map((row) => ({

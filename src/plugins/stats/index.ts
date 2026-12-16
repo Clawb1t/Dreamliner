@@ -3,6 +3,7 @@ import { definePlugin } from "../../core/plugin.js";
 import { zStatsConfig } from "../../config/schemas/plugins.js";
 import { configManager } from "../../config/manager.js";
 import { pluginEnabled } from "../../core/pluginCommand.js";
+import { getLogger } from "../../core/logger.js";
 import { registerIntervalTask } from "../../core/scheduler.js";
 import { statsCommands } from "./commands/stats.js";
 import {
@@ -12,8 +13,12 @@ import {
   recordMessageActivity,
 } from "./functions/daily.js";
 import { parseMessageEmoji, reactionEmoji, recordEmojiUse } from "../../core/wrapped/emoji.js";
+import { backfillCommunityHealth } from "./functions/health/backfill.js";
+import { recordMessageHealth } from "./functions/health/tally.js";
 import { wrappedCommands } from "./commands/wrapped.js";
 import { handleVoiceStateUpdate, snapshotActiveVoiceMembers, startVoiceHourlySampler } from "./functions/voice.js";
+
+const log = getLogger("stats");
 
 async function statsActive(guildId: string): Promise<boolean> {
   const guildConfig = await configManager.getEffectiveConfig(guildId);
@@ -38,6 +43,15 @@ export const statsPlugin = definePlugin({
           msg.attachments.size,
           msg.content,
         ).catch(() => null);
+        // Community Health: counts of hostile and kind messages (batched); the text is never stored.
+        const target = msg.mentions.repliedUser ?? msg.mentions.users.find((user) => !user.bot && user.id !== msg.author.id);
+        recordMessageHealth({
+          guildId: msg.guild.id,
+          channelId: msg.channelId,
+          authorId: msg.author.id,
+          content: msg.content,
+          targetId: target && !target.bot ? target.id : null,
+        });
         // Dreamliner Wrapped: emoji counts only (batched); the message text is never stored.
         recordEmojiUse(msg.author.id, parseMessageEmoji(msg.content), "message", msg.createdTimestamp);
       },
@@ -130,6 +144,9 @@ export const statsPlugin = definePlugin({
     },
   ],
   onLoad: async (ctx) => {
+    // Not awaited: a first start with a lot of stored messages shouldn't hold up the login.
+    void backfillCommunityHealth().catch((error) => log.error("Community Health backfill failed:", error));
+
     // Restart recovery: seed an in-memory session for anyone already sitting in a voice channel
     // in any guild the bot is in, recovering their real join time from the durable session table
     // where possible. Voice tracking has no per-guild opt-out — see the VoiceStateUpdate handler.

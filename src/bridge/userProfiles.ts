@@ -465,6 +465,18 @@ export async function previewUserPersonalData(userId: string): Promise<UserDataI
       ),
     },
     {
+      key: "community_health",
+      label: "Community Health counts",
+      description: "Daily counts per server of your messages read as hostile or kind, and of hostile messages aimed at you. Message text isn't stored.",
+      total: import("../plugins/stats/functions/health/tally.js").then((m) => m.countUserCommunityHealth(userId)),
+    },
+    {
+      key: "investigations",
+      label: "Investigations",
+      description: "Questions you asked Autopilot on a server's Investigations page, with their reports.",
+      total: import("../core/investigations/run.js").then((m) => m.countUserInvestigations(userId)),
+    },
+    {
       key: "welcome_join_messages",
       label: "Welcomer join records",
       description: "Join welcome / wave tracking messages tied to your account.",
@@ -715,6 +727,9 @@ export async function deleteUserPersonalData(userId: string): Promise<DeleteUser
     "automod_hits",
     db.delete(automodHits).where(eq(automodHits.userId, userId)).returning(),
   );
+  const { deleteUserCommunityHealth } = await import("../plugins/stats/functions/health/tally.js");
+  deleted.community_health = deleteUserCommunityHealth(userId);
+  deleted.investigations = (await import("../core/investigations/run.js")).deleteUserInvestigations(userId);
   const { deleteUserHangarData } = await import("../plugins/economy/hangar/erase.js");
   deleted.plane_hangar = deleteUserHangarData(userId);
   // Dreamliner Wrapped: emoji counts, music play history and command counts (plus the cached recap).
