@@ -37,8 +37,6 @@ The Utility plugin provides server management, search, info, message tools, voic
 | `can_convert_gif` | **Convert to GIF** (message context menu) |
 | `can_create_sticker` | **Create Sticker** (message context menu) |
 | `can_create_emoji` | **Create Emoji** (message context menu) |
-| `can_quote_to_discofy` | **Quote to Discofy** (message context menu) |
-| `can_listening_to` | **Listening to** (user context menu) |
 
 ### Settings
 
@@ -269,7 +267,7 @@ Unicode emoji cannot be stolen. Animated and static emojis both work, subject to
 
 ### `/discofy`
 
-Pull an avatar or banner from [Discofy](https://discofy.net). Requires `DISCOFY_API_KEY` (same key as the "Quote to Discofy" message context command).
+Pull an avatar or banner from [Discofy](https://discofy.net). Requires `DISCOFY_API_KEY`.
 
 | Option | Description |
 |--------|-------------|
@@ -297,18 +295,6 @@ Requires `can_create_sticker` and the bot's own **Manage Expressions** permissio
 Right-click a message → **Apps**. Steals the first custom emoji found in the message's text, or turns its first image attachment into one, and adds it to the server's emoji. Replies publicly on success; failures are ephemeral.
 
 Requires `can_create_emoji` and the bot's own **Manage Expressions** permission.
-
-### Quote to Discofy
-
-Right-click a message → **Apps**. Submits the message's text (and first image attachment, if any) to the public Discofy feed. Replies publicly with the Discofy URL; failures are ephemeral. Requires `DISCOFY_API_KEY`.
-
-Requires `can_quote_to_discofy`.
-
-### Listening to (user context menu)
-
-Right-click a member → **Apps**. Looks up that member's connected Last.fm account and shows what they're currently playing (or their most recent scrobble, worded "Last listened to" if nothing is playing right now) as a small card with the track, artist, and album art. Requires `LASTFM_API_KEY`, and requires the target member to have connected a Last.fm username at the dashboard's Account → Connections tab — if they haven't, the reply (ephemeral) links there. Replies publicly on success; all errors are ephemeral.
-
-Requires `can_listening_to`.
 
 ---
 

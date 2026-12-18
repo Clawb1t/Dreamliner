@@ -2192,13 +2192,6 @@ export const ttsUserVoices = sqliteTable("tts_user_voices", {
   voice: text("voice").notNull(),
 });
 
-/** Global per-account Last.fm connection (not per-guild) — set from the website account page's
- *  Connections tab, read by the "Listening to" user context command. */
-export const userLastfmConnections = sqliteTable("user_lastfm_connections", {
-  userId: text("user_id").primaryKey(),
-  username: text("username").notNull(),
-});
-
 /** Global per-account language preference (not per-guild) — set via /language or the website
  *  account page. Every reply Dreamliner sends that member is translated into this locale;
  *  unset means English. See src/i18n/. */
@@ -2300,6 +2293,33 @@ export const siteBannerAnnouncements = sqliteTable("site_banner_announcements", 
 // Superuser-built replacements for the website's home page hero. The live one is the
 // highest-priority enabled row inside its (optional) window. `config` is JSON validated by
 // src/bridge/frontpageTakeovers.ts. Migration 0148.
+/** Blog posts written by platform superusers on the website (src/core/blog/). The post's cover,
+ *  layout and blocks live in docJson; the other columns are what lists and lookups need. */
+export const blogPosts = sqliteTable(
+  "blog_posts",
+  {
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary").notNull(),
+    category: text("category").notNull(),
+    /** "draft" or "published". A published post with a future publishedAt is scheduled. */
+    status: text("status").notNull(),
+    featured: integer("featured", { mode: "boolean" }).notNull().default(false),
+    readMinutes: integer("read_minutes", { mode: "number" }).notNull().default(1),
+    docJson: text("doc_json").notNull(),
+    authorId: text("author_id").notNull(),
+    authorName: text("author_name"),
+    authorAvatar: text("author_avatar"),
+    publishedAt: integer("published_at", { mode: "timestamp" }),
+    createdBy: text("created_by").notNull(),
+    updatedBy: text("updated_by").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [uniqueIndex("blog_posts_slug").on(table.slug), index("blog_posts_status_published").on(table.status, table.publishedAt)],
+);
+
 export const frontpageTakeovers = sqliteTable(
   "frontpage_takeovers",
   {

@@ -911,7 +911,6 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         const dashboardPinsMatch = /^\/bridge\/users\/(\d{15,22})\/dashboard-pins\/(\d{15,22})$/.exec(url.pathname);
         // Website notifications (siteNotifications.ts): the signed-in user's own feed, id from the site's session.
         const notificationsMatch = /^\/bridge\/users\/(\d{15,22})\/notifications\/(?:(feed|read|prefs)|(\d{1,10})\/dismiss)$/.exec(url.pathname);
-        const lastfmMatch = /^\/bridge\/users\/(\d+)\/lastfm$/.exec(url.pathname);
         const storeMatch = /^\/bridge\/users\/(\d+)\/store(?:\/(claim|servers|purchase|reminders))?$/.exec(url.pathname);
         const storeVoteMatch = url.pathname === "/bridge/store/votes";
         const storeCatalogMatch = url.pathname === "/bridge/store/catalog";
@@ -1899,41 +1898,6 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             return;
           }
           sendJson(res, 200, result);
-          return;
-        }
-
-        if (lastfmMatch && req.method === "GET") {
-          const { getLastfmForWeb } = await import("./webLastfm.js");
-          sendJson(res, 200, { ok: true, ...(await getLastfmForWeb(lastfmMatch[1]!)) });
-          return;
-        }
-
-        if (lastfmMatch && req.method === "PUT") {
-          let body: { username?: unknown };
-          try {
-            body = JSON.parse(await readBody(req)) as typeof body;
-          } catch {
-            sendJson(res, 400, { error: "Invalid JSON body" });
-            return;
-          }
-          if (typeof body.username !== "string" || !body.username.trim()) {
-            sendJson(res, 400, { error: "username is required." });
-            return;
-          }
-          const { setLastfmForWeb } = await import("./webLastfm.js");
-          const result = await setLastfmForWeb(lastfmMatch[1]!, body.username.trim());
-          if (!result.ok) {
-            sendJson(res, 400, { error: result.error });
-            return;
-          }
-          sendJson(res, 200, { ok: true, username: result.username });
-          return;
-        }
-
-        if (lastfmMatch && req.method === "DELETE") {
-          const { clearLastfmForWeb } = await import("./webLastfm.js");
-          await clearLastfmForWeb(lastfmMatch[1]!);
-          sendJson(res, 200, { ok: true });
           return;
         }
 
@@ -3663,6 +3627,20 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           const { getActiveTakeover } = await import("./frontpageTakeovers.js");
           sendJson(res, 200, { ok: true, takeover: await (await import("./responseCache.js")).cached("frontpage-takeover", 10_000, () => getActiveTakeover()) });
           return;
+        }
+
+        // --- Website blog: superuser-written posts, their images and the public list ------------
+        if (url.pathname.startsWith("/bridge/public/blog") || url.pathname.startsWith("/bridge/platform/blog") || url.pathname.startsWith("/bridge/blog/")) {
+          const [{ handleBlogRoute }, responseCache] = await Promise.all([import("./blogRoutes.js"), import("./responseCache.js")]);
+          const handled = await handleBlogRoute(req, res, url, {
+            readBody,
+            sendJson,
+            sendBinary,
+            isSuperuser: isDashboardSuperuser,
+            cached: responseCache.cached,
+            invalidate: responseCache.invalidateCached,
+          });
+          if (handled) return;
         }
 
         // --- Public changelog (Autopilot-written release notes) and its operator tools ----------

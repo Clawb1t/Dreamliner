@@ -142,11 +142,6 @@ export function getAccountVoiceUrl(): string {
   return `${resolveSiteUrl()}/account?tab=voice`;
 }
 
-/** Account page's Connections tab — connect a Last.fm username for the "Listening to" command. */
-export function getAccountLastfmUrl(): string {
-  return `${resolveSiteUrl()}/account?tab=connections`;
-}
-
 /** Account page's Connections tab, where a member connects their Bluesky account. */
 export function getAccountConnectionsUrl(): string {
   return `${resolveSiteUrl()}/account?tab=connections`;

@@ -1,7 +1,6 @@
 /**
  * Thin client for the Discofy public content API (native fetch, no dependency) — used by
- * /discofy to pull a random or searched avatar/banner. Requires DISCOFY_API_KEY (the same key
- * used by the "Quote to Discofy" message context command).
+ * /discofy to pull a random or searched avatar/banner. Requires DISCOFY_API_KEY.
  */
 
 import { getLogger } from "../../../core/logger.js";

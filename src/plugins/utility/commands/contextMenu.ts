@@ -1,13 +1,9 @@
 import {
   ApplicationCommandType,
-  ApplicationIntegrationType,
   AttachmentBuilder,
   ContextMenuCommandBuilder,
-  InteractionContextType,
   MessageFlags,
-  PermissionFlagsBits,
   StickerFormatType,
-  escapeMarkdown,
   type TextChannel,
 } from "discord.js";
 import { resolveEmojiForContent } from "../../../core/emoji.js";
@@ -19,20 +15,14 @@ import { normalizeSticker } from "../functions/normalizeSticker.js";
 import { normalizeEmoji } from "../functions/normalizeEmoji.js";
 import { ManageGuildExpressions, ManageMessages } from "../functions/commandHelpers.js";
 import { archiveMessages, collectMessagesToHere, formatArchiveTranscript, serializeMessages } from "../functions/clean.js";
-import { DiscofySubmitError, submitDiscofyQuote } from "../functions/discofy.js";
-import { getLastfmUsername } from "../functions/lastfmConnection.js";
-import { LastfmError, getLastfmNowPlaying } from "../functions/lastfm.js";
-import { embedWithFilesEdit, embedEdit, resultEdit, guildResultOptions, describeActionError } from "../../../core/responses.js";
-import { buildResultEmbed, baseEmbed } from "../../../core/embeds.js";
+import { embedWithFilesEdit, resultEdit, guildResultOptions, describeActionError } from "../../../core/responses.js";
+import { buildResultEmbed } from "../../../core/embeds.js";
 import { buildCleanLog } from "../../../core/logging/format.js";
 import { sendModerationLog } from "../../../core/logging/send.js";
-import { siteLinkRow, getAccountLastfmUrl } from "../../../core/docsUrl.js";
 import { getLogger } from "../../../core/logger.js";
 const log = getLogger("utility");
 
 const MAX_GIF_ATTACHMENTS = 10;
-const DISCOFY_EMOJI = "<:discofy:1548639182358978620>";
-const LISTENING_EMOJI = "<:icons_headphone:1544417301321875536>";
 
 /** Discord sticker names: 2-30 characters, letters/numbers/underscores/dashes/spaces. */
 function sanitizeStickerName(raw: string | null | undefined): string | null {
@@ -361,122 +351,6 @@ export const contextMenuCommands: ContextMenuCommandDefinition[] = [
           ),
         );
       }
-    },
-  },
-  {
-    plugin: "utility",
-    permission: "can_quote_to_discofy",
-    data: new ContextMenuCommandBuilder()
-      .setName("Quote to Discofy")
-      .setType(ApplicationCommandType.Message),
-    execute: async (ctx) => {
-      const { interaction } = ctx;
-      if (!interaction.isMessageContextMenuCommand()) return;
-      const message = interaction.targetMessage;
-
-      // Discofy is a public site: only quote messages that were already public in this server, never
-      // anything from a private or staff-only channel.
-      const sourceChannel = message.guild && message.channel && "permissionsFor" in message.channel ? message.channel : null;
-      if (sourceChannel && !sourceChannel.permissionsFor(message.guild!.roles.everyone)?.has(PermissionFlagsBits.ViewChannel)) {
-        await replyContextMenuError(
-          ctx,
-          ctx.t("utility.contextMenu.quotePrivateTitle", "Can't quote that"),
-          ctx.t("utility.contextMenu.quotePrivateBody", "Only messages from channels everyone in the server can see can be quoted to Discofy."),
-        );
-        return;
-      }
-
-      const content = message.content?.trim();
-      if (!content) {
-        await replyContextMenuError(ctx, ctx.t("utility.contextMenu.nothingToQuoteTitle", "Nothing to quote"), ctx.t("utility.contextMenu.nothingToQuoteBody", "That message has no text content to quote."));
-        return;
-      }
-
-      const mediaUrl = getImageAttachments(message.attachments)[0]?.url;
-
-      await interaction.deferReply();
-      try {
-        const url = await submitDiscofyQuote({
-          content,
-          quotedByDiscordId: interaction.user.id,
-          quotedByUsername: interaction.user.username,
-          quotedByAvatarUrl: interaction.user.displayAvatarURL({ size: 128 }),
-          quoteeDiscordId: message.author.id,
-          quoteeUsername: message.author.username,
-          quoteeAvatarUrl: message.author.displayAvatarURL({ size: 128 }),
-          mediaUrl,
-        }, ctx.t);
-        await interaction.editReply(
-          resultEdit(
-            ctx.t("utility.contextMenu.quotedToDiscofyTitle", "Quoted to Discofy"),
-            ctx.t("utility.contextMenu.addedToDiscofyFeedBody", "Added to the Discofy feed: {url}", { url }),
-            guildResultOptions(ctx.client, ctx.guildConfig, { emoji: DISCOFY_EMOJI }),
-          ),
-        );
-      } catch (error) {
-        log.error("Quote to Discofy error:", error);
-        const details = error instanceof DiscofySubmitError ? error.message : ctx.t("utility.contextMenu.couldNotSubmitQuoteBody", "Could not submit that quote to Discofy.");
-        await replyContextMenuError(ctx, ctx.t("utility.contextMenu.couldntQuoteToDiscofyTitle", "Couldn't quote to Discofy"), details);
-      }
-    },
-  },
-  {
-    plugin: "utility",
-    permission: "can_listening_to",
-    // Also installable as a user app — works in DMs/group DMs and servers Dreamliner isn't in.
-    // `can_listening_to` is only enforced when the dispatcher has a guild to check it against.
-    userInstallable: true,
-    data: new ContextMenuCommandBuilder()
-      .setName("Listening to")
-      .setType(ApplicationCommandType.User)
-      .setIntegrationTypes(ApplicationIntegrationType.GuildInstall, ApplicationIntegrationType.UserInstall)
-      .setContexts(InteractionContextType.Guild, InteractionContextType.BotDM, InteractionContextType.PrivateChannel),
-    execute: async (ctx) => {
-      const { interaction, client } = ctx;
-      if (!interaction.isUserContextMenuCommand()) return;
-      const target = interaction.targetUser;
-      await interaction.deferReply();
-
-      const username = await getLastfmUsername(target.id);
-      if (!username) {
-        await replyContextMenuError(
-          ctx,
-          ctx.t("utility.contextMenu.noLastfmTitle", "No Last.fm account"),
-          ctx.t("utility.contextMenu.noLastfmBody", "**{user}** hasn't connected a Last.fm account to Dreamliner yet.", { user: target.displayName }),
-          [siteLinkRow({ label: ctx.t("utility.contextMenu.connectLastfm", "Connect Last.fm"), url: getAccountLastfmUrl() })],
-        );
-        return;
-      }
-
-      let track;
-      try {
-        track = await getLastfmNowPlaying(username);
-      } catch (error) {
-        log.error("Listening to error:", error);
-        const details = error instanceof LastfmError ? error.message : ctx.t("utility.contextMenu.lastfmGenericError", "Couldn't reach Last.fm right now.");
-        await replyContextMenuError(ctx, ctx.t("utility.contextMenu.lastfmUnavailableTitle", "Last.fm unavailable"), details);
-        return;
-      }
-
-      if (!track) {
-        await replyContextMenuError(
-          ctx,
-          ctx.t("utility.contextMenu.nothingScrobbledTitle", "Nothing scrobbled"),
-          ctx.t("utility.contextMenu.nothingScrobbledBody", "**{user}** hasn't listened to anything on Last.fm yet.", { user: target.displayName }),
-        );
-        return;
-      }
-
-      const emoji = resolveEmojiForContent(LISTENING_EMOJI, client);
-      const verb = track.nowPlaying
-        ? ctx.t("utility.contextMenu.listeningTo", "is listening to")
-        : ctx.t("utility.contextMenu.lastListenedTo", "last listened to");
-      const name = escapeMarkdown(target.displayName);
-      const container = baseEmbed().setDescription(
-        `${emoji} **${name}** ${verb} **[${escapeMarkdown(track.name)}](${track.url})** by [${escapeMarkdown(track.artist)}](${track.artistUrl})`,
-      );
-      if (track.imageUrl) container.setThumbnail(track.imageUrl);
-      await interaction.editReply(embedEdit(container));
     },
   },
 ];

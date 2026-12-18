@@ -1392,13 +1392,6 @@
       },
       {
         "plugin": "utility",
-        "permission": "can_listening_to",
-        "grantKey": "utility.can_listening_to",
-        "title": "Listening To",
-        "description": "Allow members to use the Listening to user context command."
-      },
-      {
-        "plugin": "utility",
         "permission": "can_messageinfo",
         "grantKey": "utility.can_messageinfo",
         "title": "Messageinfo",
@@ -1424,13 +1417,6 @@
         "grantKey": "utility.can_one",
         "title": "Premium",
         "description": "Allow members to check Premium status and see the subscribe button for this server."
-      },
-      {
-        "plugin": "utility",
-        "permission": "can_quote_to_discofy",
-        "grantKey": "utility.can_quote_to_discofy",
-        "title": "Quote To Discofy",
-        "description": "Allow members to use the Quote to Discofy message context command."
       },
       {
         "plugin": "utility",

@@ -376,7 +376,6 @@ const AREA_ALIASES: Record<string, string> = {
   radio: "Radio",
   radios: "Radio",
   playlists: "Music",
-  lastfm: "Last.fm",
   status_monitor: "Status page",
   dream_commands: "Custom Commands",
   team_kiosk: "Team Control",
