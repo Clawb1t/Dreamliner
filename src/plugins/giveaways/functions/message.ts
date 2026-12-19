@@ -83,7 +83,11 @@ export function requirementLines(giveaway: Giveaway): string[] {
   if (giveaway.blacklistRoleIds.length) lines.push(`Not ${giveaway.blacklistRoleIds.map((id) => `<@&${id}>`).join(", ")}`);
   if (giveaway.minAccountAgeDays > 0) lines.push(`Account at least ${plural(giveaway.minAccountAgeDays, "day", "days")} old`);
   if (giveaway.minJoinAgeDays > 0) lines.push(`In the server for ${plural(giveaway.minJoinAgeDays, "day", "days")}`);
-  if (giveaway.minMessages > 0) lines.push(`${plural(giveaway.minMessages, "message", "messages")} sent here`);
+  if (giveaway.minMessages > 0) lines.push(`${plural(giveaway.minMessages, "message", "messages")} sent here in total`);
+  if (giveaway.messageRequirement > 0) {
+    const goal = `Send ${plural(giveaway.messageRequirement, "message", "messages")} while it runs`;
+    lines.push(giveaway.entryMethod === "button" ? `${goal} (press the button to see your progress)` : goal);
+  }
   if (giveaway.requirePassport) lines.push("Verified with Passport");
   return lines;
 }

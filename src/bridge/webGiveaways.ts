@@ -81,6 +81,7 @@ export type WebGiveaway = WebGiveawayRow & {
   minAccountAgeDays: number;
   minJoinAgeDays: number;
   minMessages: number;
+  messageRequirement: number;
   requirePassport: boolean;
   bonusRoleWeights: BonusRoleWeight[];
   boosterBonusWeight: number;
@@ -200,6 +201,7 @@ function toFull(g: Giveaway, entryCount: number, winners: store.GiveawayWinner[]
     minAccountAgeDays: g.minAccountAgeDays,
     minJoinAgeDays: g.minJoinAgeDays,
     minMessages: g.minMessages,
+    messageRequirement: g.messageRequirement,
     requirePassport: g.requirePassport,
     bonusRoleWeights: g.bonusRoleWeights,
     boosterBonusWeight: g.boosterBonusWeight,
@@ -565,6 +567,7 @@ export async function buildGiveawayPreview(_client: Client, guild: Guild, body: 
     updatedAt: now,
     endedAt: null,
     minMessages: nums(raw.minMessages),
+    messageRequirement: nums(raw.messageRequirement),
     hostId: typeof raw.hostId === "string" && raw.hostId ? raw.hostId : null,
     sponsor: str(raw.sponsor),
     recurrence: raw.recurrence === "daily" || raw.recurrence === "weekly" ? raw.recurrence : "none",

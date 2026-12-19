@@ -41,6 +41,9 @@ function summarizeRequirements(giveaway: Giveaway): string[] {
   if (giveaway.requirePassport) {
     lines.push("verified with Passport");
   }
+  if (giveaway.messageRequirement > 0) {
+    lines.push(`${giveaway.messageRequirement.toLocaleString("en-US")} message(s) sent during the giveaway`);
+  }
   return lines;
 }
 

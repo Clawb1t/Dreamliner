@@ -10,6 +10,7 @@ import { claimWinner } from "./draw.js";
 import { enterGiveaway, leaveGiveaway } from "./entries.js";
 import { refreshGiveawayMessage } from "./lifecycle.js";
 import { GIVEAWAY_EMOJI } from "./message.js";
+import { progressBar } from "./messageProgress.js";
 import * as store from "./store.js";
 
 const log = getLogger("giveaways");
@@ -73,6 +74,29 @@ export async function handleGiveawayEnterButton(interaction: ButtonInteraction):
   }
 
   const result = await enterGiveaway(interaction.guild, giveaway, interaction.user.id);
+  if (!result.ok && result.progress) {
+    const { count, goal } = result.progress;
+    await interaction.reply(
+      resultReply(
+        t("giveaways.messageGoalTitle", "Keep chatting to enter"),
+        [
+          t("giveaways.messageGoalBody", "Send **{goal}** in this server while this giveaway runs to enter for **{prize}**.", {
+            goal: plural(goal, "message", "messages"),
+            prize: giveaway.prize,
+          }),
+          "",
+          `${progressBar(count, goal)} \`${count.toLocaleString("en-US")}\`/\`${goal.toLocaleString("en-US")}\` ${t("giveaways.messageGoalUnit", "messages")}`,
+          t("giveaways.messageGoalHint", "-# {left} to go. Press Enter again once you're there. Ends <t:{ends}:R>.", {
+            left: (goal - count).toLocaleString("en-US"),
+            ends: Math.floor(giveaway.endsAt.getTime() / 1000),
+          }),
+        ].join("\n"),
+        true,
+        options("warning"),
+      ),
+    );
+    return true;
+  }
   if (!result.ok) {
     await interaction.reply(resultReply(t("giveaways.cantEnterTitle", "You can't enter yet"), result.reason, true, options("error")));
     return true;

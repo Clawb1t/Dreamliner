@@ -119,7 +119,10 @@ export const giveawaysCommands: SlashCommandDefinition[] = [
           .addRoleOption((o) => o.setName("ping").setDescription("Role to ping when it starts"))
           .addRoleOption((o) => o.setName("required_role").setDescription("Only members with this role can enter"))
           .addIntegerOption((o) => o.setName("min_account_age").setDescription("Minimum account age in days").setMinValue(0).setMaxValue(LIMITS.ageDays))
-          .addIntegerOption((o) => o.setName("min_messages").setDescription("Minimum messages sent in this server").setMinValue(0).setMaxValue(LIMITS.messages))
+          .addIntegerOption((o) => o.setName("min_messages").setDescription("Minimum messages ever sent in this server").setMinValue(0).setMaxValue(LIMITS.messages))
+          .addIntegerOption((o) =>
+            o.setName("message_requirement").setDescription("Messages to send while it runs before they can enter").setMinValue(0).setMaxValue(LIMITS.messageGoal),
+          )
           .addStringOption((o) =>
             o
               .setName("repeat")
@@ -163,7 +166,10 @@ export const giveawaysCommands: SlashCommandDefinition[] = [
           .addStringOption((o) => o.setName("ends_in").setDescription("End this long from now, like 2h or 1d").setMaxLength(20))
           .addStringOption((o) => o.setName("image").setDescription("New image link (https), or 'none' to remove").setMaxLength(500))
           .addUserOption((o) => o.setName("host").setDescription("New host"))
-          .addStringOption((o) => o.setName("sponsor").setDescription("New sponsor, or 'none' to remove").setMaxLength(LIMITS.sponsor)),
+          .addStringOption((o) => o.setName("sponsor").setDescription("New sponsor, or 'none' to remove").setMaxLength(LIMITS.sponsor))
+          .addIntegerOption((o) =>
+            o.setName("message_requirement").setDescription("Messages to send while it runs before entering (0 turns it off)").setMinValue(0).setMaxValue(LIMITS.messageGoal),
+          ),
       )
       .addSubcommand((sub) =>
         giveawayOption(sub)
@@ -212,6 +218,7 @@ export const giveawaysCommands: SlashCommandDefinition[] = [
           requireRoleIds: requiredRole ? [requiredRole.id] : undefined,
           minAccountAgeDays: ctx.interaction.options.getInteger("min_account_age") ?? undefined,
           minMessages: ctx.interaction.options.getInteger("min_messages") ?? undefined,
+          messageRequirement: ctx.interaction.options.getInteger("message_requirement") ?? undefined,
           recurrence: (ctx.interaction.options.getString("repeat") as "none" | "daily" | "weekly" | null) ?? undefined,
         });
         if ("error" in result) {
@@ -348,6 +355,7 @@ export const giveawaysCommands: SlashCommandDefinition[] = [
             ...(embed ? { embed } : {}),
             ...(o.getUser("host") ? { hostId: o.getUser("host")!.id } : {}),
             ...(sponsor !== null ? { sponsor: sponsor.trim().toLowerCase() === "none" ? "" : sponsor } : {}),
+            ...(o.getInteger("message_requirement") !== null ? { messageRequirement: o.getInteger("message_requirement")! } : {}),
           },
           auth.member.id,
         );

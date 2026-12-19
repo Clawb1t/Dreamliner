@@ -39,7 +39,10 @@ const now = Math.floor(Date.now() / 1000);
   entry.run(ended, "300000000000000002", 2.5, now - 5000);
   entry.run(active, "300000000000000003", 1, now - 500);
   db.prepare("INSERT INTO giveaway_winners (giveaway_id, user_id, status, selected_at) VALUES (?, ?, 'won', ?)").run(ended, "300000000000000002", now - 3600);
-  db.exec(readFileSync(join(MIGRATIONS, MIGRATION), "utf8"));
+  // 0150 and everything after it, as an upgrade would, so the current store can read the rows.
+  for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql") && f >= MIGRATION).sort()) {
+    db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
+  }
   db.close();
   void cancelled;
 }

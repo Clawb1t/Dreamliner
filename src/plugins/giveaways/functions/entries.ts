@@ -5,12 +5,20 @@ import { formatServer } from "../../economy/functions/format.js";
 import { checkPassportRequirement } from "../../../core/verifiedOnly.js";
 import { getGuildMessageCount } from "../../utility/functions/messageCounts.js";
 import { defaultTranslator, translatorFor, type Translator } from "../../../i18n/index.js";
+import { getMessageProgress } from "./messageProgress.js";
 import * as store from "./store.js";
 import type { Giveaway } from "./store.js";
 
 const DAY_MS = 86_400_000;
 
-export type EntryCheckResult = { ok: true } | { ok: false; reason: string };
+function plural(n: number, one: string, many: string): string {
+  return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+}
+
+/** Message requirement progress, when that is the only thing stopping them. */
+export type MessageProgress = { count: number; goal: number };
+
+export type EntryCheckResult = { ok: true } | { ok: false; reason: string; progress?: MessageProgress };
 
 type MemberLike = Pick<GuildMember, "joinedTimestamp" | "premiumSinceTimestamp"> & {
   roles: { cache: { has: (id: string) => boolean } };
@@ -106,6 +114,23 @@ export async function checkEligibility(member: GuildMember, giveaway: Giveaway, 
     const passport = await checkPassportRequirement(member, true, t);
     if (!passport.ok) return { ok: false, reason: passport.message };
   }
+
+  // Last, so anything chatting can't fix is said first.
+  if (giveaway.messageRequirement > 0) {
+    const count = await getMessageProgress(giveaway.id, member.id);
+    const goal = giveaway.messageRequirement;
+    if (count < goal) {
+      return {
+        ok: false,
+        progress: { count, goal },
+        reason: t("giveaways.req.messageGoal", "Send {left} more in this server while the giveaway runs to enter ({count}/{goal} so far).", {
+          left: plural(goal - count, "message", "messages"),
+          count: count.toLocaleString("en-US"),
+          goal: goal.toLocaleString("en-US"),
+        }),
+      };
+    }
+  }
   return { ok: true };
 }
 
@@ -113,7 +138,7 @@ export type EnterResult =
   | { ok: true; action: "entered"; weight: number; paid: number }
   | { ok: true; action: "left"; refunded: number }
   | { ok: true; action: "already" }
-  | { ok: false; reason: string };
+  | { ok: false; reason: string; progress?: MessageProgress };
 
 /**
  * Enters a member, or (with `toggle`) takes them out again when they're already in. Leaving

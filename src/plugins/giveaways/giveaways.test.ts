@@ -274,3 +274,45 @@ describe("durations", () => {
     assert.equal(parseDurationText("1x"), null);
   });
 });
+
+describe("message requirement", () => {
+  it("counts messages only for running giveaways that have one, and gates entry until the goal", async () => {
+    const { recordGiveawayMessage, getMessageProgress, progressBar } = await import("./functions/messageProgress.js");
+    const { checkEligibility } = await import("./functions/entries.js");
+    const { translatorFor } = await import("../../i18n/index.js");
+    const { t } = await translatorFor(uid(900));
+
+    const goal = await makeGiveaway({ messageRequirement: 3 });
+    const plain = await makeGiveaway();
+    const paused = await makeGiveaway({ messageRequirement: 3, status: "paused" });
+    const chatter = uid(900);
+
+    await recordGiveawayMessage(GUILD, chatter);
+    await recordGiveawayMessage(GUILD, chatter);
+    await recordGiveawayMessage("999999999999999999", chatter);
+    assert.equal(await getMessageProgress(goal.id, chatter), 2);
+    assert.equal(await getMessageProgress(plain.id, chatter), 0, "no requirement, nothing counted");
+    assert.equal(await getMessageProgress(paused.id, chatter), 0, "paused giveaways don't count");
+
+    const asMember = { ...member(), id: chatter } as unknown as Parameters<typeof checkEligibility>[0];
+    const before = await checkEligibility(asMember, goal, t);
+    assert.equal(before.ok, false);
+    assert.deepEqual(!before.ok && before.progress, { count: 2, goal: 3 });
+    assert.match(!before.ok ? before.reason : "", /1 message more|1 message/);
+
+    await recordGiveawayMessage(GUILD, chatter);
+    assert.equal((await checkEligibility(asMember, goal, t)).ok, true);
+
+    // Raising the requirement on an edit is picked up straight away (the cache is dropped).
+    const raised = await store.updateGiveaway(goal.id, { messageRequirement: 5 });
+    assert.equal((await checkEligibility(asMember, raised!, t)).ok, false);
+
+    // A giveaway that ends stops counting.
+    await store.updateGiveaway(goal.id, { status: "ended" });
+    await recordGiveawayMessage(GUILD, chatter);
+    assert.equal(await getMessageProgress(goal.id, chatter), 3);
+
+    assert.equal(progressBar(2, 4), "▰▰▰▰▰▱▱▱▱▱");
+    assert.equal(progressBar(9, 4), "▰▰▰▰▰▰▰▰▰▰");
+  });
+});

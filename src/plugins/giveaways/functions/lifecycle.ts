@@ -282,6 +282,7 @@ export async function spawnNextOccurrence(giveaway: Giveaway, now: Date = new Da
     endsAt: next.endsAt,
     createdBy: giveaway.createdBy,
     minMessages: giveaway.minMessages,
+    messageRequirement: giveaway.messageRequirement,
     hostId: giveaway.hostId,
     sponsor: giveaway.sponsor,
     recurrence: giveaway.recurrence,

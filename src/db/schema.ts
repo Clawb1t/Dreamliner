@@ -2851,6 +2851,8 @@ export const giveaways = sqliteTable(
     endedAt: integer("ended_at", { mode: "timestamp" }),
     /** Entrants need at least this many messages in the server (0 = off). */
     minMessages: integer("min_messages", { mode: "number" }).notNull().default(0),
+    /** Entrants must send this many messages while the giveaway runs (0 = off). See giveaway_message_progress. */
+    messageRequirement: integer("message_requirement", { mode: "number" }).notNull().default(0),
     /** Shown as "Hosted by" on the post. */
     hostId: text("host_id"),
     /** Optional sponsor line ("Sponsored by ..."). */
@@ -2889,6 +2891,18 @@ export const giveawayEntries = sqliteTable(
     primaryKey({ columns: [table.giveawayId, table.userId] }),
     index("giveaway_entries_giveaway").on(table.giveawayId),
   ],
+);
+
+/** Messages a member has sent while a giveaway with a message requirement was active. */
+export const giveawayMessageProgress = sqliteTable(
+  "giveaway_message_progress",
+  {
+    giveawayId: integer("giveaway_id", { mode: "number" }).notNull(),
+    userId: text("user_id").notNull(),
+    count: integer("count", { mode: "number" }).notNull().default(0),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.giveawayId, table.userId] })],
 );
 
 export const giveawayWinners = sqliteTable(

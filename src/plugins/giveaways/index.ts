@@ -6,6 +6,9 @@ import { getLogger } from "../../core/logger.js";
 import { giveawaysCommands } from "./commands.js";
 import { processDueGiveaways } from "./functions/scheduler.js";
 import { handleGiveawayReaction } from "./functions/handlers.js";
+import { activeMessageGoals, recordGiveawayMessage } from "./functions/messageProgress.js";
+import { configManager } from "../../config/manager.js";
+import { pluginEnabled } from "../../core/pluginCommand.js";
 
 const log = getLogger("giveaways");
 
@@ -14,6 +17,18 @@ export const giveawaysPlugin = definePlugin({
   configSchema: zGiveawaysConfig,
   slashCommands: giveawaysCommands,
   events: [
+    {
+      // Message requirement: count messages towards running giveaways that need them.
+      name: Events.MessageCreate,
+      execute: async (_client, message: unknown) => {
+        const msg = message as import("discord.js").Message;
+        if (!msg.guild || msg.author.bot || msg.webhookId || msg.system) return;
+        if (!(await activeMessageGoals(msg.guild.id)).length) return;
+        const guildConfig = await configManager.getEffectiveConfig(msg.guild.id);
+        if (!pluginEnabled(guildConfig, "giveaways")) return;
+        await recordGiveawayMessage(msg.guild.id, msg.author.id).catch((err) => log.warn("Failed to count a giveaway message:", err));
+      },
+    },
     {
       name: Events.MessageReactionAdd,
       execute: async (client, reaction: unknown, user: unknown) => {

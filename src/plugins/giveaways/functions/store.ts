@@ -5,6 +5,7 @@ import {
   giveawayDraws,
   giveawayEntries,
   giveawayEvents,
+  giveawayMessageProgress,
   giveawayTemplates,
   giveawayWinners,
   giveaways,
@@ -12,6 +13,7 @@ import {
 import { zPersistEmbedConfig, type PersistEmbedConfig } from "../../../config/schemas/persist.js";
 import type { TicketButtonStyle } from "../../../config/schemas/tickets.js";
 import type { GiveawayRecurrence } from "./recurrence.js";
+import { forgetMessageGoals } from "./messageProgress.js";
 
 export type GiveawayStatus = "scheduled" | "active" | "ending" | "ended" | "cancelled" | "paused";
 export type GiveawayEntryMethod = "button" | "reaction";
@@ -74,6 +76,8 @@ export type Giveaway = {
   updatedAt: Date;
   endedAt: Date | null;
   minMessages: number;
+  /** Messages to send while the giveaway runs before you can enter (0 = off). */
+  messageRequirement: number;
   hostId: string | null;
   sponsor: string;
   recurrence: GiveawayRecurrence;
@@ -204,6 +208,7 @@ function mapGiveaway(row: typeof giveaways.$inferSelect): Giveaway {
     updatedAt: row.updatedAt,
     endedAt: row.endedAt,
     minMessages: row.minMessages ?? 0,
+    messageRequirement: row.messageRequirement ?? 0,
     hostId: row.hostId ?? null,
     sponsor: row.sponsor ?? "",
     recurrence: row.recurrence === "daily" || row.recurrence === "weekly" ? row.recurrence : "none",
@@ -304,6 +309,7 @@ export type NewGiveawayInput = {
   endsAt: Date;
   createdBy: string;
   minMessages?: number;
+  messageRequirement?: number;
   hostId?: string | null;
   sponsor?: string;
   recurrence?: GiveawayRecurrence;
@@ -356,6 +362,7 @@ const PATCH_KEYS = [
   "pausedAt",
   "endedAt",
   "minMessages",
+  "messageRequirement",
   "hostId",
   "sponsor",
   "recurrence",
@@ -413,6 +420,7 @@ export async function createGiveaway(input: NewGiveawayInput): Promise<Giveaway>
       createdAt: now,
       updatedAt: now,
       minMessages: input.minMessages ?? 0,
+      messageRequirement: input.messageRequirement ?? 0,
       hostId: input.hostId ?? null,
       sponsor: input.sponsor ?? "",
       recurrence: input.recurrence ?? "none",
@@ -421,6 +429,7 @@ export async function createGiveaway(input: NewGiveawayInput): Promise<Giveaway>
     })
     .returning()
     .get();
+  forgetMessageGoals();
   return mapGiveaway(row);
 }
 
@@ -457,6 +466,7 @@ export async function updateGiveaway(id: number, patch: GiveawayPatch): Promise<
     .where(eq(giveaways.id, id))
     .returning()
     .get();
+  forgetMessageGoals();
   return row ? mapGiveaway(row) : null;
 }
 
@@ -468,6 +478,7 @@ export async function transitionGiveaway(id: number, from: GiveawayStatus[], pat
     .where(and(eq(giveaways.id, id), inArray(giveaways.status, from)))
     .returning()
     .get();
+  forgetMessageGoals();
   return row ? mapGiveaway(row) : null;
 }
 
@@ -477,9 +488,11 @@ export async function deleteGiveaway(id: number): Promise<void> {
   await db.delete(giveawayEntries).where(eq(giveawayEntries.giveawayId, id));
   await db.delete(giveawayDraws).where(eq(giveawayDraws.giveawayId, id));
   await db.delete(giveawayEvents).where(eq(giveawayEvents.giveawayId, id));
+  await db.delete(giveawayMessageProgress).where(eq(giveawayMessageProgress.giveawayId, id));
   // Other occurrences of a recurring giveaway stop pointing at the deleted one.
   await db.update(giveaways).set({ recurrenceParentId: null }).where(eq(giveaways.recurrenceParentId, id));
   await db.delete(giveaways).where(eq(giveaways.id, id));
+  forgetMessageGoals();
 }
 
 export async function getDueGiveaways(now: Date): Promise<Giveaway[]> {
@@ -520,6 +533,7 @@ export async function claimGiveawayForEnding(id: number): Promise<Giveaway | nul
     .where(and(eq(giveaways.id, id), inArray(giveaways.status, ["active", "paused"])))
     .returning()
     .get();
+  forgetMessageGoals();
   return row ? mapGiveaway(row) : null;
 }
 

@@ -20,6 +20,7 @@ export const LIMITS = {
   bonusWeight: 100,
   ageDays: 3650,
   messages: 1_000_000,
+  messageGoal: 100_000,
   claimMinutes: 10_080,
   maxDurationMs: 90 * 86_400_000,
   minDurationMs: 60_000,
@@ -52,6 +53,8 @@ export type CreateGiveawayInput = {
   minAccountAgeDays?: number;
   minJoinAgeDays?: number;
   minMessages?: number;
+  /** Messages to send while the giveaway runs before entering (0 = off). */
+  messageRequirement?: number;
   requirePassport?: boolean;
   bonusRoleWeights?: BonusRoleWeight[];
   boosterBonusWeight?: number;
@@ -186,6 +189,7 @@ export async function createGiveawayFromInput(
     minAccountAgeDays: int(input.minAccountAgeDays, config.default_min_account_age_days, 0, LIMITS.ageDays),
     minJoinAgeDays: int(input.minJoinAgeDays, 0, 0, LIMITS.ageDays),
     minMessages: int(input.minMessages, 0, 0, LIMITS.messages),
+    messageRequirement: int(input.messageRequirement, 0, 0, LIMITS.messageGoal),
     requirePassport: typeof input.requirePassport === "boolean" ? input.requirePassport : config.default_require_passport,
     bonusRoleWeights: bonusRoles(guild, input.bonusRoleWeights),
     boosterBonusWeight: num(input.boosterBonusWeight, config.default_booster_bonus_weight, 0, LIMITS.bonusWeight),
@@ -232,6 +236,7 @@ const LABELS: Partial<Record<keyof GiveawayPatch, string>> = {
   minAccountAgeDays: "requirements",
   minJoinAgeDays: "requirements",
   minMessages: "requirements",
+  messageRequirement: "message requirement",
   requirePassport: "requirements",
   bonusRoleWeights: "bonus entries",
   boosterBonusWeight: "bonus entries",
@@ -305,6 +310,7 @@ export async function editGiveawayFromInput(
   if (patch.minAccountAgeDays !== undefined) out.minAccountAgeDays = int(patch.minAccountAgeDays, existing.minAccountAgeDays, 0, LIMITS.ageDays);
   if (patch.minJoinAgeDays !== undefined) out.minJoinAgeDays = int(patch.minJoinAgeDays, existing.minJoinAgeDays, 0, LIMITS.ageDays);
   if (patch.minMessages !== undefined) out.minMessages = int(patch.minMessages, existing.minMessages, 0, LIMITS.messages);
+  if (patch.messageRequirement !== undefined) out.messageRequirement = int(patch.messageRequirement, existing.messageRequirement, 0, LIMITS.messageGoal);
   if (typeof patch.requirePassport === "boolean") out.requirePassport = patch.requirePassport;
   if (patch.bonusRoleWeights !== undefined) out.bonusRoleWeights = bonusRoles(guild, patch.bonusRoleWeights);
   if (patch.boosterBonusWeight !== undefined) out.boosterBonusWeight = num(patch.boosterBonusWeight, existing.boosterBonusWeight, 0, LIMITS.bonusWeight);
