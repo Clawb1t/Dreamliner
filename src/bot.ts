@@ -238,6 +238,9 @@ export async function createBot(configManager: ConfigManager): Promise<{ client:
     startDashboardBridge(c, configManager);
     // Minigames: the Discord Activity page and its API (only when ACTIVITY_PORT is set).
     void startActivityServer(c);
+    // Server Files: move uploads still in the older per-feature stores (page and card backgrounds,
+    // character avatars) into Server Files and point their settings at the new links.
+    void import("./core/serverFiles/legacyReferences.js").then(({ migrateAllLegacyServerFiles }) => migrateAllLegacyServerFiles());
     // Stats is on by default now; turn it on for every existing server once.
     void import("./core/oneTimeTasks.js").then(({ runOnce, enableStatsEverywhere }) =>
       runOnce("stats-on-by-default-2026-11", enableStatsEverywhere),

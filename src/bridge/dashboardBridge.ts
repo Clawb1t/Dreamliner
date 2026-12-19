@@ -426,7 +426,9 @@ async function buildEntities(guild: Guild, fresh = false) {
     cached("app-emojis", 10 * 60_000, () => fetchAppEmojis(guild.client)),
   ]);
 
-  return { channels, roles, members, emojis, appEmojis };
+  // The server's real member count (bots included, as Discord shows it), straight from the gateway:
+  // `members` above is capped at 750 for the pickers, so it can't be used as a count.
+  return { channels, roles, members, memberCount: guild.memberCount, emojis, appEmojis };
 }
 
 async function fetchAppEmojis(client: Client) {

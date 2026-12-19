@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type Database from "better-sqlite3";
@@ -489,14 +489,44 @@ function indexLegacy(
   }
 }
 
-/**
- * Indexes files the older stores hold that aren't in Server Files yet, and drops rows whose bytes
- * their feature removed. Idempotent and cheap (a directory listing per folder, one query).
- */
-export function syncLegacyFiles(guildId: string): void {
-  const dir = guildDir(guildId);
-  const known = new Map(rows(guildId).map((f) => [f.storage, f]));
+// ── Moving the older stores into Server Files ──────────────────────────────
 
+/** What a moved file remembers of where it came from: `<folder>:<assetId>`. */
+export function movedLegacyRef(folder: string, assetId: string): string {
+  return `${folder}:${assetId}`;
+}
+
+/** The Server File an older store's upload was moved to, if it has been. */
+export function findMovedLegacyFile(guildId: string, folder: string, assetId: string): ServerFile | null {
+  if (!GUILD_ID_RE.test(guildId) || !assetId) return null;
+  try {
+    const row = serverFilesDb()
+      .prepare("SELECT * FROM server_files WHERE guild_id = ? AND legacy_ref = ? LIMIT 1")
+      .get(guildId, movedLegacyRef(folder, assetId)) as Row | undefined;
+    return row ? fromRow(row) : null;
+  } catch {
+    return null; // No Server Files table in this build.
+  }
+}
+
+/** Bytes of a moved upload, so settings and links still holding the old id keep working. */
+export function readMovedLegacyFile(guildId: string, folder: string, assetId: string): Buffer | null {
+  const file = findMovedLegacyFile(guildId, folder, assetId);
+  return file ? (readServerFile(guildId, file.id, file.extension)?.bytes ?? null) : null;
+}
+
+/**
+ * Moves every file the older per-feature stores hold (Welcomer card backgrounds, Passport, Appeals
+ * and Team Control page backgrounds, character avatars) into Server Files proper: the bytes go to
+ * files/<id>.<ext>, the row becomes an ordinary upload, and it remembers `<folder>:<assetId>` so
+ * anything still holding the old id resolves (readMovedLegacyFile). A file already indexed in place
+ * keeps its Server Files id, so its Server Files link doesn't change. Settings are repointed at the
+ * new links separately (repointLegacyReferences). Idempotent.
+ */
+export function moveLegacyFiles(guildId: string): number {
+  const dir = guildDir(guildId);
+  const db = serverFilesDb();
+  let moved = 0;
   for (const { folder, source, label } of LEGACY_FOLDERS) {
     let names: string[] = [];
     try {
@@ -506,16 +536,76 @@ export function syncLegacyFiles(guildId: string): void {
     }
     for (const name of names) {
       const storage = `${folder}/${name}`;
-      if (known.has(storage) || !STORAGE_RE.test(storage)) continue;
-      let createdAt = Date.now();
-      try {
-        createdAt = Math.round(statSync(join(dir, folder, name)).mtimeMs);
-      } catch {
+      if (!STORAGE_RE.test(storage)) continue;
+      const assetId = name.slice(0, -4);
+      const from = join(dir, folder, name);
+      if (findMovedLegacyFile(guildId, folder, assetId)) {
+        rmSync(from, { force: true }); // Moved before; a copy was left behind.
         continue;
       }
-      indexLegacy(guildId, { storage, source, legacyRef: name.slice(0, -4), name: `${label}.png`, createdBy: null, createdAt });
+      const indexed = () => (db.prepare("SELECT * FROM server_files WHERE guild_id = ? AND storage = ?").get(guildId, storage) as Row | undefined);
+      if (!indexed()) {
+        let createdAt = Date.now();
+        try {
+          createdAt = Math.round(statSync(from).mtimeMs);
+        } catch {
+          continue;
+        }
+        indexLegacy(guildId, { storage, source, legacyRef: assetId, name: `${label}.png`, createdBy: null, createdAt });
+      }
+      const row = indexed();
+      if (!row) continue; // Not a readable image: left where it is.
+      const file = fromRow(row);
+      const target = `files/${file.id}.${file.extension}`;
+      try {
+        const to = bytesPath(guildId, target);
+        mkdirSync(dirname(to), { recursive: true });
+        copyFileSync(from, to);
+        db.prepare("UPDATE server_files SET storage = ?, source = 'upload', legacy_ref = ?, updated_at = ? WHERE guild_id = ? AND id = ?").run(
+          target,
+          movedLegacyRef(folder, assetId),
+          Date.now(),
+          guildId,
+          file.id,
+        );
+        rmSync(from, { force: true });
+        moved += 1;
+      } catch (error) {
+        log.warn(`Couldn't move ${storage} into Server Files for ${guildId}:`, error);
+      }
     }
   }
+  if (moved) log.info(`Moved ${moved} older upload${moved === 1 ? "" : "s"} into Server Files for ${guildId}`);
+  return moved;
+}
+
+/** Servers with files still in the older stores (checked at boot). */
+export function guildsWithLegacyFiles(): string[] {
+  let guilds: string[] = [];
+  try {
+    guilds = readdirSync(root).filter((g) => GUILD_ID_RE.test(g));
+  } catch {
+    return [];
+  }
+  return guilds.filter((g) => LEGACY_FOLDERS.some(({ folder }) => {
+    try {
+      return readdirSync(join(root, g, folder)).length > 0;
+    } catch {
+      return false;
+    }
+  }));
+}
+
+/**
+ * Moves the older page/card/avatar stores' files into Server Files, indexes Message Kits images in
+ * place, and drops rows whose bytes their feature removed. Idempotent and cheap (a directory
+ * listing per folder, a few queries).
+ */
+export function syncLegacyFiles(guildId: string): void {
+  // Page backgrounds, Welcomer card backgrounds and character avatars move into Server Files proper
+  // (first, so the rows below already reflect the move).
+  moveLegacyFiles(guildId);
+  const known = new Map(rows(guildId).map((f) => [f.storage, f]));
 
   try {
     const kitAssets = serverFilesDb()

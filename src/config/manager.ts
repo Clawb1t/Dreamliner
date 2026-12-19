@@ -471,6 +471,25 @@ export class ConfigManager {
     });
   }
 
+  /**
+   * Edits the guild's saved overrides in place with `edit` (which returns whether it changed
+   * anything) and saves them. For system rewrites such as repointing moved uploads. Null when
+   * there was nothing to change.
+   */
+  async rewriteUserOverrides(
+    guildId: string,
+    edit: (overrides: Record<string, unknown>) => boolean,
+    updatedBy: string,
+  ): Promise<SaveResult | null> {
+    return this.runSerialized(guildId, async () => {
+      const loaded = await this.loadUserOverrides(guildId);
+      if (!loaded.success) return loaded;
+      const overrides = structuredClone(loaded.data);
+      if (!edit(overrides)) return null;
+      return this.saveUserOverrides(guildId, overrides, updatedBy);
+    });
+  }
+
   async setPluginEnabled(
     guildId: string,
     pluginName: string,

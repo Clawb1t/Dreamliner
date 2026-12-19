@@ -178,9 +178,10 @@ export const zAppealPageConfig = z.strictObject({
   background_url: z
     .string()
     .max(512)
-    .regex(/^(https:\/\/\S+)?$/i, "Use an https:// image link.")
+    // http too: Server Files links point at the website, which is http://localhost in local dev.
+    .regex(/^(https?:\/\/\S+)?$/i, "Use an image link starting with https://.")
     .default("")
-    .describe("Background image URL (https) when the background is url."),
+    .describe("Background image URL when the background is url (an image link or a Server Files link)."),
   background_asset_id: z
     .string()
     .max(64)

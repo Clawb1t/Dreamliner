@@ -9,10 +9,12 @@ import { createCanvas } from "@napi-rs/canvas";
 import type { Guild } from "discord.js";
 import { FILE_UPLOAD_LIMITS, fileResponseHeaders, handleFilesRequest, resetFileUploadLimitsForTests } from "../../bridge/webFiles.js";
 import { computeUsage } from "./references.js";
+import { repointBackgrounds } from "./legacyReferences.js";
 import {
   deleteServerFile,
   getServerFile,
   listServerFiles,
+  readMovedLegacyFile,
   readServerFile,
   replaceServerFile,
   saveServerFile,
@@ -261,28 +263,37 @@ describe("Server Files store, usage and bridge routes", () => {
     assert.equal(readServerFile(GUILD_A, file.id, "png")?.bytes.length, replaced.size);
   });
 
-  it("indexes the older per-feature stores in place, keeping their files where they were", async () => {
+  it("moves page/card uploads into Server Files and indexes Message Kits images in place", async () => {
     // A Welcomer card background and a Message Kits image, as those features store them.
     const welcomeDir = join(dir, GUILD_A, "welcome");
     mkdirSync(welcomeDir, { recursive: true });
     const welcomePath = join(welcomeDir, "abc123def4567890.png");
-    writeFileSync(welcomePath, canvasImage("image/png", 30, 10, "#123456"));
+    const welcomeBytes = canvasImage("image/png", 30, 10, "#123456");
+    writeFileSync(welcomePath, welcomeBytes);
     const kitDir = join(dir, GUILD_A, "message-kits");
     mkdirSync(kitDir, { recursive: true });
     writeFileSync(join(kitDir, "0123456789abcdef"), canvasImage("image/jpeg", 16, 16, "#654321"));
     db.prepare("INSERT INTO message_kit_assets VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run("0123456789abcdef", GUILD_A, "banner.jpg", "image/jpeg", 1, "x", USER, Date.now());
 
     const files = listServerFiles(GUILD_A);
-    const welcome = files.find((f) => f.source === "welcome")!;
+    const welcome = files.find((f) => f.legacyRef === "welcome:abc123def4567890")!;
     const kit = files.find((f) => f.source === "message_kits")!;
-    assert.equal(welcome.legacyRef, "abc123def4567890");
+    // The Welcomer background is now an ordinary upload in files/, gone from its old folder.
+    assert.equal(welcome.source, "upload");
+    assert.equal(welcome.storage, `files/${welcome.id}.png`);
+    assert.equal(existsSync(welcomePath), false);
+    assert.deepEqual(readServerFile(GUILD_A, welcome.id, "png")?.bytes, welcomeBytes);
+    // Anything still holding the old id reads it from Server Files.
+    assert.deepEqual(readMovedLegacyFile(GUILD_A, "welcome", "abc123def4567890"), welcomeBytes);
+    // Message Kits images stay where they are (they're also message attachments).
     assert.equal(kit.legacyRef, "asset:0123456789abcdef");
     assert.equal(kit.displayName, "banner.jpg");
-    // Old paths untouched (so old links keep resolving), and the new link serves the same bytes.
-    assert.ok(existsSync(welcomePath));
-    assert.deepEqual(readServerFile(GUILD_A, welcome.id, "png")?.bytes, readFileSync(welcomePath));
-    // Listing again doesn't duplicate.
-    assert.equal(listServerFiles(GUILD_A).filter((f) => f.source === "welcome").length, 1);
+    // Listing again doesn't duplicate or lose it, even if a copy was left behind.
+    writeFileSync(welcomePath, welcomeBytes);
+    const again = listServerFiles(GUILD_A).filter((f) => f.legacyRef === "welcome:abc123def4567890");
+    assert.equal(again.length, 1);
+    assert.equal(again[0]!.id, welcome.id);
+    assert.equal(existsSync(welcomePath), false);
 
     // Used where the feature's own id is saved.
     db.prepare("INSERT INTO guild_configs VALUES (?, ?, ?)").run(
@@ -297,6 +308,30 @@ describe("Server Files store, usage and bridge routes", () => {
     // When the feature deletes its file, the library drops it.
     rmSync(join(kitDir, "0123456789abcdef"));
     assert.equal(listServerFiles(GUILD_A).some((f) => f.id === kit.id), false);
+  });
+
+  it("repoints saved backgrounds at moved files' Server Files links", () => {
+    const passportDir = join(dir, GUILD_A, "passport");
+    mkdirSync(passportDir, { recursive: true });
+    writeFileSync(join(passportDir, "pageBg01.png"), canvasImage("image/png", 12, 12, "#0a0a0a"));
+    writeFileSync(join(dir, GUILD_A, "welcome", "cardBg02.png"), canvasImage("image/png", 14, 12, "#0b0b0b"));
+    listServerFiles(GUILD_A); // moves both
+    const moved = (folder: string, id: string) => listServerFiles(GUILD_A).find((f) => f.legacyRef === `${folder}:${id}`)!;
+
+    const welcome = { config: { join: { card: { background_type: "asset", background_asset_id: "cardBg02", background_url: "" } }, leave: { card: { background_type: "color" } } } };
+    assert.equal(repointBackgrounds(GUILD_A, "welcome_message", welcome), 1);
+    assert.deepEqual(welcome.config.join.card, { background_type: "url", background_asset_id: "", background_url: serverFileUrl(moved("welcome", "cardBg02")) });
+    assert.deepEqual(welcome.config.leave.card, { background_type: "color" });
+
+    const passport = { config: { page: { background: "asset", background_asset_id: "pageBg01", background_url: "" } } };
+    assert.equal(repointBackgrounds(GUILD_A, "passport", passport), 1);
+    assert.equal(passport.config.page.background, "url");
+    assert.equal(passport.config.page.background_url, serverFileUrl(moved("passport", "pageBg01")));
+
+    // An id that was never moved is left alone, and a second pass changes nothing.
+    const unknown = { config: { page: { background: "asset", background_asset_id: "neverMoved", background_url: "" } } };
+    assert.equal(repointBackgrounds(GUILD_A, "appeals", unknown), 0);
+    assert.equal(repointBackgrounds(GUILD_A, "passport", passport), 0);
   });
 
   it("protects files in use: delete warns with where, force deletes", async () => {

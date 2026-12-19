@@ -130,7 +130,8 @@ export function collectDocs(guildId: string, db: Database.Database = serverFiles
 /** What identifies a file inside saved data: its own id, plus its older store's id. */
 export function fileTokens(file: Pick<ServerFile, "id" | "legacyRef">): string[] {
   const tokens = [file.id];
-  if (file.legacyRef) tokens.push(file.legacyRef.replace(/^asset:/, ""));
+  // `asset:<id>` (Message Kits) or `<folder>:<id>` (a moved page/card/avatar upload).
+  if (file.legacyRef) tokens.push(file.legacyRef.replace(/^[a-z_]+:/, ""));
   return tokens.filter((t) => t.length >= 12);
 }
 

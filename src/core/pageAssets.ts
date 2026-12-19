@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync,
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
+import { readMovedLegacyFile } from "./serverFiles/store.js";
 
 /**
  * Images a server uploads for its public pages (Passport, Appeals, Team Control kiosk backgrounds), stored under
@@ -46,13 +47,18 @@ export function pageAssetPath(guildId: string, folder: PageAssetFolder, assetId:
   return join(folderDir(guildId, folder), `${assetId}.png`);
 }
 
+/** Folders whose uploads now live in Server Files (moved by moveLegacyFiles). */
+const MOVED_TO_SERVER_FILES: ReadonlySet<PageAssetFolder> = new Set(["passport", "appeals", "characters", "team_kiosk"]);
+
 export function readPageAsset(guildId: string, folder: PageAssetFolder, assetId: string): Buffer | null {
   try {
     const path = pageAssetPath(guildId, folder, assetId);
-    return existsSync(path) ? readFileSync(path) : null;
+    if (existsSync(path)) return readFileSync(path);
   } catch {
     return null;
   }
+  // Moved into Server Files: settings or links still holding the old id read it from there.
+  return MOVED_TO_SERVER_FILES.has(folder) ? readMovedLegacyFile(guildId, folder, assetId) : null;
 }
 
 export function deletePageAsset(guildId: string, folder: PageAssetFolder, assetId: string): boolean {

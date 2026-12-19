@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, unlinkSync, writeFileSync, existsSync } from "
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCanvas } from "@napi-rs/canvas";
+import { readMovedLegacyFile } from "../../../core/serverFiles/store.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const ASSETS_ROOT = join(ROOT, "data", "guild-assets");
@@ -26,7 +27,8 @@ export function welcomeAssetPath(guildId: string, assetId: string): string {
 export function readWelcomeAsset(guildId: string, assetId: string): Buffer | null {
   try {
     const path = welcomeAssetPath(guildId, assetId);
-    if (!existsSync(path)) return null;
+    // Moved into Server Files: a card still holding the old id reads it from there.
+    if (!existsSync(path)) return readMovedLegacyFile(guildId, "welcome", assetId);
     return readFileSync(path);
   } catch {
     return null;
