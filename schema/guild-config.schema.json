@@ -21442,9 +21442,9 @@
                     "background_url": {
                       "type": "string",
                       "maxLength": 512,
-                      "pattern": "^(https:\\/\\/\\S+)?$",
+                      "pattern": "^(https?:\\/\\/\\S+)?$",
                       "default": "",
-                      "description": "Background image URL (https) when the background is url.",
+                      "description": "Background image URL when the background is url (an image link or a Server Files link).",
                       "title": "Background Url"
                     },
                     "background_asset_id": {

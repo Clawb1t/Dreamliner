@@ -51,18 +51,24 @@ export async function findFirstSpeakableChannel(
   return candidates[0] ?? null;
 }
 
-function linkButton(label: string, url: string) {
+function linkButton(label: string, url: string, emoji?: { id: string; name: string }) {
   return {
     type: ComponentType.Button as const,
     style: ButtonStyle.Link as const,
     label: label.slice(0, 80),
     url,
+    ...(emoji ? { emoji } : {}),
   };
 }
 
 /** Where the welcome message's main button goes: the dashboard, opening the first-run setup. */
 export function guildSetupUrl(guildId: string): string {
   return `${getGuildDashboardUrl(guildId)}?onboarding=1`;
+}
+
+/** The server's Discadia partner page on the dashboard (the sponsored growth offer). */
+export function guildDiscadiaUrl(guildId: string): string {
+  return `${getGuildDashboardUrl(guildId)}?section=discadia`;
 }
 
 /** Components V2 welcome message for newly added guilds, pointing at the dashboard's setup flow. */
@@ -76,6 +82,7 @@ export async function buildGuildOnboardingPayload(guild: Guild): Promise<Message
   const buttons = [
     linkButton("Get started", guildSetupUrl(guild.id)),
     linkButton("Support", SUPPORT_URL),
+    linkButton("Grow with Discadia", guildDiscadiaUrl(guild.id), { id: "1583908566224605204", name: "discadia" }),
   ];
 
   return {

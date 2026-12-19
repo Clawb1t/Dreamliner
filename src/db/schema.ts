@@ -2320,6 +2320,78 @@ export const blogPosts = sqliteTable(
   (table) => [uniqueIndex("blog_posts_slug").on(table.slug), index("blog_posts_status_published").on(table.status, table.publishedAt)],
 );
 
+/** Site analytics (migration 0185): read and written with raw SQL in src/core/siteAnalytics/. */
+export const siteAnalyticsSessions = sqliteTable(
+  "site_analytics_sessions",
+  {
+    id: text("id").primaryKey(),
+    visitor: text("visitor").notNull(),
+    startedAt: integer("started_at", { mode: "number" }).notNull(),
+    lastAt: integer("last_at", { mode: "number" }).notNull(),
+    pageviews: integer("pageviews", { mode: "number" }).notNull().default(0),
+    events: integer("events", { mode: "number" }).notNull().default(0),
+    entryPath: text("entry_path"),
+    exitPath: text("exit_path"),
+    source: text("source").notNull(),
+    referrer: text("referrer"),
+    utmSource: text("utm_source"),
+    utmMedium: text("utm_medium"),
+    utmCampaign: text("utm_campaign"),
+    refLinkId: integer("ref_link_id", { mode: "number" }),
+    country: text("country"),
+    device: text("device").notNull(),
+    browser: text("browser").notNull(),
+    os: text("os").notNull(),
+    signedIn: integer("signed_in", { mode: "boolean" }).notNull().default(false),
+  },
+  (table) => [
+    index("site_analytics_sessions_started").on(table.startedAt),
+    index("site_analytics_sessions_visitor").on(table.visitor, table.lastAt),
+    index("site_analytics_sessions_ref").on(table.refLinkId, table.startedAt),
+  ],
+);
+
+export const siteAnalyticsEvents = sqliteTable(
+  "site_analytics_events",
+  {
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    sessionId: text("session_id").notNull(),
+    visitor: text("visitor").notNull(),
+    ts: integer("ts", { mode: "number" }).notNull(),
+    name: text("name").notNull(),
+    path: text("path").notNull(),
+    durationMs: integer("duration_ms", { mode: "number" }).notNull().default(0),
+    props: text("props"),
+  },
+  (table) => [
+    index("site_analytics_events_ts").on(table.ts, table.name),
+    index("site_analytics_events_name").on(table.name, table.ts),
+    index("site_analytics_events_session").on(table.sessionId),
+  ],
+);
+
+export const siteRefLinks = sqliteTable(
+  "site_ref_links",
+  {
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    slug: text("slug").notNull(),
+    label: text("label").notNull(),
+    partner: text("partner"),
+    destination: text("destination").notNull(),
+    notes: text("notes"),
+    archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+    createdBy: text("created_by").notNull(),
+    createdAt: integer("created_at", { mode: "number" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "number" }).notNull(),
+  },
+  (table) => [uniqueIndex("site_ref_links_slug").on(table.slug)],
+);
+
+export const siteAnalyticsSalts = sqliteTable("site_analytics_salts", {
+  day: text("day").primaryKey(),
+  salt: text("salt").notNull(),
+});
+
 export const frontpageTakeovers = sqliteTable(
   "frontpage_takeovers",
   {

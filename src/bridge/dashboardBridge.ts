@@ -3645,6 +3645,13 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           if (handled) return;
         }
 
+        // --- Website analytics: hits from the site's server, superuser reports and reference links ---
+        if (url.pathname.startsWith("/bridge/analytics/") || url.pathname.startsWith("/bridge/platform/analytics/")) {
+          const { handleSiteAnalyticsRoute } = await import("./siteAnalyticsRoutes.js");
+          const handled = await handleSiteAnalyticsRoute(req, res, url, { readBody, sendJson, isSuperuser: isDashboardSuperuser });
+          if (handled) return;
+        }
+
         // --- Public changelog (Autopilot-written release notes) and its operator tools ----------
         if (url.pathname.startsWith("/bridge/public/changelog") || url.pathname.startsWith("/bridge/platform/changelog")) {
           const [{ handleChangelogRoute }, { getChangelogService }, responseCache] = await Promise.all([
