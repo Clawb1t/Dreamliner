@@ -11,6 +11,7 @@ import {
   voiceActiveSessions,
 } from "../../../db/schema.js";
 import { getLogger } from "../../../core/logger.js";
+import { isTrackingPaused } from "../../../core/trackingPause.js";
 import { dateRange, isAllTimeWindow, resolveFilledWindow, statDate } from "./daily.js";
 
 const log = getLogger("stats:voice");
@@ -297,6 +298,16 @@ async function flushSession(guildId: string, userId: string): Promise<void> {
   }
 }
 
+/**
+ * Ends every open voice session in a server, crediting the time so far. Used when tracking is
+ * paused there, so nobody is credited for the pause when they finally leave.
+ */
+export async function endGuildVoiceSessions(guildId: string): Promise<void> {
+  const prefix = `${guildId}:`;
+  const userIds = [...activeSessions.keys()].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length));
+  for (const userId of userIds) await flushSession(guildId, userId);
+}
+
 /** Wired to discord.js's VoiceStateUpdate event in the stats plugin. Best-effort: guarded so a
  *  bug here never breaks voice-state handling for the rest of the guild. */
 export async function handleVoiceStateUpdate(oldState: VoiceState, newState: VoiceState): Promise<void> {
@@ -357,7 +368,8 @@ export async function snapshotActiveVoiceMembers(client: Client, onlyGuildIds?: 
     // Only guilds the client can actually see right now. Before login (or for a guild that's
     // still unavailable) there's nothing to scan, and its saved sessions must be left alone.
     const guilds = [...client.guilds.cache.values()].filter(
-      (guild) => guild.available && (!onlyGuildIds || onlyGuildIds.includes(guild.id)),
+      // Servers with a tracking pause are left out; their sessions start again when it ends.
+      (guild) => guild.available && !isTrackingPaused(guild.id) && (!onlyGuildIds || onlyGuildIds.includes(guild.id)),
     );
     if (guilds.length === 0) return;
     const scanned = new Set(guilds.map((guild) => guild.id));

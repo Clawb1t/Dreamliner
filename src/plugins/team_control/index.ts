@@ -64,6 +64,7 @@ export const teamControlPlugin = definePlugin({
     },
     {
       name: Events.MessageCreate,
+      tracking: true,
       execute: async (_client, message: unknown) => {
         await countStaffMessage(message as Message);
       },

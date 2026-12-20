@@ -82,6 +82,8 @@ export type ContextMenuCommandDefinition = {
 export type EventHandler = {
   name: string;
   once?: boolean;
+  /** Activity tracking (stats, counts, rewards): skipped for servers with a tracking pause. */
+  tracking?: boolean;
   execute: (client: Client, ...args: unknown[]) => Promise<void>;
 };
 

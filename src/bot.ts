@@ -123,7 +123,9 @@ import { handleTtsAutocomplete } from "./plugins/tts/commands.js";
 import { handleTimeAutocomplete } from "./plugins/utility/functions/time.js";
 import { createRoleGrantGuard } from "./core/actorPermissions.js";
 import { handleHangarButton, handleHangarModal, handlePlanesAutocomplete, isHangarComponent } from "./plugins/economy/index.js";
-import { applyBotPresence } from "./core/presence.js";
+import { applyBotPresence, applyShardPresence } from "./core/presence.js";
+import { shardIds } from "./core/sharding.js";
+import { recordGatewayEvent, startGuildLoadMonitor } from "./core/guildLoad.js";
 import { loadDefaultConfig } from "./config/default.js";
 import type { BotContext, ContextMenuCommandDefinition, SlashCommandDefinition } from "./core/types.js";
 import { handleDreamCommandSlash, handleDreamCommandAutocomplete, handleDreamCommandComponent, isDreamCommandComponent } from "./plugins/dream_commands/index.js";
@@ -177,8 +179,11 @@ async function resolveDispatchPluginConfig(
   return getter ? getter(guildId, guildConfig, member) : {};
 }
 
-export async function createBot(configManager: ConfigManager): Promise<{ client: Client; ctx: BotContext }> {
+export async function createBot(configManager: ConfigManager, shardCount = 1): Promise<{ client: Client; ctx: BotContext }> {
   const client = new Client({
+    // Internal sharding: every shard runs in this process (see core/sharding.ts).
+    shards: shardIds(shardCount),
+    shardCount,
     intents: [
       GatewayIntentBits.Guilds,
       GatewayIntentBits.GuildMembers,
@@ -230,6 +235,17 @@ export async function createBot(configManager: ConfigManager): Promise<{ client:
   } catch (error) {
     log.error("[server_autopilot] Couldn't mark interrupted jobs:", error);
   }
+
+  // A shard that reconnects from scratch sends the last presence set on any shard, so put its own
+  // number back. Resumes keep theirs.
+  client.on(Events.ShardReady, (shardId) => {
+    if (client.isReady()) applyShardPresence(client, shardId);
+  });
+  client.on(Events.ShardDisconnect, (_event, shardId) => log.warn(`Shard #${shardId + 1} disconnected.`));
+  // Every gateway packet, counted per server for the superuser "busiest servers" list.
+  client.on(Events.Raw, (packet: { t?: string | null; d?: unknown }, shardId: number) => recordGatewayEvent(packet, shardId));
+  startGuildLoadMonitor();
+  client.on(Events.ShardReconnecting, (shardId) => log.info(`Shard #${shardId + 1} reconnecting…`));
 
   client.once(Events.ClientReady, (c) => {
     applyBotPresence(c);

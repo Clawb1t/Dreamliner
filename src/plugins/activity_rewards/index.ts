@@ -20,6 +20,7 @@ export const activityRewardsPlugin = definePlugin({
   events: [
     {
       name: Events.MessageCreate,
+      tracking: true,
       execute: async (_client, message: unknown) => {
         await handleActivityMessage(message as import("discord.js").Message);
       },

@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { createBot, registerSlashCommands } from "./bot.js";
+import { resolveShardCount } from "./core/sharding.js";
 import { configManager } from "./config/manager.js";
 import { runMigrations } from "./scripts/migrate.js";
 import { migrateConfigStorageToJson } from "./scripts/migrateConfigStorageToJson.js";
@@ -110,7 +111,7 @@ async function main() {
     log.warn("DISCORD_CLIENT_ID missing — slash commands were not registered on start.");
   }
 
-  const { client } = await createBot(configManager);
+  const { client } = await createBot(configManager, await resolveShardCount(token));
   await client.login(token);
 
   if (process.env.PIPER_INSTALL_VOICE_PACK !== "false") {

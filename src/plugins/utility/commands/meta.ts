@@ -52,8 +52,12 @@ export const metaCommands: SlashCommandDefinition[] = [
       const sent = Date.now();
       await ctx.interaction.deferReply(deferReplyOptions(ctx.ephemeral));
       const roundtrip = Date.now() - sent;
-      const ws = ctx.interaction.client.ws.ping;
-      await ctx.interaction.editReply(embedEdit(buildPingEmbed(roundtrip, ws, ctx.client, ctx.guildConfig.emojis)));
+      // In a server, the ping of the shard that server is on; otherwise the average.
+      const guild = ctx.interaction.guild;
+      const shardPing = guild?.shard?.ping;
+      const ws = typeof shardPing === "number" && shardPing >= 0 ? shardPing : ctx.interaction.client.ws.ping;
+      const shard = guild ? { id: guild.shardId, count: ctx.interaction.client.options.shardCount ?? 1 } : undefined;
+      await ctx.interaction.editReply(embedEdit(buildPingEmbed(roundtrip, ws, ctx.client, ctx.guildConfig.emojis, shard)));
     },
   },
   {

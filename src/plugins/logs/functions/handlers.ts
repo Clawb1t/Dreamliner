@@ -509,6 +509,11 @@ export async function handleMessageBulkDelete(
   }
 }
 
+/** null (not known) and false are the same here. */
+function flagChanged(before: boolean | null, after: boolean | null): boolean {
+  return Boolean(before) !== Boolean(after);
+}
+
 export async function handleVoiceStateUpdate(oldState: VoiceState, newState: VoiceState): Promise<void> {
   const guild = newState.guild ?? oldState.guild;
   const member = newState.member ?? oldState.member;
@@ -585,45 +590,49 @@ export async function handleVoiceStateUpdate(oldState: VoiceState, newState: Voi
     detail: string;
   }> = [
     {
-      changed: oldState.serverMute !== newState.serverMute,
+      changed: flagChanged(oldState.serverMute, newState.serverMute),
       eventType: "voice_server_mute",
       title: newState.serverMute ? "Server Muted" : "Server Unmuted",
       detail: `Server mute: ${newState.serverMute ? "on" : "off"}`,
     },
     {
-      changed: oldState.serverDeaf !== newState.serverDeaf,
+      changed: flagChanged(oldState.serverDeaf, newState.serverDeaf),
       eventType: "voice_server_deafen",
       title: newState.serverDeaf ? "Server Deafened" : "Server Undeafened",
       detail: `Server deafen: ${newState.serverDeaf ? "on" : "off"}`,
     },
     {
-      changed: oldState.selfMute !== newState.selfMute,
+      changed: flagChanged(oldState.selfMute, newState.selfMute),
       eventType: "voice_self_mute",
       title: newState.selfMute ? "Self Muted" : "Self Unmuted",
       detail: `Self mute: ${newState.selfMute ? "on" : "off"}`,
     },
     {
-      changed: oldState.selfDeaf !== newState.selfDeaf,
+      changed: flagChanged(oldState.selfDeaf, newState.selfDeaf),
       eventType: "voice_self_deafen",
       title: newState.selfDeaf ? "Self Deafened" : "Self Undeafened",
       detail: `Self deafen: ${newState.selfDeaf ? "on" : "off"}`,
     },
     {
-      changed: oldState.streaming !== newState.streaming,
+      changed: flagChanged(oldState.streaming, newState.streaming),
       eventType: "voice_stream",
       title: newState.streaming ? "Stream Started" : "Stream Ended",
       detail: `Streaming: ${newState.streaming ? "on" : "off"}`,
     },
     {
-      changed: oldState.selfVideo !== newState.selfVideo,
+      changed: flagChanged(oldState.selfVideo, newState.selfVideo),
       eventType: "voice_video",
       title: newState.selfVideo ? "Camera On" : "Camera Off",
       detail: `Camera: ${newState.selfVideo ? "on" : "off"}`,
     },
   ];
 
+  // Joining or leaving fills in every flag at once (old state isn't cached on a join), which
+  // logged a mute, deafen, stream and camera change for every join. Only changes made while
+  // connected are real.
+  const stayedConnected = Boolean(oldChannelId && newChannelId);
   for (const flag of flags) {
-    if (!flag.changed) continue;
+    if (!stayedConnected || !flag.changed) continue;
     await sendServerLog(
       guild.client,
       guildConfig,

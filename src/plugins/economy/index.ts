@@ -22,6 +22,7 @@ export const economyPlugin = definePlugin({
   events: [
     {
       name: Events.MessageCreate,
+      tracking: true,
       execute: async (_client, message: unknown) => {
         const msg = message as Message;
         if (!msg.guild || msg.author.bot || !msg.member) return;

@@ -3,6 +3,8 @@ import { Collection } from "discord.js";
 import type { ConfigManager } from "../config/manager.js";
 import { collectCommands, collectContextMenuCommands } from "./plugin.js";
 import { setSchedulerClient } from "./scheduler.js";
+import { eventGuildId, isTrackingPaused } from "./trackingPause.js";
+import { recordHandlerTime } from "./guildLoad.js";
 import type { BotContext, DreamlinerPlugin, InteractionStore } from "./types.js";
 import { getLogger } from "./logger.js";
 
@@ -10,10 +12,17 @@ function runPluginEvent(
   pluginName: string,
   eventName: string,
   task: () => Promise<void>,
+  guildId: string | null,
 ): void {
-  void task().catch((error) => {
-    getLogger(pluginName).error(`${eventName} handler failed:`, error);
-  });
+  const started = performance.now();
+  void task()
+    .catch((error) => {
+      getLogger(pluginName).error(`${eventName} handler failed:`, error);
+    })
+    // Per-server handler time for the superuser "busiest servers" list (core/guildLoad.ts).
+    .finally(() => {
+      if (guildId) recordHandlerTime(guildId, performance.now() - started);
+    });
 }
 
 export async function loadPlugins(
@@ -59,7 +68,10 @@ export async function loadPlugins(
   for (const plugin of plugins) {
     for (const event of plugin.events ?? []) {
       const run = (...args: unknown[]) => {
-        runPluginEvent(plugin.name, event.name, () => event.execute(client, ...args));
+        // Tracking handlers stop here for paused servers, before any work (see core/trackingPause.ts).
+        const guildId = eventGuildId(args[0]);
+        if (event.tracking && isTrackingPaused(guildId)) return;
+        runPluginEvent(plugin.name, event.name, () => event.execute(client, ...args), guildId);
       };
       if (event.once) {
         client.once(event.name, run);

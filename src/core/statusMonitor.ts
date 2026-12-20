@@ -1,4 +1,4 @@
-import { Status, type Client } from "discord.js";
+import { Events, Status, type Client } from "discord.js";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { and, asc, desc, eq, gte, lt, lte, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
@@ -6,10 +6,32 @@ import { botStatusDaily, botStatusSamples, commandUsageDaily } from "../db/schem
 import { takeCommandCount } from "./runtimeCounters.js";
 import { registerIntervalTask } from "./scheduler.js";
 import { getLogger } from "./logger.js";
+import { shardEventsPerMinute } from "./guildLoad.js";
 import { getLavalinkStatusSummary, type LavalinkStatusSummary } from "../plugins/music/functions/manager.js";
 const log = getLogger("core");
 
 export type StatusLevel = "operational" | "degraded" | "outage";
+
+/** What a shard's connection is doing, in words the status page can show. */
+export type ShardState = "connected" | "starting" | "reconnecting" | "resuming" | "offline";
+
+export type PublicShardStatus = {
+  id: number;
+  status: StatusLevel;
+  state: ShardState;
+  pingMs: number | null;
+  /** Servers on this shard and their members (Discord's counts). */
+  guilds: number;
+  members: number;
+  /** Everything Discord sent this shard over the last minute, per minute. */
+  eventsPerMin: number;
+  /** When this shard last connected, if it's connected. */
+  connectedSince: string | null;
+  /** Times it dropped and had to reconnect in the last 24 hours. */
+  reconnects24h: number;
+  /** Heartbeat latency each minute for the last hour, oldest first (null = no reading). */
+  pingHistory: Array<number | null>;
+};
 
 export type PublicBotStatusPayload = {
   checkedAt: string;
@@ -37,7 +59,9 @@ export type PublicBotStatusPayload = {
     cpuPct: number | null;
     /** Event-loop delay p99 over the last sample minute, in ms. Null until the first sample. */
     eventLoopMs: number | null;
-    shards: Array<{ id: number; status: StatusLevel; pingMs: number | null }>;
+    shards: PublicShardStatus[];
+    /** How many shards the bot runs (a server's shard is (server id >> 22) % shardCount). */
+    shardCount: number;
     plugins: number;
     commands: number;
   };
@@ -127,6 +151,8 @@ const RANGE_BUCKET_MS: Record<StatusRange, number> = { "24h": 5 * 60 * 1000, "7d
 const windowOf = (range: StatusRange) => RANGE_WINDOW_MS[range];
 const bucketOf = (range: StatusRange) => RANGE_BUCKET_MS[range];
 const DEGRADED_PING_MS = 500;
+/** Event loop delay (p99 over the last minute) above which the bot counts as running slowly. */
+const SLOW_LOOP_MS = 400;
 const processStartedAt = Date.now();
 
 let monitorStarted = false;
@@ -213,6 +239,7 @@ async function recordSample(client: Client): Promise<void> {
   const ok = live.ready;
   const lavalink = getLavalinkStatusSummary();
   const health = takeProcessHealth();
+  sampleShardPings(client);
   const db = getDb();
 
   await db.insert(botStatusSamples).values({
@@ -636,12 +663,92 @@ async function loadCommandUsage(): Promise<Omit<PublicBotStatusPayload["usage"],
   };
 }
 
-function shardStatus(client: Client): PublicBotStatusPayload["health"]["shards"] {
-  const shards = (client.ws as unknown as { shards?: Map<number, { id: number; status: number; ping: number }> }).shards;
+// -- Shards ---------------------------------------------------------------------------------------
+
+type WsShard = { id: number; status: number; ping: number };
+const SHARD_HISTORY = 60;
+const shardConnectedAt = new Map<number, number>();
+const shardReconnects = new Map<number, number[]>();
+const shardPingHistory = new Map<number, Array<number | null>>();
+
+function wsShards(client: Client): WsShard[] {
+  const shards = (client.ws as unknown as { shards?: Map<number, WsShard> }).shards;
   if (!shards || typeof shards.values !== "function") return [];
-  return [...shards.values()].map((shard) => {
-    const pingMs = Number.isFinite(shard.ping) && shard.ping >= 0 ? Math.round(shard.ping) : null;
-    return { id: shard.id, status: classifyGateway(shard.status === Status.Ready, pingMs), pingMs };
+  return [...shards.values()].sort((a, b) => a.id - b.id);
+}
+
+function shardPing(shard: WsShard): number | null {
+  return shard.status === Status.Ready && Number.isFinite(shard.ping) && shard.ping >= 0 ? Math.round(shard.ping) : null;
+}
+
+function shardState(status: number): ShardState {
+  switch (status) {
+    case Status.Ready:
+      return "connected";
+    case Status.Reconnecting:
+      return "reconnecting";
+    case Status.Resuming:
+      return "resuming";
+    case Status.Connecting:
+    case Status.Nearly:
+    case Status.Identifying:
+    case Status.WaitingForGuilds:
+      return "starting";
+    default:
+      return "offline";
+  }
+}
+
+function noteShardDrop(shardId: number): void {
+  const now = Date.now();
+  const list = (shardReconnects.get(shardId) ?? []).filter((at) => now - at < 24 * HOUR_MS);
+  // One drop can fire both "disconnect" and "reconnecting"; count it once.
+  if (!list.length || now - list[list.length - 1]! > 10_000) list.push(now);
+  shardReconnects.set(shardId, list);
+  shardConnectedAt.delete(shardId);
+}
+
+/** One ping reading per shard per sample, kept for an hour (in memory: it starts empty after a restart). */
+function sampleShardPings(client: Client): void {
+  for (const shard of wsShards(client)) {
+    const list = shardPingHistory.get(shard.id) ?? [];
+    list.push(shardPing(shard));
+    if (list.length > SHARD_HISTORY) list.splice(0, list.length - SHARD_HISTORY);
+    shardPingHistory.set(shard.id, list);
+  }
+}
+
+function shardStatus(client: Client): PublicShardStatus[] {
+  const shards = wsShards(client);
+  if (!shards.length) return [];
+  const counts = new Map<number, { guilds: number; members: number }>();
+  for (const guild of client.guilds.cache.values()) {
+    const c = counts.get(guild.shardId) ?? { guilds: 0, members: 0 };
+    c.guilds++;
+    c.members += guild.memberCount ?? 0;
+    counts.set(guild.shardId, c);
+  }
+  const events = shardEventsPerMinute();
+  const now = Date.now();
+  return shards.map((shard) => {
+    const pingMs = shardPing(shard);
+    const state = shardState(shard.status);
+    // A shard that is reconnecting or starting is still coming back, so it's "slow", not "down".
+    const status: StatusLevel =
+      state === "connected" ? classifyGateway(true, pingMs) : state === "offline" ? "outage" : "degraded";
+    const since = state === "connected" ? (shardConnectedAt.get(shard.id) ?? processStartedAt) : null;
+    return {
+      id: shard.id,
+      status,
+      state,
+      pingMs,
+      guilds: counts.get(shard.id)?.guilds ?? 0,
+      members: counts.get(shard.id)?.members ?? 0,
+      eventsPerMin: events.get(shard.id) ?? 0,
+      connectedSince: since == null ? null : new Date(since).toISOString(),
+      reconnects24h: (shardReconnects.get(shard.id) ?? []).filter((at) => now - at < 24 * HOUR_MS).length,
+      pingHistory: shardPingHistory.get(shard.id) ?? [],
+    };
   });
 }
 
@@ -663,9 +770,13 @@ export async function buildPublicBotStatus(
 ): Promise<PublicBotStatusPayload> {
   const live = readLive(client);
   const gatewayStatus = classifyGateway(live.ready, live.wsPingMs);
-  // Reaching this handler means the bot process / bridge is up.
-  const apiStatus: StatusLevel = "operational";
-  const overall = gatewayStatus;
+  // Reaching this handler means the bot process is up; a long event loop delay means it's busy and
+  // everything (commands, events, replies) is slow, even with a healthy gateway connection.
+  const apiStatus: StatusLevel = lastHealth && lastHealth.eventLoopMs >= SLOW_LOOP_MS ? "degraded" : "operational";
+  const shards = shardStatus(client);
+  const shardTrouble = shards.some((shard) => shard.status !== "operational");
+  const overall: StatusLevel =
+    gatewayStatus === "outage" ? "outage" : gatewayStatus === "degraded" || apiStatus === "degraded" || shardTrouble ? "degraded" : "operational";
   const lavalink = getLavalinkStatusSummary();
 
   const today = utcDateKey(Date.now());
@@ -726,7 +837,8 @@ export async function buildPublicBotStatus(
       heapTotalMb: Math.round(memory.heapTotal / (1024 * 1024)),
       cpuPct: lastHealth?.cpuPct ?? null,
       eventLoopMs: lastHealth?.eventLoopMs ?? null,
-      shards: shardStatus(client),
+      shards,
+      shardCount: client.options.shardCount ?? (shards.length || 1),
       plugins: inventory.plugins,
       commands: inventory.commands,
     },
@@ -805,6 +917,16 @@ export async function buildPublicBotStatus(
 export function startStatusMonitor(client: Client): void {
   if (monitorStarted) return;
   monitorStarted = true;
+
+  // Shards already connected when the monitor starts have been up since boot.
+  const startedAt = Date.now();
+  for (const shard of wsShards(client)) if (shard.status === Status.Ready) shardConnectedAt.set(shard.id, startedAt);
+  client.on(Events.ShardReady, (shardId) => shardConnectedAt.set(shardId, Date.now()));
+  client.on(Events.ShardResume, (shardId) => {
+    if (!shardConnectedAt.has(shardId)) shardConnectedAt.set(shardId, Date.now());
+  });
+  client.on(Events.ShardDisconnect, (_event, shardId) => noteShardDrop(shardId));
+  client.on(Events.ShardReconnecting, (shardId) => noteShardDrop(shardId));
 
   void recordSample(client).catch((error) => {
     log.warn(

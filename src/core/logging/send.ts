@@ -188,17 +188,12 @@ export async function emitLog(
   const channelId = resolveLogChannelId(guildConfig, meta.eventType, meta.caseLogOverride);
 
   let discordMessageId: string | null = null;
+  // No channel set is normal (history only), so it isn't logged: busy servers made it flood the console.
   if (channelId) {
     discordMessageId = await sendToChannel(client, meta.guildId, channelId, finalCard);
     if (discordMessageId && logId) {
       await setGuildLogDiscordMessageId(meta.guildId, logId, discordMessageId).catch(() => null);
     }
-  } else {
-    log.debug(
-      `No ${category} log channel configured for guild ${meta.guildId} — "${finalCard.title}" was not sent to Discord${
-        options?.skipPersist ? "" : " (still recorded in the dashboard Logs history)"
-      }.`,
-    );
   }
 
   // Persisted sends return the history row id; unpersisted ones (e.g. test sends) return the

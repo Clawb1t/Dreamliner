@@ -14,6 +14,7 @@ import { configManager } from "../../config/manager.js";
 import { getPluginSettings } from "../../core/permissionRoles.js";
 import { pluginEnabled } from "../../core/pluginCommand.js";
 import { recordUserMessage } from "./functions/messageCounts.js";
+import { isTrackingPaused } from "../../core/trackingPause.js";
 import { expandOptionsFrom, handleExpandMessageLinks } from "./functions/expandMessageLinks.js";
 import { channelInList } from "../../core/channelMatch.js";
 import { handleGiftLinks } from "./functions/oneGiftLinks.js";
@@ -58,7 +59,7 @@ export const utilityPlugin = definePlugin({
         if (!msg.guild || msg.author.bot) return;
         const guildConfig = await configManager.getEffectiveConfig(msg.guild.id);
         if (!pluginEnabled(guildConfig, "utility")) return;
-        await recordUserMessage(msg.guild.id, msg.author.id).catch(() => null);
+        if (!isTrackingPaused(msg.guild.id)) await recordUserMessage(msg.guild.id, msg.author.id).catch(() => null);
 
         const pluginConfig = getPluginSettings(guildConfig, "utility");
         if (pluginConfig.expand_message_links !== false) {

@@ -53,6 +53,7 @@ export const countersPlugin = definePlugin({
     },
     {
       name: Events.MessageCreate,
+      tracking: true,
       execute: async (_client, message: unknown) => {
         await handleCounterMessage(message as import("discord.js").Message);
       },

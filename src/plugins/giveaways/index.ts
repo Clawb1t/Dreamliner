@@ -20,6 +20,7 @@ export const giveawaysPlugin = definePlugin({
     {
       // Message requirement: count messages towards running giveaways that need them.
       name: Events.MessageCreate,
+      tracking: true,
       execute: async (_client, message: unknown) => {
         const msg = message as import("discord.js").Message;
         if (!msg.guild || msg.author.bot || msg.webhookId || msg.system) return;

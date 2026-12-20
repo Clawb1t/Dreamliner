@@ -2893,6 +2893,15 @@ export const giveawayEntries = sqliteTable(
   ],
 );
 
+/** Superuser-set pauses on activity tracking for one server (see core/trackingPause.ts). */
+export const guildTrackingPauses = sqliteTable("guild_tracking_pauses", {
+  guildId: text("guild_id").primaryKey(),
+  until: integer("until", { mode: "timestamp_ms" }).notNull(),
+  reason: text("reason").notNull().default(""),
+  createdBy: text("created_by").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 /** Messages a member has sent while a giveaway with a message requirement was active. */
 export const giveawayMessageProgress = sqliteTable(
   "giveaway_message_progress",

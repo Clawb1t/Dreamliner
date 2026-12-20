@@ -3652,6 +3652,13 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           if (handled) return;
         }
 
+        // --- Tracking pauses: per-server status for the website, superuser controls ------------
+        if (url.pathname.startsWith("/bridge/platform/tracking-pauses") || url.pathname.endsWith("/tracking-pause")) {
+          const { handleTrackingPauseRoute } = await import("./trackingPauseRoutes.js");
+          const handled = await handleTrackingPauseRoute(req, res, url, { client, readBody, sendJson, isSuperuser: isDashboardSuperuser });
+          if (handled) return;
+        }
+
         // --- Public changelog (Autopilot-written release notes) and its operator tools ----------
         if (url.pathname.startsWith("/bridge/public/changelog") || url.pathname.startsWith("/bridge/platform/changelog")) {
           const [{ handleChangelogRoute }, { getChangelogService }, responseCache] = await Promise.all([

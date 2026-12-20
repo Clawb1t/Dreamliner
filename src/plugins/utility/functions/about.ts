@@ -50,7 +50,7 @@ export function buildAboutEmbed(client: Client, t: Translator): ResultContainer 
       trimLines(`
         ${t("utility.about.description", "A Discord moderation and utility bot. Configure everything from the web dashboard, with granular permissions and plugins like stats, welcomer, custom commands, and automod.")}
 
-        ${SERVERS_EMOJI} ${t("utility.about.servers", "Servers")}: \`${guilds.toLocaleString()}\`
+        ${SERVERS_EMOJI} ${t("utility.about.servers", "Servers")}: \`${guilds.toLocaleString()}\` · ${t("utility.about.shards", "Shards")}: \`${client.options.shardCount ?? 1}\`
         ${USERS_EMOJI} ${t("utility.about.users", "Users")}: \`${users.toLocaleString()}\` ${t("utility.about.cached", "cached")}
         ${CHANNELS_EMOJI} ${t("utility.about.channels", "Channels")}: \`${channels.toLocaleString()}\`
         ${pingQualityEmoji(ping)} ${t("utility.about.latency", "Latency")}: \`${ping}\`ms

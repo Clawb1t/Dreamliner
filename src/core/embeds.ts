@@ -307,9 +307,11 @@ export function pingQualityEmoji(ms: number): string {
   return "<:icons_badping:1544417484717686884>";
 }
 
-export function buildPingEmbed(roundtrip: number, ws: number, _client: Client, _emojis?: EmojisConfig): ResultContainer {
+/** `shard` is the shard serving the server /ping was used in (none in DMs). */
+export function buildPingEmbed(roundtrip: number, ws: number, _client: Client, _emojis?: EmojisConfig, shard?: { id: number; count: number }): ResultContainer {
+  const shardText = shard ? ` · shard **#${String(shard.id + 1).padStart(2, "0")}** of ${shard.count}` : "";
   return baseEmbed()
-    .setDescription(`${pingQualityEmoji(ws)} **${ws}ms** · roundtrip **${roundtrip}ms**`);
+    .setDescription(`${pingQualityEmoji(ws)} **${ws}ms** · roundtrip **${roundtrip}ms**${shardText}`);
 }
 
 export function memberAccentColor(member: GuildMember | null): number | undefined {

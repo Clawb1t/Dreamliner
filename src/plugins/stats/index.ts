@@ -16,7 +16,8 @@ import { parseMessageEmoji, reactionEmoji, recordEmojiUse } from "../../core/wra
 import { backfillCommunityHealth } from "./functions/health/backfill.js";
 import { recordMessageHealth } from "./functions/health/tally.js";
 import { wrappedCommands } from "./commands/wrapped.js";
-import { handleVoiceStateUpdate, snapshotActiveVoiceMembers, startVoiceHourlySampler } from "./functions/voice.js";
+import { endGuildVoiceSessions, handleVoiceStateUpdate, snapshotActiveVoiceMembers, startVoiceHourlySampler } from "./functions/voice.js";
+import { onTrackingPauseChange } from "../../core/trackingPause.js";
 
 const log = getLogger("stats");
 
@@ -32,6 +33,7 @@ export const statsPlugin = definePlugin({
   events: [
     {
       name: Events.MessageCreate,
+      tracking: true,
       execute: async (_client, message: unknown) => {
         const msg = message as import("discord.js").Message;
         if (!msg.guild || msg.author.bot || !msg.channelId) return;
@@ -58,6 +60,7 @@ export const statsPlugin = definePlugin({
     },
     {
       name: Events.MessageUpdate,
+      tracking: true,
       execute: async (_client, oldMessage: unknown, newMessage: unknown) => {
         const prev = oldMessage as import("discord.js").Message | import("discord.js").PartialMessage;
         const next = newMessage as import("discord.js").Message | import("discord.js").PartialMessage;
@@ -74,6 +77,7 @@ export const statsPlugin = definePlugin({
     },
     {
       name: Events.MessageDelete,
+      tracking: true,
       execute: async (_client, message: unknown) => {
         const msg = message as import("discord.js").Message | import("discord.js").PartialMessage;
         if (!msg.guild || !msg.author || msg.author.bot) return;
@@ -86,6 +90,7 @@ export const statsPlugin = definePlugin({
     },
     {
       name: Events.MessageReactionAdd,
+      tracking: true,
       execute: async (_client, reaction: unknown, user: unknown) => {
         const react = reaction as import("discord.js").MessageReaction | import("discord.js").PartialMessageReaction;
         const reactUser = user as import("discord.js").User | import("discord.js").PartialUser;
@@ -136,6 +141,7 @@ export const statsPlugin = definePlugin({
     },
     {
       name: Events.VoiceStateUpdate,
+      tracking: true,
       execute: async (_client, oldState: unknown, newState: unknown) => {
         const oldVoiceState = oldState as import("discord.js").VoiceState;
         const newVoiceState = newState as import("discord.js").VoiceState;
@@ -156,6 +162,12 @@ export const statsPlugin = definePlugin({
     if (ctx.client.isReady()) await snapshotActiveVoiceMembers(ctx.client);
     else ctx.client.once(Events.ClientReady, (client) => void snapshotActiveVoiceMembers(client));
     startVoiceHourlySampler();
+
+    // Tracking pauses: close everyone's voice time when one starts, pick it up again when it ends.
+    onTrackingPauseChange(async (guildId, paused) => {
+      if (paused) await endGuildVoiceSessions(guildId);
+      else if (ctx.client.isReady()) await snapshotActiveVoiceMembers(ctx.client, [guildId]);
+    });
 
     await pruneOldHourlyBuckets().catch(() => null);
     registerIntervalTask({
