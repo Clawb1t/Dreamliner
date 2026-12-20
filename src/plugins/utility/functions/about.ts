@@ -40,7 +40,8 @@ export function buildAboutEmbed(client: Client, t: Translator): ResultContainer 
   const guilds = client.guilds.cache.size;
   const users = client.users.cache.size;
   const channels = client.channels.cache.size;
-  const ping = client.ws.ping;
+  // With several shards this is their average (e.g. 63.333333), so round it.
+  const ping = Number.isFinite(client.ws.ping) && client.ws.ping >= 0 ? Math.round(client.ws.ping) : -1;
   const uptimeAt = Math.floor(startTime / 1000);
   const builtAt = Math.floor(new Date(BUILD_TIME).getTime() / 1000);
   const memoryMb = (process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1);
