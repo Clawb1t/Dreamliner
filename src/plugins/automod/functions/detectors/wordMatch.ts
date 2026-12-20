@@ -85,18 +85,47 @@ function fuzzyWordPattern(word: string): RegExp {
   return pattern;
 }
 
-/** Return which pack words appear in `text` (deduped, pack order). */
-export function matchWordPack(text: string, words: readonly string[]): string[] {
-  if (!text.trim() || !words.length) return [];
+/** The per-text inputs matchWordPack needs, computed once so several packs (or the same pack
+ * for several rules) can be matched against one message without redoing the normalization. */
+export type WordMatchInput = {
+  /** Original text lowercased with ph → f; keeps symbols for the leet classes. */
+  haystack: string;
+  /** normalizeForMatch(text). */
+  spaced: string;
+  tokens: Set<string>;
+  empty: boolean;
+};
 
-  // ph → f helps "phuck"; keep original symbols for leet classes
-  const haystack = text.toLowerCase().replace(/ph/g, "f");
-  const spaced = normalizeForMatch(text);
-  const tokens = new Set(spaced.split(" ").filter(Boolean));
+export function prepareWordMatch(text: string, spaced: string = normalizeForMatch(text)): WordMatchInput {
+  return {
+    haystack: text.toLowerCase().replace(/ph/g, "f"),
+    spaced,
+    tokens: new Set(spaced.split(" ").filter(Boolean)),
+    empty: !text.trim(),
+  };
+}
+
+/** Lowercased copies of each pack, built once per pack array. */
+const loweredPacks = new WeakMap<readonly string[], string[]>();
+
+function lowered(words: readonly string[]): string[] {
+  let out = loweredPacks.get(words);
+  if (!out) {
+    out = words.map((w) => w.toLowerCase());
+    loweredPacks.set(words, out);
+  }
+  return out;
+}
+
+/** matchWordPack over an already prepared input. */
+export function matchWordPackPrepared(input: WordMatchInput, words: readonly string[]): string[] {
+  if (input.empty || !words.length) return [];
+  const { haystack, spaced, tokens } = input;
+  const lower = lowered(words);
 
   const hits: string[] = [];
-  for (const word of words) {
-    const w = word.toLowerCase();
+  for (let i = 0; i < words.length; i++) {
+    const w = lower[i]!;
     if (!w) continue;
 
     // Fast path: exact token after soft normalize
@@ -107,14 +136,20 @@ export function matchWordPack(text: string, words: readonly string[]): string[] 
       spaced.endsWith(` ${w}`) ||
       spaced.includes(` ${w} `)
     ) {
-      hits.push(word);
+      hits.push(words[i]!);
       continue;
     }
 
     // Fuzzy path: F - UCK, f.u.c.k, fuuuuck, sh1t, a$$, f0ck
     if (fuzzyWordPattern(w).test(haystack)) {
-      hits.push(word);
+      hits.push(words[i]!);
     }
   }
   return hits;
+}
+
+/** Return which pack words appear in `text` (deduped, pack order). */
+export function matchWordPack(text: string, words: readonly string[]): string[] {
+  if (!text.trim() || !words.length) return [];
+  return matchWordPackPrepared(prepareWordMatch(text), words);
 }

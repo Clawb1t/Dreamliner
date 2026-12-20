@@ -4,7 +4,7 @@ import type { ConfigManager } from "../config/manager.js";
 import { collectCommands, collectContextMenuCommands } from "./plugin.js";
 import { setSchedulerClient } from "./scheduler.js";
 import { eventGuildId, isTrackingPaused } from "./trackingPause.js";
-import { recordHandlerTime } from "./guildLoad.js";
+import { recordHandlerTime, recordPluginHandler } from "./guildLoad.js";
 import type { BotContext, DreamlinerPlugin, InteractionStore } from "./types.js";
 import { getLogger } from "./logger.js";
 
@@ -15,13 +15,23 @@ function runPluginEvent(
   guildId: string | null,
 ): void {
   const started = performance.now();
-  void task()
+  let pending: Promise<void>;
+  try {
+    pending = task();
+  } catch (error) {
+    pending = Promise.reject(error);
+  }
+  // The part before the handler's first await ran just now and blocked everything else: pure CPU.
+  const syncMs = performance.now() - started;
+  void pending
     .catch((error) => {
       getLogger(pluginName).error(`${eventName} handler failed:`, error);
     })
-    // Per-server handler time for the superuser "busiest servers" list (core/guildLoad.ts).
+    // Per-server and per-handler time for the superuser load lists (core/guildLoad.ts).
     .finally(() => {
-      if (guildId) recordHandlerTime(guildId, performance.now() - started);
+      const wallMs = performance.now() - started;
+      if (guildId) recordHandlerTime(guildId, wallMs);
+      recordPluginHandler(`${pluginName}:${eventName}`, syncMs, wallMs);
     });
 }
 

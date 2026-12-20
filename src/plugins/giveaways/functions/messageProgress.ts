@@ -9,6 +9,7 @@
 import { and, eq, gt, sql } from "drizzle-orm";
 import { getDb } from "../../../db/client.js";
 import { giveawayMessageProgress, giveaways } from "../../../db/schema.js";
+import { createWriteBatcher } from "../../../core/writeBatcher.js";
 
 const REFRESH_MS = 60_000;
 
@@ -54,22 +55,38 @@ export async function activeMessageGoals(guildId: string): Promise<number[]> {
   return fresh.get(guildId) ?? [];
 }
 
+// Counted in memory and saved every few seconds in one transaction (a busy server's messages
+// were one write each per running giveaway). The Enter button adds what's still waiting.
+const pendingProgress = createWriteBatcher<string, { count: number; at: number }>({
+  name: "giveaway message progress",
+  intervalMs: 3_000,
+  merge: (x, y) => ({ count: x.count + y.count, at: Math.max(x.at, y.at) }),
+  write: (entries) => {
+    const db = getDb();
+    for (const [key, { count, at }] of entries) {
+      const [id, userId] = key.split("|") as [string, string];
+      const updatedAt = new Date(at);
+      try {
+        db.insert(giveawayMessageProgress)
+          .values({ giveawayId: Number(id), userId, count, updatedAt })
+          .onConflictDoUpdate({
+            target: [giveawayMessageProgress.giveawayId, giveawayMessageProgress.userId],
+            set: { count: sql`${giveawayMessageProgress.count} + ${count}`, updatedAt },
+          })
+          .run();
+      } catch {
+        // The giveaway was deleted while this was waiting.
+      }
+    }
+  },
+});
+
 /** Counts one message towards every running giveaway in the server that has a requirement. */
 export async function recordGiveawayMessage(guildId: string, userId: string): Promise<void> {
   const ids = await activeMessageGoals(guildId);
   if (!ids.length) return;
-  const now = new Date();
-  const db = getDb();
-  for (const giveawayId of ids) {
-    await db
-      .insert(giveawayMessageProgress)
-      .values({ giveawayId, userId, count: 1, updatedAt: now })
-      .onConflictDoUpdate({
-        target: [giveawayMessageProgress.giveawayId, giveawayMessageProgress.userId],
-        set: { count: sql`${giveawayMessageProgress.count} + 1`, updatedAt: now },
-      })
-      .run();
-  }
+  const at = Date.now();
+  for (const giveawayId of ids) pendingProgress.add(`${giveawayId}|${userId}`, { count: 1, at });
 }
 
 /** Messages this member has sent while the giveaway was running. */
@@ -79,7 +96,7 @@ export async function getMessageProgress(giveawayId: number, userId: string): Pr
     .from(giveawayMessageProgress)
     .where(and(eq(giveawayMessageProgress.giveawayId, giveawayId), eq(giveawayMessageProgress.userId, userId)))
     .get();
-  return row?.count ?? 0;
+  return (row?.count ?? 0) + (pendingProgress.peek(`${giveawayId}|${userId}`)?.count ?? 0);
 }
 
 /** "▰▰▰▱▱▱▱▱▱▱" style bar for the progress reply. */

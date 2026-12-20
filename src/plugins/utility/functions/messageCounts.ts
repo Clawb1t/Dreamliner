@@ -3,26 +3,51 @@ import { offloaded } from "../../../core/offload.js";
 import { cachedSwr } from "../../../bridge/responseCache.js";
 import { getDb } from "../../../db/client.js";
 import { guildMessageCounts, userMessageCounts } from "../../../db/schema.js";
+import { createWriteBatcher } from "../../../core/writeBatcher.js";
+
+// Message counts are tallied in memory and saved every few seconds in one transaction, instead of
+// two blocking writes for every message.
+const pendingGuildCounts = createWriteBatcher<string, number>({
+  name: "server message counts",
+  intervalMs: 5_000,
+  merge: (x, y) => x + y,
+  write: (entries) => {
+    const db = getDb();
+    for (const [key, n] of entries) {
+      const [guildId, userId] = key.split("|") as [string, string];
+      db.insert(guildMessageCounts)
+        .values({ guildId, userId, count: n })
+        .onConflictDoUpdate({
+          target: [guildMessageCounts.guildId, guildMessageCounts.userId],
+          set: { count: sql`${guildMessageCounts.count} + ${n}` },
+        })
+        .run();
+    }
+  },
+});
+
+const pendingUserCounts = createWriteBatcher<string, { count: number; lastAt: number }>({
+  name: "member message counts",
+  intervalMs: 5_000,
+  merge: (x, y) => ({ count: x.count + y.count, lastAt: Math.max(x.lastAt, y.lastAt) }),
+  write: (entries) => {
+    const db = getDb();
+    for (const [userId, { count, lastAt }] of entries) {
+      const at = new Date(lastAt);
+      db.insert(userMessageCounts)
+        .values({ userId, count, lastMessageAt: at })
+        .onConflictDoUpdate({
+          target: userMessageCounts.userId,
+          set: { count: sql`${userMessageCounts.count} + ${count}`, lastMessageAt: at },
+        })
+        .run();
+    }
+  },
+});
 
 export async function recordUserMessage(guildId: string, userId: string): Promise<void> {
-  const db = getDb();
-
-  await db
-    .insert(guildMessageCounts)
-    .values({ guildId, userId, count: 1 })
-    .onConflictDoUpdate({
-      target: [guildMessageCounts.guildId, guildMessageCounts.userId],
-      set: { count: sql`${guildMessageCounts.count} + 1` },
-    });
-
-  const now = new Date();
-  await db
-    .insert(userMessageCounts)
-    .values({ userId, count: 1, lastMessageAt: now })
-    .onConflictDoUpdate({
-      target: userMessageCounts.userId,
-      set: { count: sql`${userMessageCounts.count} + 1`, lastMessageAt: now },
-    });
+  pendingGuildCounts.add(`${guildId}|${userId}`, 1);
+  pendingUserCounts.add(userId, { count: 1, lastAt: Date.now() });
 }
 
 export async function getGuildMessageCount(guildId: string, userId: string): Promise<number> {

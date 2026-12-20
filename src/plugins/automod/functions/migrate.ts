@@ -189,15 +189,41 @@ export function migrateCensorYamlInPlugins(plugins: Record<string, unknown>): bo
   return true;
 }
 
+type CensorRow = { pattern: string; regex: boolean; action: string };
+
+/**
+ * Legacy censor_rules rows per guild. Nothing in the bot writes that table any more (it is only
+ * folded into custom_filter here), so each guild's rows are read once and kept in memory instead
+ * of a full-table SELECT on every message. Call invalidateCensorRowsCache if a writer is added.
+ */
+const censorRowsCache = new Map<string, CensorRow[]>();
+
+function loadCensorRows(guildId: string): CensorRow[] {
+  const cached = censorRowsCache.get(guildId);
+  if (cached) return cached;
+  const rows = getDb()
+    .select({ pattern: censorRules.pattern, regex: censorRules.regex, action: censorRules.action })
+    .from(censorRules)
+    .where(eq(censorRules.guildId, guildId))
+    .all();
+  censorRowsCache.set(guildId, rows);
+  return rows;
+}
+
+export function invalidateCensorRowsCache(guildId?: string): void {
+  if (guildId) censorRowsCache.delete(guildId);
+  else censorRowsCache.clear();
+}
+
 export async function mergeCensorDbRulesIntoConfig(
   guildId: string,
   config: AutomodConfig,
 ): Promise<AutomodConfig> {
   if (config.migrations?.censor_db_v1) return config;
 
-  let rows: Array<{ pattern: string; regex: boolean; action: string }> = [];
+  let rows: CensorRow[] = [];
   try {
-    rows = await getDb().select().from(censorRules).where(eq(censorRules.guildId, guildId)).all();
+    rows = loadCensorRows(guildId);
   } catch {
     return {
       ...config,

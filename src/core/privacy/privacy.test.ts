@@ -19,7 +19,13 @@ const cross = await import("./crossServer.js");
 const { PROTECTED_SURFACES, GLOBAL_ACTIVITY_TABLES, GLOBAL_TABLE_INTERNALS } = await import("./surfaces.js");
 const { getDb } = await import("../../db/client.js");
 const schema = await import("../../db/schema.js");
-const { recordUserMessage } = await import("../../plugins/utility/functions/messageCounts.js");
+const { recordUserMessage: recordUserMessageBatched } = await import("../../plugins/utility/functions/messageCounts.js");
+const { flushAllWriteBatchers } = await import("../writeBatcher.js");
+/** Message counts are saved in batches; these tests need each one written (and its triggers run) straight away. */
+async function recordUserMessage(guildId: string, userId: string): Promise<void> {
+  await recordUserMessageBatched(guildId, userId);
+  flushAllWriteBatchers();
+}
 const { sql, eq } = await import("drizzle-orm");
 
 const raw = () => (getDb() as unknown as { session: { client: Database.Database } }).session.client;

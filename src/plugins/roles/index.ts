@@ -7,12 +7,27 @@ import { rolesCommands } from "./commands/manage.js";
 import { loadRolesConfig } from "./functions/config.js";
 import { applyRoleRules } from "./functions/rules.js";
 
+type EnabledRules = ReturnType<typeof loadRolesConfig>["rules"];
+
+// The enabled rules, parsed once per guild config object (the config manager hands back the
+// same cached object until the config changes), so member updates skip the zod parse.
+const enabledRulesByConfig = new WeakMap<object, EnabledRules>();
+
+function enabledRules(guildConfig: Awaited<ReturnType<typeof configManager.getEffectiveConfig>>): EnabledRules {
+  let rules = enabledRulesByConfig.get(guildConfig);
+  if (!rules) {
+    rules = loadRolesConfig(guildConfig).rules.filter((rule) => rule.enabled);
+    enabledRulesByConfig.set(guildConfig, rules);
+  }
+  return rules;
+}
+
 /** Runs the server's if-then role rules for a member, when the plugin is on and has any. */
 async function runRules(member: GuildMember): Promise<void> {
   if (member.user.bot) return;
   const guildConfig = await configManager.getEffectiveConfig(member.guild.id);
   if (!pluginEnabled(guildConfig, "roles")) return;
-  const rules = loadRolesConfig(guildConfig).rules.filter((rule) => rule.enabled);
+  const rules = enabledRules(guildConfig);
   if (rules.length > 0) await applyRoleRules(member, rules);
 }
 

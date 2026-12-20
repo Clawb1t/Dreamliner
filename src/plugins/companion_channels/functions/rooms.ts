@@ -204,10 +204,22 @@ async function deleteLinkedText(guild: Guild, textChannelId: string): Promise<vo
   if (channel) await channel.delete("Companion text channel empty").catch(() => null);
 }
 
-export async function syncTextAccess(guild: Guild, room: CompanionRoomRow, voice: VoiceBasedChannel): Promise<void> {
-  if (!room.textChannelId) return;
+async function fetchLinkedText(guild: Guild, room: CompanionRoomRow) {
+  if (!room.textChannelId) return null;
   const text = await guild.channels.fetch(room.textChannelId).catch(() => null);
-  if (!text || !text.isTextBased() || text.isDMBased() || !("permissionOverwrites" in text)) return;
+  if (!text || !text.isTextBased() || text.isDMBased() || !("permissionOverwrites" in text)) return null;
+  return text;
+}
+
+/**
+ * Full resync of the linked text channel's member overwrites against the voice channel's
+ * occupants: one API call per member, so only for when the whole picture may have drifted
+ * (a room being restored or claimed). Joins and leaves use grantTextAccess/revokeTextAccess,
+ * which touch only the member who moved.
+ */
+export async function syncTextAccess(guild: Guild, room: CompanionRoomRow, voice: VoiceBasedChannel): Promise<void> {
+  const text = await fetchLinkedText(guild, room);
+  if (!text) return;
   const allowed = new Set(voice.members.map((member) => member.id));
   if (room.ownerId) allowed.add(room.ownerId);
   for (const overwrite of text.permissionOverwrites.cache.values()) {
@@ -219,6 +231,37 @@ export async function syncTextAccess(guild: Guild, room: CompanionRoomRow, voice
   for (const id of allowed) {
     await text.permissionOverwrites.edit(id, { ViewChannel: true, SendMessages: true }).catch(() => null);
   }
+}
+
+/** A member joined the room's voice channel: give just them access to the linked text channel. */
+export async function grantTextAccess(guild: Guild, room: CompanionRoomRow, memberId: string): Promise<void> {
+  const text = await fetchLinkedText(guild, room);
+  if (!text) return;
+  const existing = text.permissionOverwrites.cache.get(memberId);
+  if (
+    existing &&
+    existing.type === OverwriteType.Member &&
+    existing.allow.has(VIEW | SEND) &&
+    !existing.deny.any(VIEW | SEND)
+  ) {
+    return;
+  }
+  await text.permissionOverwrites.edit(memberId, { ViewChannel: true, SendMessages: true }).catch(() => null);
+}
+
+/** A member left the room's voice channel: take just their access away (the owner keeps it). */
+export async function revokeTextAccess(
+  guild: Guild,
+  room: CompanionRoomRow,
+  voice: VoiceBasedChannel,
+  memberId: string,
+): Promise<void> {
+  if (memberId === room.ownerId || voice.members.has(memberId)) return;
+  const text = await fetchLinkedText(guild, room);
+  if (!text) return;
+  const existing = text.permissionOverwrites.cache.get(memberId);
+  if (!existing || existing.type !== OverwriteType.Member) return;
+  await text.permissionOverwrites.delete(memberId).catch(() => null);
 }
 
 export async function addJoinRole(member: GuildMember, roleId: string): Promise<void> {

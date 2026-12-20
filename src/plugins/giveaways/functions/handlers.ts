@@ -224,8 +224,63 @@ export async function handleGiveawayClaimButton(interaction: ButtonInteraction):
   return true;
 }
 
+// Messages already known not to be giveaway posts, so a burst of reactions on some busy
+// message costs one lookup, not one per reaction. Only messages older than a couple of
+// minutes are remembered: a giveaway post is a freshly sent message whose id is stored
+// just after it's posted, so an older message can never turn into one.
+const NOT_GIVEAWAY_TTL_MS = 10 * 60_000;
+const NOT_GIVEAWAY_MIN_AGE_MS = 2 * 60_000;
+const NOT_GIVEAWAY_MAX = 5_000;
+const notGiveawayMessages = new Map<string, number>();
+const DISCORD_EPOCH_MS = 1_420_070_400_000;
+
+function snowflakeAgeMs(id: string): number {
+  try {
+    return Date.now() - (Number(BigInt(id) >> 22n) + DISCORD_EPOCH_MS);
+  } catch {
+    return 0;
+  }
+}
+
+function isKnownNotGiveaway(key: string): boolean {
+  const until = notGiveawayMessages.get(key);
+  if (until === undefined) return false;
+  if (until > Date.now()) return true;
+  notGiveawayMessages.delete(key);
+  return false;
+}
+
+function rememberNotGiveaway(key: string, messageId: string): void {
+  if (snowflakeAgeMs(messageId) < NOT_GIVEAWAY_MIN_AGE_MS) return;
+  if (notGiveawayMessages.size >= NOT_GIVEAWAY_MAX) {
+    const oldest = notGiveawayMessages.keys().next().value;
+    if (oldest !== undefined) notGiveawayMessages.delete(oldest);
+  }
+  notGiveawayMessages.set(key, Date.now() + NOT_GIVEAWAY_TTL_MS);
+}
+
 export async function handleGiveawayReaction(_client: Client, reaction: MessageReaction, user: User, action: "add" | "remove"): Promise<void> {
   if (user.bot) return;
+
+  // Partial reactions still carry the emoji and the message/guild ids, so every cheap
+  // check (config, known non-giveaway messages, the giveaway row, the emoji) runs
+  // before the REST fetch.
+  const guildId = reaction.message.guildId;
+  if (!guildId) return;
+
+  const guildConfig = await configManager.getEffectiveConfig(guildId);
+  if (!pluginEnabled(guildConfig, "giveaways")) return;
+
+  const cacheKey = `${guildId}:${reaction.message.id}`;
+  if (isKnownNotGiveaway(cacheKey)) return;
+
+  const giveaway = await store.getGiveawayByMessageId(guildId, reaction.message.id);
+  if (!giveaway) {
+    rememberNotGiveaway(cacheKey, reaction.message.id);
+    return;
+  }
+  if (giveaway.entryMethod !== "reaction") return;
+  if (!emojiKeysMatch(giveaway.reactionEmoji, reaction.emoji)) return;
 
   if (reaction.partial) {
     try {
@@ -237,13 +292,6 @@ export async function handleGiveawayReaction(_client: Client, reaction: MessageR
 
   const message = reaction.message;
   if (!message.guild) return;
-
-  const guildConfig = await configManager.getEffectiveConfig(message.guild.id);
-  if (!pluginEnabled(guildConfig, "giveaways")) return;
-
-  const giveaway = await store.getGiveawayByMessageId(message.guild.id, message.id);
-  if (!giveaway || giveaway.entryMethod !== "reaction") return;
-  if (!emojiKeysMatch(giveaway.reactionEmoji, reaction.emoji)) return;
 
   try {
     if (action === "add") {

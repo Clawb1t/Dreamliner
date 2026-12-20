@@ -95,6 +95,63 @@ export function recordGatewayEvent(packet: { t?: string | null; d?: unknown }, s
   stat.groups[group] = (stat.groups[group] ?? 0) + 1;
 }
 
+// Per plugin handler (e.g. "stats:messageCreate"), across every server: how often it ran, how long
+// its synchronous part blocked the bot (pure CPU, before its first await) and how long it took in all.
+type HandlerStat = { calls: number; syncMs: number; wallMs: number; maxSyncMs: number };
+const handlerBuckets: Array<{ epoch: number; handlers: Map<string, HandlerStat> }> = Array.from({ length: BUCKETS }, () => ({ epoch: -1, handlers: new Map() }));
+
+/** One plugin handler run (any server, or none), with its blocking and total time. */
+export function recordPluginHandler(key: string, syncMs: number, wallMs: number, now = Date.now()): void {
+  const epoch = Math.floor(now / BUCKET_MS);
+  const bucket = handlerBuckets[epoch % BUCKETS]!;
+  if (bucket.epoch !== epoch) {
+    bucket.epoch = epoch;
+    bucket.handlers.clear();
+  }
+  let stat = bucket.handlers.get(key);
+  if (!stat) {
+    stat = { calls: 0, syncMs: 0, wallMs: 0, maxSyncMs: 0 };
+    bucket.handlers.set(key, stat);
+  }
+  stat.calls++;
+  stat.syncMs += syncMs;
+  stat.wallMs += wallMs;
+  if (syncMs > stat.maxSyncMs) stat.maxSyncMs = syncMs;
+}
+
+export type PluginHandlerRow = { key: string; callsPerMin: number; syncMsPerMin: number; wallMsPerMin: number; avgSyncMs: number; maxSyncMs: number };
+
+/** Plugin handlers over the last 5 minutes, the most blocking first. */
+export function pluginHandlerReport(limit = 15, now = Date.now()): PluginHandlerRow[] {
+  const current = Math.floor(now / BUCKET_MS);
+  const covered = (BUCKETS - 1) * BUCKET_MS + (now - current * BUCKET_MS);
+  const totals = new Map<string, HandlerStat>();
+  for (const bucket of handlerBuckets) {
+    const age = current - bucket.epoch;
+    if (bucket.epoch < 0 || age < 0 || age >= BUCKETS) continue;
+    for (const [key, stat] of bucket.handlers) {
+      const t = totals.get(key) ?? { calls: 0, syncMs: 0, wallMs: 0, maxSyncMs: 0 };
+      t.calls += stat.calls;
+      t.syncMs += stat.syncMs;
+      t.wallMs += stat.wallMs;
+      t.maxSyncMs = Math.max(t.maxSyncMs, stat.maxSyncMs);
+      totals.set(key, t);
+    }
+  }
+  const perMin = (n: number) => (n / covered) * 60_000;
+  return [...totals.entries()]
+    .map(([key, t]) => ({
+      key,
+      callsPerMin: Math.round(perMin(t.calls)),
+      syncMsPerMin: Math.round(perMin(t.syncMs)),
+      wallMsPerMin: Math.round(perMin(t.wallMs)),
+      avgSyncMs: t.calls ? Math.round((t.syncMs / t.calls) * 100) / 100 : 0,
+      maxSyncMs: Math.round(t.maxSyncMs * 10) / 10,
+    }))
+    .sort((a, b) => b.syncMsPerMin - a.syncMsPerMin || b.wallMsPerMin - a.wallMsPerMin)
+    .slice(0, limit);
+}
+
 /** One plugin handler run for a server, and how long it took. */
 export function recordHandlerTime(guildId: string, ms: number, now = Date.now()): void {
   const stat = statFor(guildId, now);
@@ -224,5 +281,9 @@ export function resetGuildLoadForTests(): void {
   for (const bucket of shardBuckets) {
     bucket.epoch = -1;
     bucket.counts.clear();
+  }
+  for (const bucket of handlerBuckets) {
+    bucket.epoch = -1;
+    bucket.handlers.clear();
   }
 }

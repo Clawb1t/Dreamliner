@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type Database from "better-sqlite3";
 import type { Client } from "discord.js";
+import { flushAllWriteBatchers } from "../../../core/writeBatcher.js";
 
 // Isolated scratch DB, set before any getDb() call (see permissionRoles.test.ts).
 const scratchDir = mkdtempSync(join(tmpdir(), "dreamliner-voice-test-"));
@@ -52,6 +53,7 @@ test("a scan only clears stale sessions in the guilds it actually looked at", as
   // guild 1 isn't available yet.
   const guild2 = { id: "2", available: true, afkChannelId: null, channels: { cache: new Map() } };
   await snapshotActiveVoiceMembers(clientWith([guild2]));
+  flushAllWriteBatchers(); // session rows are saved in batches
 
   const rows = await getDb().select().from(voiceActiveSessions);
   assert.deepEqual(rows.map((row) => row.guildId).sort(), ["1"]);

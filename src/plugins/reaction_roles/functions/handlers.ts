@@ -2,7 +2,7 @@ import type { Client, MessageReaction, User } from "discord.js";
 import { configManager } from "../../../config/manager.js";
 import { pluginEnabled } from "../../../core/pluginCommand.js";
 import { safeAddRole, safeRemoveRole } from "../../../core/roles.js";
-import { findReactionRoleMappingByReaction } from "./store.js";
+import { findReactionRoleMappingByReaction, isReactionRoleMessage } from "./store.js";
 
 export async function handleReactionRole(
   _client: Client,
@@ -11,6 +11,15 @@ export async function handleReactionRole(
   action: "add" | "remove",
 ): Promise<void> {
   if (user.bot) return;
+
+  // Partial reactions still carry the message/guild ids, so the cheap config and
+  // in-memory checks run before any REST fetch or per-message DB query.
+  const guildId = reaction.message.guildId;
+  if (!guildId) return;
+
+  const guildConfig = await configManager.getEffectiveConfig(guildId);
+  if (!pluginEnabled(guildConfig, "reaction_roles")) return;
+  if (!isReactionRoleMessage(guildId, reaction.message.id)) return;
 
   if (reaction.partial) {
     try {
@@ -22,9 +31,6 @@ export async function handleReactionRole(
 
   const message = reaction.message;
   if (!message.guild) return;
-
-  const guildConfig = await configManager.getEffectiveConfig(message.guild.id);
-  if (!pluginEnabled(guildConfig, "reaction_roles")) return;
 
   const mapping = await findReactionRoleMappingByReaction(message.guild.id, message.id, reaction.emoji);
   if (!mapping) return;

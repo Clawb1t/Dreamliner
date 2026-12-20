@@ -3,6 +3,21 @@ import { and, eq, lt, sql } from "drizzle-orm";
 import { getDb } from "../../db/client.js";
 import { guildLogEvents } from "../../db/schema.js";
 import type { LogEventCategory, LogEventType } from "./events.js";
+import { createWriteBatcher } from "../writeBatcher.js";
+
+type LogRow = typeof guildLogEvents.$inferInsert;
+
+// History rows are saved together about once a second: a busy server's voice and member events
+// used to be one blocking write each.
+const pendingLogs = createWriteBatcher<string, LogRow>({
+  name: "log history",
+  intervalMs: 1_000,
+  write: (entries) => {
+    const rows = entries.map(([, row]) => row);
+    const db = getDb();
+    for (let i = 0; i < rows.length; i += 100) db.insert(guildLogEvents).values(rows.slice(i, i + 100)).run();
+  },
+});
 
 const RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const pruneBuckets = new Map<string, number>();
@@ -23,8 +38,7 @@ export type InsertGuildLogEventInput = {
 
 export async function insertGuildLogEvent(input: InsertGuildLogEventInput): Promise<string> {
   const id = randomUUID();
-  const db = getDb();
-  await db.insert(guildLogEvents).values({
+  pendingLogs.add(id, {
     id,
     guildId: input.guildId,
     createdAt: new Date(),
@@ -50,6 +64,12 @@ export async function setGuildLogDiscordMessageId(
   logId: string,
   discordMessageId: string,
 ): Promise<void> {
+  // Still waiting to be saved: set it on the row itself.
+  const waiting = pendingLogs.peek(logId);
+  if (waiting) {
+    waiting.discordMessageId = discordMessageId;
+    return;
+  }
   const db = getDb();
   await db
     .update(guildLogEvents)

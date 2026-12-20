@@ -11,6 +11,7 @@ import {
   voiceActiveSessions,
 } from "../../../db/schema.js";
 import { getLogger } from "../../../core/logger.js";
+import { createWriteBatcher } from "../../../core/writeBatcher.js";
 import { isTrackingPaused } from "../../../core/trackingPause.js";
 import { dateRange, isAllTimeWindow, resolveFilledWindow, statDate } from "./daily.js";
 
@@ -60,21 +61,136 @@ function sessionKey(guildId: string, userId: string): string {
   return `${guildId}:${userId}`;
 }
 
+// Voice time, sessions and peaks are tallies in memory, saved every few seconds in one transaction.
+// A busy server's joins, moves and the 5-minute progress save used to be several blocking writes
+// per member each. Minutes are worked out from the summed seconds when saved.
+type VoiceTally = { seconds: number; sessions: number; peak: number };
+const mergeVoice = (x: VoiceTally, y: VoiceTally): VoiceTally => ({
+  seconds: x.seconds + y.seconds,
+  sessions: x.sessions + y.sessions,
+  peak: Math.max(x.peak, y.peak),
+});
+type UserVoiceTally = { seconds: number; sessions: number; muted: number; deafened: number; streaming: number };
+const VOICE_FLUSH_MS = 5_000;
+
+const pendingGuildVoice = createWriteBatcher<string, VoiceTally>({
+  name: "voice daily stats",
+  intervalMs: VOICE_FLUSH_MS,
+  merge: mergeVoice,
+  write: (entries) => {
+    const db = getDb();
+    for (const [key, t] of entries) {
+      const [guildId, date] = key.split("|") as [string, string];
+      const minutes = Math.round(t.seconds / 60);
+      db.insert(guildStatsVoiceDaily)
+        .values({ guildId, statDate: date, minutes, seconds: t.seconds, sessions: t.sessions, peakConcurrent: t.peak })
+        .onConflictDoUpdate({
+          target: [guildStatsVoiceDaily.guildId, guildStatsVoiceDaily.statDate],
+          set: {
+            minutes: sql`${guildStatsVoiceDaily.minutes} + ${minutes}`,
+            seconds: sql`${guildStatsVoiceDaily.seconds} + ${t.seconds}`,
+            sessions: sql`${guildStatsVoiceDaily.sessions} + ${t.sessions}`,
+            peakConcurrent: sql`MAX(${guildStatsVoiceDaily.peakConcurrent}, ${t.peak})`,
+          },
+        })
+        .run();
+    }
+  },
+});
+
+const pendingChannelVoice = createWriteBatcher<string, VoiceTally>({
+  name: "channel voice stats",
+  intervalMs: VOICE_FLUSH_MS,
+  merge: mergeVoice,
+  write: (entries) => {
+    const db = getDb();
+    for (const [key, t] of entries) {
+      const [guildId, channelId, date] = key.split("|") as [string, string, string];
+      const minutes = Math.round(t.seconds / 60);
+      db.insert(guildStatsChannelVoiceDaily)
+        .values({ guildId, channelId, statDate: date, minutes, seconds: t.seconds, sessions: t.sessions, peakConcurrent: t.peak })
+        .onConflictDoUpdate({
+          target: [guildStatsChannelVoiceDaily.guildId, guildStatsChannelVoiceDaily.channelId, guildStatsChannelVoiceDaily.statDate],
+          set: {
+            minutes: sql`${guildStatsChannelVoiceDaily.minutes} + ${minutes}`,
+            seconds: sql`${guildStatsChannelVoiceDaily.seconds} + ${t.seconds}`,
+            sessions: sql`${guildStatsChannelVoiceDaily.sessions} + ${t.sessions}`,
+            peakConcurrent: sql`MAX(${guildStatsChannelVoiceDaily.peakConcurrent}, ${t.peak})`,
+          },
+        })
+        .run();
+    }
+  },
+});
+
+const pendingUserVoice = createWriteBatcher<string, UserVoiceTally>({
+  name: "member voice stats",
+  intervalMs: VOICE_FLUSH_MS,
+  merge: (x, y) => ({
+    seconds: x.seconds + y.seconds,
+    sessions: x.sessions + y.sessions,
+    muted: x.muted + y.muted,
+    deafened: x.deafened + y.deafened,
+    streaming: x.streaming + y.streaming,
+  }),
+  write: (entries) => {
+    const db = getDb();
+    for (const [key, t] of entries) {
+      const [guildId, userId, date] = key.split("|") as [string, string, string];
+      const minutes = Math.round(t.seconds / 60);
+      db.insert(guildStatsUserVoiceDaily)
+        .values({
+          guildId,
+          userId,
+          statDate: date,
+          minutes,
+          seconds: t.seconds,
+          sessions: t.sessions,
+          mutedSeconds: t.muted,
+          deafenedSeconds: t.deafened,
+          streamingSeconds: t.streaming,
+        })
+        .onConflictDoUpdate({
+          target: [guildStatsUserVoiceDaily.guildId, guildStatsUserVoiceDaily.userId, guildStatsUserVoiceDaily.statDate],
+          set: {
+            minutes: sql`${guildStatsUserVoiceDaily.minutes} + ${minutes}`,
+            seconds: sql`${guildStatsUserVoiceDaily.seconds} + ${t.seconds}`,
+            sessions: sql`${guildStatsUserVoiceDaily.sessions} + ${t.sessions}`,
+            mutedSeconds: sql`${guildStatsUserVoiceDaily.mutedSeconds} + ${t.muted}`,
+            deafenedSeconds: sql`${guildStatsUserVoiceDaily.deafenedSeconds} + ${t.deafened}`,
+            streamingSeconds: sql`${guildStatsUserVoiceDaily.streamingSeconds} + ${t.streaming}`,
+          },
+        })
+        .run();
+    }
+  },
+});
+
+/** The durable copy of each open session (for restart recovery): the latest state wins. */
+const pendingSessionRows = createWriteBatcher<string, { channelId: string; joinedAt: number } | null>({
+  name: "voice session",
+  intervalMs: VOICE_FLUSH_MS,
+  write: (entries) => {
+    const db = getDb();
+    for (const [key, row] of entries) {
+      const [guildId, userId] = key.split("|") as [string, string];
+      if (row === null) {
+        db.delete(voiceActiveSessions).where(and(eq(voiceActiveSessions.guildId, guildId), eq(voiceActiveSessions.userId, userId))).run();
+      } else {
+        db.insert(voiceActiveSessions)
+          .values({ guildId, userId, channelId: row.channelId, joinedAt: new Date(row.joinedAt) })
+          .onConflictDoUpdate({
+            target: [voiceActiveSessions.guildId, voiceActiveSessions.userId],
+            set: { channelId: row.channelId, joinedAt: new Date(row.joinedAt) },
+          })
+          .run();
+      }
+    }
+  },
+});
+
 async function incrementVoiceDailyStat(guildId: string, seconds: number, sessions: number): Promise<void> {
-  const db = getDb();
-  const date = statDate();
-  const minutes = Math.round(seconds / 60);
-  await db
-    .insert(guildStatsVoiceDaily)
-    .values({ guildId, statDate: date, minutes, seconds, sessions })
-    .onConflictDoUpdate({
-      target: [guildStatsVoiceDaily.guildId, guildStatsVoiceDaily.statDate],
-      set: {
-        minutes: sql`${guildStatsVoiceDaily.minutes} + ${minutes}`,
-        seconds: sql`${guildStatsVoiceDaily.seconds} + ${seconds}`,
-        sessions: sql`${guildStatsVoiceDaily.sessions} + ${sessions}`,
-      },
-    });
+  pendingGuildVoice.add(`${guildId}|${statDate()}`, { seconds, sessions, peak: 0 });
 }
 
 async function incrementUserVoiceDailyStat(
@@ -86,85 +202,27 @@ async function incrementUserVoiceDailyStat(
   deafenedSeconds: number,
   streamingSeconds: number,
 ): Promise<void> {
-  const db = getDb();
-  const date = statDate();
-  const minutes = Math.round(seconds / 60);
-  await db
-    .insert(guildStatsUserVoiceDaily)
-    .values({
-      guildId,
-      userId,
-      statDate: date,
-      minutes,
-      seconds,
-      sessions,
-      mutedSeconds,
-      deafenedSeconds,
-      streamingSeconds,
-    })
-    .onConflictDoUpdate({
-      target: [guildStatsUserVoiceDaily.guildId, guildStatsUserVoiceDaily.userId, guildStatsUserVoiceDaily.statDate],
-      set: {
-        minutes: sql`${guildStatsUserVoiceDaily.minutes} + ${minutes}`,
-        seconds: sql`${guildStatsUserVoiceDaily.seconds} + ${seconds}`,
-        sessions: sql`${guildStatsUserVoiceDaily.sessions} + ${sessions}`,
-        mutedSeconds: sql`${guildStatsUserVoiceDaily.mutedSeconds} + ${mutedSeconds}`,
-        deafenedSeconds: sql`${guildStatsUserVoiceDaily.deafenedSeconds} + ${deafenedSeconds}`,
-        streamingSeconds: sql`${guildStatsUserVoiceDaily.streamingSeconds} + ${streamingSeconds}`,
-      },
-    });
+  pendingUserVoice.add(`${guildId}|${userId}|${statDate()}`, {
+    seconds,
+    sessions,
+    muted: mutedSeconds,
+    deafened: deafenedSeconds,
+    streaming: streamingSeconds,
+  });
 }
 
 async function incrementChannelVoiceDailyStat(guildId: string, channelId: string, seconds: number, sessions: number): Promise<void> {
-  const db = getDb();
-  const date = statDate();
-  const minutes = Math.round(seconds / 60);
-  await db
-    .insert(guildStatsChannelVoiceDaily)
-    .values({ guildId, channelId, statDate: date, minutes, seconds, sessions })
-    .onConflictDoUpdate({
-      target: [
-        guildStatsChannelVoiceDaily.guildId,
-        guildStatsChannelVoiceDaily.channelId,
-        guildStatsChannelVoiceDaily.statDate,
-      ],
-      set: {
-        minutes: sql`${guildStatsChannelVoiceDaily.minutes} + ${minutes}`,
-        seconds: sql`${guildStatsChannelVoiceDaily.seconds} + ${seconds}`,
-        sessions: sql`${guildStatsChannelVoiceDaily.sessions} + ${sessions}`,
-      },
-    });
+  pendingChannelVoice.add(`${guildId}|${channelId}|${statDate()}`, { seconds, sessions, peak: 0 });
 }
 
-/** Bumps today's recorded peak concurrency for a guild/channel if `count` is higher than what's
- *  already stored — never lowers it. Only called on join (concurrency can only increase then), so
- *  a leave never needs to touch these. */
+/** Raises today's recorded peak concurrency for a guild/channel if `count` is higher (never lowers
+ *  it). Only called on join, since concurrency can only increase then. */
 async function bumpGuildVoicePeak(guildId: string, count: number): Promise<void> {
-  const db = getDb();
-  const date = statDate();
-  await db
-    .insert(guildStatsVoiceDaily)
-    .values({ guildId, statDate: date, peakConcurrent: count })
-    .onConflictDoUpdate({
-      target: [guildStatsVoiceDaily.guildId, guildStatsVoiceDaily.statDate],
-      set: { peakConcurrent: sql`MAX(${guildStatsVoiceDaily.peakConcurrent}, ${count})` },
-    });
+  pendingGuildVoice.add(`${guildId}|${statDate()}`, { seconds: 0, sessions: 0, peak: count });
 }
 
 async function bumpChannelVoicePeak(guildId: string, channelId: string, count: number): Promise<void> {
-  const db = getDb();
-  const date = statDate();
-  await db
-    .insert(guildStatsChannelVoiceDaily)
-    .values({ guildId, channelId, statDate: date, peakConcurrent: count })
-    .onConflictDoUpdate({
-      target: [
-        guildStatsChannelVoiceDaily.guildId,
-        guildStatsChannelVoiceDaily.channelId,
-        guildStatsChannelVoiceDaily.statDate,
-      ],
-      set: { peakConcurrent: sql`MAX(${guildStatsChannelVoiceDaily.peakConcurrent}, ${count})` },
-    });
+  pendingChannelVoice.add(`${guildId}|${channelId}|${statDate()}`, { seconds: 0, sessions: 0, peak: count });
 }
 
 function bumpConcurrency(guildId: string, channelId: string, userId: string): void {
@@ -195,27 +253,11 @@ function dropConcurrency(guildId: string, channelId: string, userId: string): vo
 }
 
 async function persistActiveSession(guildId: string, userId: string, channelId: string, joinedAt: number): Promise<void> {
-  try {
-    await getDb()
-      .insert(voiceActiveSessions)
-      .values({ guildId, userId, channelId, joinedAt: new Date(joinedAt) })
-      .onConflictDoUpdate({
-        target: [voiceActiveSessions.guildId, voiceActiveSessions.userId],
-        set: { channelId, joinedAt: new Date(joinedAt) },
-      });
-  } catch (err) {
-    log.error(`Failed to persist active voice session for user ${userId} in guild ${guildId}:`, err);
-  }
+  pendingSessionRows.add(`${guildId}|${userId}`, { channelId, joinedAt });
 }
 
 async function deletePersistedSession(guildId: string, userId: string): Promise<void> {
-  try {
-    await getDb()
-      .delete(voiceActiveSessions)
-      .where(and(eq(voiceActiveSessions.guildId, guildId), eq(voiceActiveSessions.userId, userId)));
-  } catch (err) {
-    log.error(`Failed to delete persisted voice session for user ${userId} in guild ${guildId}:`, err);
-  }
+  pendingSessionRows.add(`${guildId}|${userId}`, null);
 }
 
 /** Closes out the current mute/deafen/streaming segment into the session's running totals and
@@ -373,6 +415,8 @@ export async function snapshotActiveVoiceMembers(client: Client, onlyGuildIds?: 
     );
     if (guilds.length === 0) return;
     const scanned = new Set(guilds.map((guild) => guild.id));
+    // Save any session rows still waiting first, so a session that just ended can't come back.
+    pendingSessionRows.flush();
     const persisted = (await db.select().from(voiceActiveSessions)).filter((row) => scanned.has(row.guildId));
     const persistedByKey = new Map(persisted.map((row) => [sessionKey(row.guildId, row.userId), row]));
     const seenKeys = new Set<string>();

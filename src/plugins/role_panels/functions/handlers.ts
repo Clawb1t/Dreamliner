@@ -6,7 +6,7 @@ import { emojiKeysMatch } from "../../../core/emoji.js";
 import { resultReply, guildResultOptions } from "../../../core/responses.js";
 import { safeAddRole, safeRemoveRole, safeToggleRole } from "../../../core/roles.js";
 import { parseRolePanelButtonCustomId } from "../customIds.js";
-import { findRolePanelMessageByDiscordMessage } from "./store.js";
+import { findRolePanelMessageByDiscordMessage, isRolePanelMessage } from "./store.js";
 import { getLogger } from "../../../core/logger.js";
 import { translatorFor } from "../../../i18n/index.js";
 const log = getLogger("role_panels");
@@ -38,6 +38,16 @@ export async function handleRolePanelReaction(
 ): Promise<void> {
   if (user.bot) return;
 
+  // Partial reactions still carry the message/guild ids, so the cheap config and
+  // in-memory checks run before any REST fetch or DB query.
+  const guildId = reaction.message.guildId;
+  if (!guildId) return;
+
+  const guildConfig = await configManager.getEffectiveConfig(guildId);
+  if (!pluginEnabled(guildConfig, "role_panels")) return;
+  if (!loadPanels(guildConfig).some((p) => p.enabled && p.trigger_type === "reaction")) return;
+  if (!isRolePanelMessage(guildId, reaction.message.id)) return;
+
   if (reaction.partial) {
     try {
       await reaction.fetch();
@@ -51,9 +61,6 @@ export async function handleRolePanelReaction(
 
   const tracked = await findRolePanelMessageByDiscordMessage(message.guild.id, message.id);
   if (!tracked) return;
-
-  const guildConfig = await configManager.getEffectiveConfig(message.guild.id);
-  if (!pluginEnabled(guildConfig, "role_panels")) return;
 
   const panel = loadPanels(guildConfig).find((p) => p.id === tracked.panelId);
   if (!panel || !panel.enabled || panel.trigger_type !== "reaction") return;

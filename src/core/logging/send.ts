@@ -134,6 +134,45 @@ async function sendToChannel(
   return sent?.id ?? null;
 }
 
+// Discord lets a channel take about 5 messages every 5 seconds. A flood of events (a busy server's
+// voice and member churn) used to queue sends without limit, holding memory and the REST queue for
+// minutes. Each log channel now has a small backlog; past it, entries go to the dashboard history
+// only, and one note says how many were skipped once the channel catches up.
+const MAX_CHANNEL_BACKLOG = 15;
+const channelBacklog = new Map<string, { pending: number; skipped: number }>();
+
+async function sendWithBacklog(client: Client, guildId: string, channelId: string, card: LogCard, guildConfig: GuildConfig): Promise<string | null> {
+  const key = `${guildId}:${channelId}`;
+  let state = channelBacklog.get(key);
+  if (!state) {
+    state = { pending: 0, skipped: 0 };
+    channelBacklog.set(key, state);
+  }
+  if (state.pending >= MAX_CHANNEL_BACKLOG) {
+    state.skipped++;
+    return null;
+  }
+  state.pending++;
+  try {
+    return await sendToChannel(client, guildId, channelId, card);
+  } finally {
+    state.pending--;
+    if (state.pending === 0) {
+      const skipped = state.skipped;
+      channelBacklog.delete(key);
+      if (skipped > 0) {
+        void sendToChannel(client, guildId, channelId, {
+          title: `${resolveCardEmoji("action", guildConfig)} ${skipped.toLocaleString("en-GB")} more ${skipped === 1 ? "entry" : "entries"} not posted`,
+          information: [
+            "The server was busier than Discord lets a channel keep up with, so these weren't posted here.",
+            "Every one of them is in the Logs history on the dashboard.",
+          ],
+        }).catch(() => null);
+      }
+    }
+  }
+}
+
 function summarizeCard(card: LogCard, fallback?: string): string {
   if (fallback?.trim()) return fallback.trim().slice(0, 500);
   const line = card.information.find((item) => item.trim().length > 0);
@@ -190,7 +229,7 @@ export async function emitLog(
   let discordMessageId: string | null = null;
   // No channel set is normal (history only), so it isn't logged: busy servers made it flood the console.
   if (channelId) {
-    discordMessageId = await sendToChannel(client, meta.guildId, channelId, finalCard);
+    discordMessageId = await sendWithBacklog(client, meta.guildId, channelId, finalCard, guildConfig);
     if (discordMessageId && logId) {
       await setGuildLogDiscordMessageId(meta.guildId, logId, discordMessageId).catch(() => null);
     }

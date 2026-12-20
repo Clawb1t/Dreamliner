@@ -42,14 +42,52 @@ const log = getLogger("translation");
 
 type ActiveSettings = { guildConfig: GuildConfig; config: TranslationConfig };
 
-/** Config for a server where Auto Translate features may run (plugin on, Premium active), or null. */
-async function activeSettings(guildId: string): Promise<ActiveSettings | null> {
+/** Parsed translation config per GuildConfig object (replaced on every save, so never stale). */
+const parsedConfigs = new WeakMap<GuildConfig, TranslationConfig>();
+
+function translationConfigFor(guildConfig: GuildConfig): TranslationConfig {
+  let config = parsedConfigs.get(guildConfig);
+  if (!config) {
+    config = getTranslationPluginConfig(guildConfig);
+    parsedConfigs.set(guildConfig, config);
+  }
+  return config;
+}
+
+/** Config for a server whose plugin is on with Auto Translate or flag reactions turned on, before
+ *  the Premium check. Cheap (cached parse, no DB), so it runs before any per-message work. */
+async function enabledSettings(guildId: string): Promise<ActiveSettings | null> {
   const guildConfig = await configManager.getEffectiveConfig(guildId);
   if (!pluginEnabled(guildConfig, "translation")) return null;
-  const config = getTranslationPluginConfig(guildConfig);
+  const config = translationConfigFor(guildConfig);
   if (!config.auto_translate && !config.flag_reactions) return null;
-  if (!(await isDreamlinerOneActive(guildId))) return null;
   return { guildConfig, config };
+}
+
+// Premium status is checked on every message of a server with Auto Translate on: the full check is
+// several SELECTs plus, for servers without Premium, a live Discord entitlements fetch. Remember the
+// answer for 5 minutes per guild (bounded, oldest dropped first), as team_control's oneGate does.
+const ONE_TTL_MS = 5 * 60_000;
+const ONE_CACHE_MAX = 500;
+const oneCache = new Map<string, { at: number; active: Promise<boolean> }>();
+
+function isTranslationOneActive(guildId: string): Promise<boolean> {
+  const hit = oneCache.get(guildId);
+  if (hit && Date.now() - hit.at < ONE_TTL_MS) return hit.active;
+  // The promise itself is cached so a burst of messages shares one lookup.
+  const active = isDreamlinerOneActive(guildId).catch(() => false);
+  oneCache.delete(guildId);
+  oneCache.set(guildId, { at: Date.now(), active });
+  while (oneCache.size > ONE_CACHE_MAX) oneCache.delete(oneCache.keys().next().value!);
+  return active;
+}
+
+/** Config for a server where Auto Translate features may run (plugin on, Premium active), or null. */
+async function activeSettings(guildId: string): Promise<ActiveSettings | null> {
+  const settings = await enabledSettings(guildId);
+  if (!settings) return null;
+  if (!(await isTranslationOneActive(guildId))) return null;
+  return settings;
 }
 
 /** The language a channel is expected to be in: its own channel language (or its parent's or
@@ -214,13 +252,19 @@ export async function handleAutoTranslateMessage(message: Message): Promise<void
   if (!message.guild || message.author.bot || message.webhookId || message.system) return;
 
   const content = (message.content ?? "").trim();
+  if (!content) return;
+
+  // Cheap gates first (cached config, no DB): most servers don't use Auto Translate at all.
+  const enabled = await enabledSettings(message.guild.id);
+  if (!enabled?.config.auto_translate) return;
+  if (isIgnoredChannel(enabled.config, message.channel) || hasIgnoredRole(enabled.config, message)) return;
+
   const prepared = prepareForLanguageDetect(content);
   if (!prepared) return;
 
   const settings = await activeSettings(message.guild.id);
   if (!settings?.config.auto_translate) return;
   const { guildConfig, config } = settings;
-  if (isIgnoredChannel(config, message.channel) || hasIgnoredRole(config, message)) return;
 
   const targets = autoTargets(config, guildConfig.default_language, message.channel);
   const [primary] = targets;

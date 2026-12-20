@@ -20,14 +20,25 @@ function parseImpersonationConfig(raw: unknown): ImpersonationConfig {
   return zImpersonationConfig.parse(raw ?? {});
 }
 
+// One parsed copy per guild config object: the config manager returns the same cached
+// object until the config changes, so this skips a zod parse on every member/user update.
+const parsedConfigs = new WeakMap<object, ImpersonationConfig>();
+
+function cachedImpersonationConfig(guildConfig: Awaited<ReturnType<typeof configManager.getEffectiveConfig>>): ImpersonationConfig {
+  let parsed = parsedConfigs.get(guildConfig);
+  if (!parsed) {
+    parsed = parseImpersonationConfig(guildConfig.plugins.impersonation?.config ?? {});
+    parsedConfigs.set(guildConfig, parsed);
+  }
+  return parsed;
+}
+
+/** Plugin on + its parsed config. Team Control rank protection is NOT merged in here
+ * (it can hit the DB); callers apply `withTeamRankProtection` only once a check will run. */
 async function loadConfig(guildId: string) {
   const guildConfig = await configManager.getEffectiveConfig(guildId);
   if (guildConfig.plugins.impersonation?.enabled !== true) return null;
-  const config = await withTeamRankProtection(
-    guildId,
-    parseImpersonationConfig(guildConfig.plugins.impersonation?.config ?? {}),
-  );
-  return { guildConfig, config };
+  return { guildConfig, config: cachedImpersonationConfig(guildConfig) };
 }
 
 function avatarUrlOf(member: GuildMember): string | null {
@@ -155,20 +166,30 @@ export async function handleImpersonationMemberAdd(member: GuildMember): Promise
   });
 
   if (!config.check_on_join) return;
-  await checkAndAlert(member, "join", guildConfig, config);
+  await checkAndAlert(member, "join", guildConfig, await withTeamRankProtection(member.guild.id, config));
 }
 
 export async function handleImpersonationMemberUpdate(
   oldMember: GuildMember | PartialGuildMember,
   newMember: GuildMember,
 ): Promise<void> {
-  const loaded = await loadConfig(newMember.guild.id);
-  if (!loaded) return;
-  const { guildConfig, config } = loaded;
+  // An uncached (partial) old member has no real nickname/avatar to compare against, so
+  // every field would look "changed". Nothing reliable to record.
+  if (oldMember.partial) return;
 
   const oldNickname = oldMember.nickname ?? null;
   const newNickname = newMember.nickname ?? null;
   const nicknameChanged = oldNickname !== newNickname;
+  const oldAvatar = oldMember.avatar ?? null;
+  const newAvatar = newMember.avatar ?? null;
+  const guildAvatarChanged = oldAvatar !== newAvatar;
+  // Role/timeout/boost updates are by far the most common member updates; bail before any config work.
+  if (!nicknameChanged && !guildAvatarChanged) return;
+
+  const loaded = await loadConfig(newMember.guild.id);
+  if (!loaded) return;
+  const { guildConfig, config } = loaded;
+
   if (nicknameChanged) {
     await recordIdentityChange({
       guildId: newMember.guild.id,
@@ -179,9 +200,6 @@ export async function handleImpersonationMemberUpdate(
     });
   }
 
-  const oldAvatar = oldMember.avatar ?? null;
-  const newAvatar = newMember.avatar ?? null;
-  const guildAvatarChanged = oldAvatar !== newAvatar;
   if (guildAvatarChanged) {
     const oldUrl = oldMember.avatarURL?.({ size: 128 }) ?? null;
     const newUrl = newMember.avatarURL({ size: 128 });
@@ -200,7 +218,7 @@ export async function handleImpersonationMemberUpdate(
       ? "nickname"
       : null;
   if (!trigger) return;
-  await checkAndAlert(newMember, trigger, guildConfig, config);
+  await checkAndAlert(newMember, trigger, guildConfig, await withTeamRankProtection(newMember.guild.id, config));
 }
 
 export async function handleImpersonationUserUpdate(
@@ -262,7 +280,7 @@ export async function handleImpersonationUserUpdate(
           ? "display_name"
           : null;
     if (!trigger) continue;
-    await checkAndAlert(member, trigger, guildConfig, config);
+    await checkAndAlert(member, trigger, guildConfig, await withTeamRankProtection(guild.id, config));
   }
 }
 

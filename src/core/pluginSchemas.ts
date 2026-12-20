@@ -115,11 +115,12 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const keySets = new WeakMap<ZodType, Set<string> | null>();
 function pluginConfigKeySet(schema: ZodType): Set<string> | null {
-  if (schema instanceof ZodObject) {
-    return new Set(Object.keys(schema.shape as Record<string, unknown>));
-  }
-  return null;
+  if (keySets.has(schema)) return keySets.get(schema)!;
+  const keys = schema instanceof ZodObject ? new Set(Object.keys(schema.shape as Record<string, unknown>)) : null;
+  keySets.set(schema, keys);
+  return keys;
 }
 
 /** Drop leftover keys (old can_* flags, renamed fields) from a merged plugin config. */
@@ -208,8 +209,16 @@ export function scrubUnknownPluginConfigKeys(root: Record<string, unknown>): str
   return repairs;
 }
 
+// A plugin's defaults never change while the bot runs, so they're parsed once (a full zod parse
+// on every call, several per message, was a real cost) and each caller gets its own copy.
+const baseConfigs = new Map<string, Record<string, unknown>>();
 export function getPluginBaseConfig(pluginName: string): Record<string, unknown> {
   const schema = pluginConfigSchemas[pluginName];
   if (!schema) return {};
-  return parsePluginConfig(schema, {}) as Record<string, unknown>;
+  let base = baseConfigs.get(pluginName);
+  if (!base) {
+    base = parsePluginConfig(schema, {}) as Record<string, unknown>;
+    baseConfigs.set(pluginName, base);
+  }
+  return structuredClone(base);
 }

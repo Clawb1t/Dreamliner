@@ -16,6 +16,21 @@ import { shouldTriggerAutothreadByCadence } from "./state.js";
 import { translatorFor } from "../../../i18n/index.js";
 import { channelInList } from "../../../core/channelMatch.js";
 
+type GuildConfigObject = Awaited<ReturnType<typeof configManager.getEffectiveConfig>>;
+
+/** Parsed + normalized rules per GuildConfig object (configManager replaces that object on every
+ * save, so this never goes stale). Saves a zod parse per message. Treat as read-only. */
+const rulesCache = new WeakMap<GuildConfigObject, ReturnType<typeof normalizeAutothreadRules>>();
+
+function cachedRules(guildConfig: GuildConfigObject): ReturnType<typeof normalizeAutothreadRules> {
+  let rules = rulesCache.get(guildConfig);
+  if (!rules) {
+    rules = normalizeAutothreadRules(zAutothreadsConfig.parse(getPluginSettings(guildConfig, "autothreads")).rules);
+    rulesCache.set(guildConfig, rules);
+  }
+  return rules;
+}
+
 const ALL_CHANNELS = "*";
 const THREAD_NAME_MAX = 100;
 
@@ -45,11 +60,7 @@ export async function handleAutothreadMessage(message: Message): Promise<void> {
   const guildConfig = await configManager.getEffectiveConfig(message.guild.id);
   if (!pluginEnabled(guildConfig, "autothreads")) return;
 
-  const pluginConfig = zAutothreadsConfig.parse(
-    getPluginSettings(guildConfig, "autothreads"),
-  );
-
-  const rules = normalizeAutothreadRules(pluginConfig.rules).filter(
+  const rules = cachedRules(guildConfig).filter(
     // A category rule covers every channel in it. Messages inside threads never match a channel or
     // category rule (a thread can't start threads).
     (rule) =>

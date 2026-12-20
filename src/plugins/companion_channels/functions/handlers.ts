@@ -11,7 +11,9 @@ import {
   refillDynamicPool,
   removeJoinRoleIfIdle,
   resetOrDeleteRoom,
+  grantTextAccess,
   restoreLiveRoom,
+  revokeTextAccess,
   syncTextAccess,
 } from "./rooms.js";
 import { getRoomByChannel, listGuildRooms, removeRoom } from "./store.js";
@@ -157,7 +159,14 @@ export async function handleCompanionVoiceStateUpdate(oldState: VoiceState, newS
       } else {
         await addJoinRole(member, config.join_role_id.trim());
       }
-      if (newState.channel) await syncTextAccess(guild, joinedRoom, newState.channel);
+      if (!joinedRoom.ownerId) {
+        // An idle room being taken over: resync fully so leftover overwrites from earlier
+        // occupants are cleared (the room is near-empty here, so this stays cheap).
+        if (newState.channel) await syncTextAccess(guild, joinedRoom, newState.channel);
+      } else {
+        // Only the member who joined needs access; a full resync is one API call per occupant.
+        await grantTextAccess(guild, joinedRoom, member.id);
+      }
     }
   }
 
@@ -167,7 +176,7 @@ export async function handleCompanionVoiceStateUpdate(oldState: VoiceState, newS
       await removeJoinRoleIfIdle(member, config, joinedId);
       const channel = oldState.channel ?? (await guild.channels.fetch(leftId).catch(() => null));
       if (channel?.isVoiceBased()) {
-        await syncTextAccess(guild, leftRoom, channel);
+        await revokeTextAccess(guild, leftRoom, channel, member.id);
         if (channel.members.filter((item) => !item.user.bot).size === 0) {
           await scheduleEmptyRoom(guild, leftRoom.channelId, graceSecondsFor(setups, leftRoom.setupId));
         }

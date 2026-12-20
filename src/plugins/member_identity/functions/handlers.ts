@@ -7,7 +7,7 @@ import { configManager } from "../../../config/manager.js";
 import { pluginEnabled } from "../../../core/pluginCommand.js";
 import { parsePluginConfig } from "../../../core/pluginSchemas.js";
 import { getPluginSettings } from "../../../core/permissionRoles.js";
-import { getMemberIdentity, upsertMemberIdentity, type MemberIdentitySnapshot } from "./store.js";
+import { getMemberIdentity, upsertMemberIdentity, wroteSameSnapshotRecently, type MemberIdentitySnapshot } from "./store.js";
 import { capMap, createPruner } from "../../../core/mapPrune.js";
 
 const RESTORE_REASON = "Dreamliner member identity";
@@ -31,13 +31,22 @@ function snapshotFromMember(member: GuildMember) {
   };
 }
 
+// One parsed copy per guild config object (the config manager hands back the same cached
+// object until the config changes), so member updates don't re-run zod every time.
+const parsedConfigs = new WeakMap<object, MemberIdentityConfig>();
+
 export function getMemberIdentityConfig(guildConfig: Parameters<typeof getPluginSettings>[0]): MemberIdentityConfig {
-  return parsePluginConfig(zMemberIdentityConfig, getPluginSettings(guildConfig, "member_identity"));
+  let parsed = parsedConfigs.get(guildConfig);
+  if (!parsed) {
+    parsed = parsePluginConfig(zMemberIdentityConfig, getPluginSettings(guildConfig, "member_identity"));
+    parsedConfigs.set(guildConfig, parsed);
+  }
+  return parsed;
 }
 
 export async function saveMemberIdentity(
   member: GuildMember | PartialGuildMember,
-  options: { mergeIfSparse?: boolean } = {},
+  options: { mergeIfSparse?: boolean; skipIfRecentlySaved?: boolean } = {},
 ): Promise<void> {
   if (member.partial) return;
   const guild = member.guild;
@@ -63,11 +72,9 @@ export async function saveMemberIdentity(
     }
   }
 
-  await upsertMemberIdentity({
-    guildId: guild.id,
-    userId: member.id,
-    ...next,
-  });
+  const row = { guildId: guild.id, userId: member.id, ...next };
+  if (options.skipIfRecentlySaved && wroteSameSnapshotRecently(row)) return;
+  await upsertMemberIdentity(row);
 }
 
 export function identityChanged(oldMember: GuildMember | PartialGuildMember, newMember: GuildMember): boolean {

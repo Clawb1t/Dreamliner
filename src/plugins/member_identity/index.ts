@@ -46,7 +46,10 @@ export const memberIdentityPlugin = definePlugin({
         if (!pluginEnabled(guildConfig, "member_identity")) return;
         if (!getMemberIdentityConfig(guildConfig).save_on_update) return;
 
-        await saveMemberIdentity(newM).catch(() => null);
+        // An uncached (partial) old member can't be diffed, so identityChanged reports a change
+        // for every update. The save still runs (it's the only thing keeping the snapshot fresh
+        // for members the cache has swept), but skips rewriting an identical row.
+        await saveMemberIdentity(newM, { skipIfRecentlySaved: oldM.partial }).catch(() => null);
       },
     },
   ],

@@ -6,7 +6,7 @@ import type { CounterEntry } from "../../../config/schemas/counters.js";
 import { baseEmbed, setEmbedAuthor } from "../../../core/embeds.js";
 import { containerReply } from "../../../core/responses.js";
 import { pluginEnabled } from "../../../core/pluginCommand.js";
-import { loadCountersConfig, countersByName } from "./config.js";
+import { cachedCountersByName, loadCountersConfig, countersByName } from "./config.js";
 import {
   deleteCounterRow,
   ensureCounterRow,
@@ -154,22 +154,67 @@ export async function handleCounterMemberChange(member: GuildMember): Promise<vo
   }
 }
 
+// "messages" counters used to read, write and re-read their row (and fetch + edit the display
+// message) on every single message. Now each message only bumps an in-memory count; the counts
+// are folded into the stored value, and the display refreshed, at most once per flush window per
+// counter. Channel-name displays keep their own refresh_minutes throttle on top of this.
+const MESSAGE_COUNTER_FLUSH_MS = 5_000;
+const pendingMessageCounts = new Map<string, { guild: Guild; name: string; delta: number }>();
+let messageFlushTimer: NodeJS.Timeout | null = null;
+
+function scheduleMessageCounterFlush(): void {
+  if (messageFlushTimer) return;
+  messageFlushTimer = setTimeout(() => {
+    messageFlushTimer = null;
+    void flushMessageCounters().catch((error) => {
+      log.error("[counters] Message counter flush failed:", error);
+    });
+  }, MESSAGE_COUNTER_FLUSH_MS);
+  messageFlushTimer.unref?.();
+}
+
+async function flushMessageCounters(): Promise<void> {
+  if (pendingMessageCounts.size === 0) return;
+  const batch = [...pendingMessageCounts.entries()];
+  pendingMessageCounts.clear();
+
+  for (const [key, pending] of batch) {
+    const { guild, name, delta } = pending;
+    try {
+      // Re-read the config at flush time: the counter may have been renamed, removed or changed
+      // to another metric from the dashboard since these messages arrived.
+      const guildConfig = await configManager.getEffectiveConfig(guild.id);
+      if (!pluginEnabled(guildConfig, "counters")) continue;
+      const entry = cachedCountersByName(guildConfig).get(normalizeCounterName(name));
+      if (!entry || entry.metric !== "messages") continue;
+      await runExclusive(key, async () => {
+        const row = await getCounterRow(guild.id, entry.name);
+        const next = (row?.value ?? 0) + delta;
+        await syncCounterValue(guild, entry, next);
+      });
+    } catch (error) {
+      log.error(`[counters] Failed to flush message counter ${key}:`, error);
+    }
+  }
+}
+
 export async function handleCounterMessage(message: Message): Promise<void> {
   if (!message.guild || message.author.bot) return;
 
   const guildConfig = await configManager.getEffectiveConfig(message.guild.id);
   if (!pluginEnabled(guildConfig, "counters")) return;
 
-  const entries = [...countersByName(loadCountersConfig(guildConfig)).values()].filter(
-    (e) => e.metric === "messages",
-  );
-
-  for (const entry of entries) {
-    await runExclusive(counterKey(message.guild.id, entry.name), async () => {
-      const row = await getCounterRow(message.guild!.id, entry.name);
-      const next = (row?.value ?? 0) + 1;
-      await syncCounterValue(message.guild!, entry, next);
-    });
+  for (const entry of cachedCountersByName(guildConfig).values()) {
+    if (entry.metric !== "messages") continue;
+    const key = counterKey(message.guild.id, entry.name);
+    const pending = pendingMessageCounts.get(key);
+    if (pending) {
+      pending.delta += 1;
+      pending.guild = message.guild;
+    } else {
+      pendingMessageCounts.set(key, { guild: message.guild, name: entry.name, delta: 1 });
+    }
+    scheduleMessageCounterFlush();
   }
 }
 

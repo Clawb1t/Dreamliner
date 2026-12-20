@@ -90,6 +90,7 @@ export class ConfigManager {
   // ran /config upload), not an error. Tracked so getEffectiveConfig can tell
   // that apart from a stored config that actually failed to validate.
   private guildsWithoutStoredConfig = new Set<string>();
+  private sharedDefaults: GuildConfig | null = null;
 
   // Serializes the read-modify-write patch methods below (loadUserOverrides -> mutate ->
   // saveUserOverrides) per guild, so two concurrent patches for the same guild (e.g. the
@@ -134,6 +135,9 @@ export class ConfigManager {
     if (cache.has(guildId)) {
       return cache.get(guildId)!;
     }
+    // Known to have no saved config: every handler asks for it on every message, and this used to
+    // be a database read each time. Saving a config clears this (saveGuildConfig).
+    if (this.guildsWithoutStoredConfig.has(guildId)) return null;
 
     const db = getDb();
     const row = await db.select().from(guildConfigs).where(eq(guildConfigs.guildId, guildId)).get();
@@ -286,7 +290,10 @@ export class ConfigManager {
         `[dreamliner] No valid stored config for guild ${guildId}; using the built-in defaults (custom settings are not applied until config loads successfully).`,
       );
     }
-    return loadDefaultConfig();
+    // One shared copy of the defaults, like a stored config is shared: handlers only read it, and
+    // copying the whole default config ~20 times per message was a real cost in busy servers.
+    this.sharedDefaults ??= loadDefaultConfig();
+    return this.sharedDefaults;
   }
 
   hasGuildConfig(guildId: string): boolean {
@@ -362,8 +369,11 @@ export class ConfigManager {
   invalidateCache(guildId?: string) {
     if (guildId) {
       cache.delete(guildId);
+      this.guildsWithoutStoredConfig.delete(guildId);
     } else {
       cache.clear();
+      this.guildsWithoutStoredConfig.clear();
+      this.sharedDefaults = null;
     }
   }
 

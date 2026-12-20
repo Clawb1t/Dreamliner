@@ -1,6 +1,7 @@
 import type http from "node:http";
 import type { Client } from "discord.js";
-import { buildGuildLoadReport } from "../core/guildLoad.js";
+import { buildGuildLoadReport, pluginHandlerReport } from "../core/guildLoad.js";
+import { cpuProfileState, startCpuProfile } from "../core/cpuProfile.js";
 import { listTrackingPauses, MAX_PAUSE_MINUTES, pauseTracking, resumeTracking, getTrackingPause, type TrackingPause } from "../core/trackingPause.js";
 
 /**
@@ -98,11 +99,28 @@ export async function handleTrackingPauseRoute(req: http.IncomingMessage, res: h
     deps.sendJson(res, 200, {
       process: report.process,
       totals: report.totals,
+      handlers: pluginHandlerReport(15),
       guilds: report.guilds.map((row) => {
         const pause = getTrackingPause(row.guildId);
         return { ...row, guild: guildInfo(deps.client, row.guildId), pausedUntil: pause ? pause.until.toISOString() : null };
       }),
     });
+    return true;
+  }
+
+  // CPU profile of the live bot: GET for the state and last result, POST { seconds } to record one.
+  if (path === "/bridge/platform/tracking-pauses/profile" && (method === "GET" || method === "POST")) {
+    const body = method === "POST" ? ((await deps.readBody(req).then((raw) => JSON.parse(raw || "{}")).catch(() => null)) as { userId?: unknown; seconds?: unknown } | null) : null;
+    const userId = method === "POST" ? (typeof body?.userId === "string" ? body.userId : null) : url.searchParams.get("userId");
+    if (!deps.isSuperuser(userId)) {
+      deps.sendJson(res, 403, { error: "Superusers only" });
+      return true;
+    }
+    if (method === "POST" && !startCpuProfile(Number(body?.seconds) || 30)) {
+      deps.sendJson(res, 409, { error: "A recording is already running." });
+      return true;
+    }
+    deps.sendJson(res, 200, cpuProfileState());
     return true;
   }
 

@@ -15,9 +15,13 @@ export const nameHistoryPlugin = definePlugin({
     {
       name: Events.GuildMemberUpdate,
       execute: async (_client, oldMember: unknown, newMember: unknown) => {
-        const oldM = oldMember as import("discord.js").GuildMember;
+        const oldM = oldMember as import("discord.js").GuildMember | import("discord.js").PartialGuildMember;
         const newM = newMember as import("discord.js").GuildMember;
         if (!newM.guild || newM.user.bot) return;
+        // An uncached (partial) old member has no nickname, so it would fall back to the
+        // username and record a bogus "username -> nickname" change (plus an audit-log fetch)
+        // on every unrelated update. There's no real old value to record.
+        if (oldM.partial) return;
 
         const oldNick = oldM.nickname ?? oldM.user.username;
         const newNick = newM.nickname ?? newM.user.username;

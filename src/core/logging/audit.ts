@@ -11,6 +11,8 @@ type AuditCacheEntry = {
 };
 
 const cache = new Map<string, AuditCacheEntry>();
+/** Lookups already on their way, so a burst (a mass role grant) shares one request. */
+const inFlight = new Map<string, Promise<GuildAuditLogsEntry[]>>();
 const CACHE_TTL_MS = 8_000;
 /** Entries hold audit log entries (and the users behind them); drop them once stale. */
 const pruneCache = createPruner(cache, (entry, now) => now - entry.at >= CACHE_TTL_MS, 30_000);
@@ -23,15 +25,27 @@ async function fetchRecent(
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.entries;
 
-  try {
-    const logs = await guild.fetchAuditLogs({ type, limit: 6 });
-    const entries = [...logs.entries.values()];
-    pruneCache();
-    cache.set(key, { at: Date.now(), entries });
-    return entries;
-  } catch {
-    return hit?.entries ?? [];
-  }
+  const pending = inFlight.get(key);
+  if (pending) return pending;
+
+  const request = (async () => {
+    try {
+      // 25 entries cost the same request as 6 and cover a burst of changes to different members.
+      const logs = await guild.fetchAuditLogs({ type, limit: 25 });
+      const entries = [...logs.entries.values()];
+      pruneCache();
+      cache.set(key, { at: Date.now(), entries });
+      return entries;
+    } catch {
+      // Cache the failure briefly too (e.g. no View Audit Log permission), so a burst doesn't retry each time.
+      cache.set(key, { at: Date.now(), entries: hit?.entries ?? [] });
+      return hit?.entries ?? [];
+    } finally {
+      inFlight.delete(key);
+    }
+  })();
+  inFlight.set(key, request);
+  return request;
 }
 
 function matchEntry(

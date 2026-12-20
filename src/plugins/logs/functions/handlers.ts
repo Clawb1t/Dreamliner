@@ -54,10 +54,10 @@ import {
   buildVoiceMoveLog,
   buildWebhookUpdateLog,
 } from "../../../core/logging/format.js";
-import { deleteLogMessage, getLogMessage, upsertLogMessage } from "../../../core/logging/messageStore.js";
+import { deleteLogMessage, deleteLogMessages, getLogMessage, upsertLogMessage } from "../../../core/logging/messageStore.js";
 import { getServerLogChannelId } from "../../../core/logging/channels.js";
 import { sendServerLog } from "../../../core/logging/send.js";
-import { isAnyMessageLogEnabled } from "../../../core/logging/toggles.js";
+import { isAnyMessageLogEnabled, isLogEventEnabled } from "../../../core/logging/toggles.js";
 import { isForcedVoiceAction } from "../../../core/logging/voice.js";
 
 function channelRef(channelId: string, name?: string | null) {
@@ -205,7 +205,7 @@ export async function handleMemberUpdate(
 
   const oldNick = oldMember.nickname ?? oldMember.user.username;
   const newNick = newMember.nickname ?? newMember.user.username;
-  if (oldNick !== newNick) {
+  if (oldNick !== newNick && isLogEventEnabled(guildConfig, "member_nick")) {
     const mod = await findAuditExecutor(newMember.guild, AuditLogEvent.MemberUpdate, {
       targetId: newMember.id,
     });
@@ -235,7 +235,7 @@ export async function handleMemberUpdate(
   const removed = oldMember.roles.cache.filter(
     (role) => !newMember.roles.cache.has(role.id) && role.id !== newMember.guild.id,
   );
-  if (added.size || removed.size) {
+  if ((added.size || removed.size) && isLogEventEnabled(guildConfig, "member_roles")) {
     const mod = await findAuditExecutor(newMember.guild, AuditLogEvent.MemberRoleUpdate, {
       targetId: newMember.id,
     });
@@ -264,7 +264,7 @@ export async function handleMemberUpdate(
 
   const oldTimeout = oldMember.communicationDisabledUntilTimestamp;
   const newTimeout = newMember.communicationDisabledUntilTimestamp;
-  if (oldTimeout !== newTimeout) {
+  if (oldTimeout !== newTimeout && isLogEventEnabled(guildConfig, "member_timeout")) {
     const mod = await findAuditExecutor(newMember.guild, AuditLogEvent.MemberUpdate, {
       targetId: newMember.id,
     });
@@ -301,13 +301,8 @@ export async function handleMessageUpdate(
 
   const storedBefore = await getLogMessage(newMessage.guild.id, newMessage.channelId, newMessage.id);
 
-  if (!oldMessage.content && oldMessage.partial) {
-    try {
-      await oldMessage.fetch();
-    } catch {
-      // use stored content below
-    }
-  }
+  // The old copy of an uncached message can't be fetched (fetching returns the new one), so the
+  // stored snapshot is the "before".
   if (newMessage.partial) {
     try {
       await newMessage.fetch();
@@ -350,7 +345,8 @@ export async function handleMessageUpdate(
   }
 
   if (beforeContent === afterContent) {
-    await upsertLogMessage(newMessage);
+    // Link previews and pins don't change the text; only re-store when it differs from the snapshot.
+    if (storedBefore?.content !== afterContent) await upsertLogMessage(newMessage);
     return;
   }
 
@@ -392,14 +388,9 @@ export async function handleMessageDelete(message: Message | PartialMessage): Pr
 
   const stored = await getLogMessage(message.guild.id, message.channelId, message.id);
 
-  let resolved = message;
-  if (message.partial) {
-    try {
-      resolved = await message.fetch();
-    } catch {
-      // fall back to stored snapshot
-    }
-  }
+  // A deleted message can't be fetched (it always 404s, and failed requests count towards
+  // Discord's invalid-request limit), so an uncached one is rebuilt from the stored snapshot.
+  const resolved = message;
 
   const authorId = resolved.author?.id ?? stored?.authorId;
   if (!authorId) {
@@ -417,13 +408,16 @@ export async function handleMessageDelete(message: Message | PartialMessage): Pr
       ? resolved.channel.name
       : stored?.channelName;
 
+  // Cached users only: a per-delete user fetch is a REST call for an avatar.
   const authorAvatar =
     resolved.author?.displayAvatarURL({ size: 128 }) ??
-    (await resolved.client.users
-      .fetch(authorId)
-      .then((u) => u.displayAvatarURL({ size: 128 }))
-      .catch(() => null));
+    resolved.client.users.cache.get(authorId)?.displayAvatarURL({ size: 128 }) ??
+    null;
 
+  if (!isLogEventEnabled(guildConfig, "message_delete")) {
+    await deleteLogMessage(message.guild.id, message.channelId, message.id);
+    return;
+  }
   const mod = await findAuditExecutor(message.guild, AuditLogEvent.MessageDelete, {
     targetId: authorId,
     maxAgeMs: 12_000,
@@ -466,6 +460,12 @@ export async function handleMessageBulkDelete(
   const guild = channel.guild;
   if (!guild) return;
   const guildConfig = await configManager.getEffectiveConfig(guild.id);
+  const stored = [...messages.values()].filter((m) => m.guild);
+  const forget = () => deleteLogMessages(guild.id, channel.id, stored.map((m) => m.id)).catch(() => null);
+  if (!isLogEventEnabled(guildConfig, "message_bulk_delete")) {
+    await forget();
+    return;
+  }
   const mod = await findAuditExecutor(guild, AuditLogEvent.MessageBulkDelete, {
     targetId: channel.id,
     maxAgeMs: 20_000,
@@ -502,11 +502,7 @@ export async function handleMessageBulkDelete(
     },
   );
 
-  for (const message of messages.values()) {
-    if (message.guild) {
-      await deleteLogMessage(message.guild.id, message.channelId, message.id).catch(() => null);
-    }
-  }
+  await forget();
 }
 
 /** null (not known) and false are the same here. */

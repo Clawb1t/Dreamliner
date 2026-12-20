@@ -14,6 +14,11 @@ export type AutomodMessageContext = {
   config: AutomodConfig;
   content: string;
   normalized: string;
+  /** Lazily filled per-message caches so detectors that share work only do it once. */
+  cache?: {
+    wordInput?: import("./wordMatch.js").WordMatchInput;
+    packHits?: Map<readonly string[], string[]>;
+  };
 };
 
 export type AutomodJoinContext = {

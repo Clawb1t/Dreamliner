@@ -2,8 +2,7 @@ import { Events } from "discord.js";
 import { definePlugin } from "../../core/plugin.js";
 import { zEconomyConfig } from "../../config/schemas/economy.js";
 import { economyCommands } from "./commands.js";
-import { grantMessageRewards } from "./functions/activity.js";
-import { loadEconomyConfig } from "./functions/config.js";
+import { grantMessageRewards, loadMessageRewardConfig } from "./functions/activity.js";
 import { startHangarJobs } from "./hangar/jobs.js";
 import type { Message, GuildMember } from "discord.js";
 import { getLogger } from "../../core/logger.js";
@@ -27,7 +26,7 @@ export const economyPlugin = definePlugin({
         const msg = message as Message;
         if (!msg.guild || msg.author.bot || !msg.member) return;
         try {
-          const config = await loadEconomyConfig(msg.guild.id);
+          const config = await loadMessageRewardConfig(msg.guild.id);
           if (!config) return;
           grantMessageRewards(msg.member as GuildMember, msg, config);
         } catch (err) {

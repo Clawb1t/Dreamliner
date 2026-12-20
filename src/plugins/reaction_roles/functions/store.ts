@@ -2,6 +2,33 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "../../../db/client.js";
 import { reactionRoleMappings } from "../../../db/schema.js";
 
+/**
+ * Per-guild set of message ids that carry reaction-role mappings, so the reaction
+ * handlers can drop the (very common) reactions on every other message without a
+ * DB query or a REST fetch. Loaded lazily per guild, kept in sync by the writers
+ * below, and refreshed after a TTL in case rows change outside this module.
+ */
+const TRACKED_MESSAGES_TTL_MS = 10 * 60_000;
+const trackedMessages = new Map<string, { ids: Set<string>; loadedAt: number }>();
+
+function loadTrackedMessages(guildId: string): Set<string> {
+  const cached = trackedMessages.get(guildId);
+  if (cached && Date.now() - cached.loadedAt < TRACKED_MESSAGES_TTL_MS) return cached.ids;
+  const rows = getDb()
+    .selectDistinct({ messageId: reactionRoleMappings.messageId })
+    .from(reactionRoleMappings)
+    .where(eq(reactionRoleMappings.guildId, guildId))
+    .all();
+  const ids = new Set(rows.map((row) => row.messageId));
+  trackedMessages.set(guildId, { ids, loadedAt: Date.now() });
+  return ids;
+}
+
+/** Cheap check: does this message have any reaction-role mapping at all? */
+export function isReactionRoleMessage(guildId: string, messageId: string): boolean {
+  return loadTrackedMessages(guildId).has(messageId);
+}
+
 export type ReactionRoleMapping = {
   guildId: string;
   messageId: string;
@@ -70,6 +97,7 @@ export async function createReactionRoleMapping(input: ReactionRoleMapping): Pro
         removeOnUnreact: input.removeOnUnreact,
       },
     });
+  trackedMessages.get(input.guildId)?.ids.add(input.messageId);
 }
 
 export async function deleteReactionRoleMapping(guildId: string, messageId: string, emoji: string): Promise<boolean> {
@@ -82,6 +110,8 @@ export async function deleteReactionRoleMapping(guildId: string, messageId: stri
         eq(reactionRoleMappings.emoji, emoji),
       ),
     );
+  // Other emojis may still map on this message; drop the cache so the next check reloads.
+  trackedMessages.delete(guildId);
   return (result.changes ?? 0) > 0;
 }
 
@@ -89,6 +119,7 @@ export async function deleteReactionRoleMappingsForMessage(guildId: string, mess
   const result = await getDb()
     .delete(reactionRoleMappings)
     .where(and(eq(reactionRoleMappings.guildId, guildId), eq(reactionRoleMappings.messageId, messageId)));
+  trackedMessages.get(guildId)?.ids.delete(messageId);
   return result.changes ?? 0;
 }
 

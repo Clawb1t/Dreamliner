@@ -23,6 +23,7 @@ import {
 } from "./webhook.js";
 import {
   getPersistedMessage,
+  hasPersistedChannel,
   listPersistedMessages,
   removePersistedMessage,
   upsertPersistedMessage,
@@ -245,6 +246,8 @@ export async function handlePersistMessageCreate(message: Message): Promise<void
 
 export async function handlePersistMessageDelete(message: Message | PartialMessage): Promise<void> {
   if (!message.guild) return;
+  // Nearly every delete is in a channel with no sticky: skip the DB lookup for those.
+  if (!hasPersistedChannel(message.guild.id, message.channelId)) return;
   const key = channelKey(message.guild.id, message.channel.id);
   if (bumpingChannels.has(key)) return;
 
@@ -270,6 +273,7 @@ export async function handlePersistMessageBulkDelete(
   channel: Message["channel"],
 ): Promise<void> {
   if (!("guild" in channel) || !channel.guild) return;
+  if (!hasPersistedChannel(channel.guild.id, channel.id)) return;
   const tracked = await getPersistedMessage(channel.guild.id, channel.id);
   if (!tracked) return;
   const deleted = messages.get(tracked.messageId);

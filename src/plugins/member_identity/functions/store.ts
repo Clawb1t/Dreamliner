@@ -54,6 +54,33 @@ export async function getMemberIdentity(
   return row ? fromRow(row) : null;
 }
 
+/**
+ * What this process last wrote per member (`guild:user` -> fingerprint + time). Member updates
+ * whose old state isn't cached can't be diffed, so they'd rewrite the same row over and over
+ * during a busy server's mass events; this lets those skip an identical write for a while.
+ */
+const recentWrites = new Map<string, { fingerprint: string; at: number }>();
+const RECENT_WRITE_MS = 10 * 60_000;
+const RECENT_WRITES_MAX = 20_000;
+
+function snapshotFingerprint(input: { nickname: string; roleIds: string[]; timeoutUntil: number | null; username: string }): string {
+  return [input.nickname, [...input.roleIds].sort().join(","), input.timeoutUntil ?? "", input.username].join("\u0000");
+}
+
+/** True when this process wrote exactly this snapshot for the member within the last few minutes. */
+export function wroteSameSnapshotRecently(input: {
+  guildId: string;
+  userId: string;
+  nickname: string;
+  roleIds: string[];
+  timeoutUntil: number | null;
+  username: string;
+}): boolean {
+  const recent = recentWrites.get(`${input.guildId}:${input.userId}`);
+  if (!recent || Date.now() - recent.at >= RECENT_WRITE_MS) return false;
+  return recent.fingerprint === snapshotFingerprint(input);
+}
+
 export async function upsertMemberIdentity(input: {
   guildId: string;
   userId: string;
@@ -85,10 +112,21 @@ export async function upsertMemberIdentity(input: {
         updatedAt,
       },
     });
+  const key = `${input.guildId}:${input.userId}`;
+  recentWrites.delete(key);
+  recentWrites.set(key, { fingerprint: snapshotFingerprint(input), at: Date.now() });
+  if (recentWrites.size > RECENT_WRITES_MAX) {
+    let excess = recentWrites.size - Math.floor(RECENT_WRITES_MAX * 0.9);
+    for (const staleKey of recentWrites.keys()) {
+      if (excess-- <= 0) break;
+      recentWrites.delete(staleKey);
+    }
+  }
 }
 
 /** Removes one member's snapshot in one server. Resolves true when there was one. */
 export async function deleteMemberIdentity(guildId: string, userId: string): Promise<boolean> {
+  recentWrites.delete(`${guildId}:${userId}`);
   const result = await getDb()
     .delete(memberIdentity)
     .where(and(eq(memberIdentity.guildId, guildId), eq(memberIdentity.userId, userId)))

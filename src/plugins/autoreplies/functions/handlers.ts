@@ -14,6 +14,21 @@ import {
 import { shouldTriggerAutoreplyByCadence } from "./state.js";
 import { channelInList } from "../../../core/channelMatch.js";
 
+type GuildConfigObject = Awaited<ReturnType<typeof configManager.getEffectiveConfig>>;
+
+/** Parsed + normalized rules per GuildConfig object (configManager replaces that object on every
+ * save, so this never goes stale). Saves a zod parse per message. Treat as read-only. */
+const rulesCache = new WeakMap<GuildConfigObject, ReturnType<typeof normalizeAutoreplyRules>>();
+
+function cachedRules(guildConfig: GuildConfigObject): ReturnType<typeof normalizeAutoreplyRules> {
+  let rules = rulesCache.get(guildConfig);
+  if (!rules) {
+    rules = normalizeAutoreplyRules(zAutorepliesConfig.parse(getPluginSettings(guildConfig, "autoreplies")).rules);
+    rulesCache.set(guildConfig, rules);
+  }
+  return rules;
+}
+
 const ALL_CHANNELS = "*";
 
 export async function handleAutoreplyMessage(message: Message): Promise<void> {
@@ -23,11 +38,7 @@ export async function handleAutoreplyMessage(message: Message): Promise<void> {
   const guildConfig = await configManager.getEffectiveConfig(message.guild.id);
   if (!pluginEnabled(guildConfig, "autoreplies")) return;
 
-  const pluginConfig = zAutorepliesConfig.parse(
-    getPluginSettings(guildConfig, "autoreplies"),
-  );
-
-  const rules = normalizeAutoreplyRules(pluginConfig.rules).filter(
+  const rules = cachedRules(guildConfig).filter(
     (rule) =>
       rule.channel_id === ALL_CHANNELS ||
       // A channel rule also covers that channel's threads; a category rule covers its channels.

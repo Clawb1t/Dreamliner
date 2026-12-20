@@ -19,3 +19,17 @@ export function countersByName(config: CountersConfig): Map<string, CounterEntry
   }
   return map;
 }
+
+/** countersByName(loadCountersConfig(guildConfig)), memoized per GuildConfig object (configManager
+ * replaces that object on every save, so this never goes stale). For hot paths such as
+ * MessageCreate; treat the returned map and entries as read-only. */
+const countersCache = new WeakMap<GuildConfig, ReadonlyMap<string, CounterEntry>>();
+
+export function cachedCountersByName(guildConfig: GuildConfig): ReadonlyMap<string, CounterEntry> {
+  let map = countersCache.get(guildConfig);
+  if (!map) {
+    map = countersByName(loadCountersConfig(guildConfig));
+    countersCache.set(guildConfig, map);
+  }
+  return map;
+}

@@ -1,7 +1,7 @@
 import type { GuildMember, Message } from "discord.js";
 import type { AutomodConfig, AutomodRuleConfig } from "../../../config/schemas/automod.js";
 import { configManager } from "../../../config/manager.js";
-import { getPluginSettings, resolveEffectivePluginConfig } from "../../../core/permissionRoles.js";
+import { getPluginSettings } from "../../../core/permissionRoles.js";
 import { buildRaidDetectedLog } from "../../../core/logging/format.js";
 import { sendModerationLog } from "../../../core/logging/send.js";
 import { applyAutomodHit } from "./actions.js";
@@ -39,25 +39,46 @@ export function isRuleIgnored(
   return (rule.ignored_roles ?? []).some((roleId) => member.roles.cache.has(roleId));
 }
 
+type EffectiveGuildConfig = Awaited<ReturnType<typeof configManager.getEffectiveConfig>>;
+
+/**
+ * The fully resolved automod config (zod parse + rule base + legacy censor rows), memoized per
+ * GuildConfig object. configManager replaces that object whenever the config is saved, so a
+ * WeakMap entry can never go stale. Automod's schema carries no `can_*` keys, so the per-member
+ * resolution (resolveEffectivePluginConfig) only ever produced the same plain settings: the base
+ * is shared by every member, and member/channel scoping (ignored roles/channels) is still applied
+ * per message by isIgnored/isRuleIgnored. Callers must treat the returned object as read-only.
+ */
+const resolvedAutomodConfigs = new WeakMap<EffectiveGuildConfig, Promise<AutomodConfig>>();
+
+function resolveAutomodConfig(guildId: string, guildConfig: EffectiveGuildConfig): Promise<AutomodConfig> {
+  let pending = resolvedAutomodConfigs.get(guildConfig);
+  if (!pending) {
+    pending = (async () => {
+      const parsed = parseAutomodConfig(getPluginSettings(guildConfig, "automod"));
+      return mergeCensorDbRulesIntoConfig(guildId, parsed);
+    })();
+    // A failed parse must not be cached: drop it so the next message retries.
+    pending.catch(() => resolvedAutomodConfigs.delete(guildConfig));
+    resolvedAutomodConfigs.set(guildConfig, pending);
+  }
+  return pending;
+}
+
 async function loadAutomodConfig(
   guildId: string,
-  member?: GuildMember | null,
-): Promise<{ guildConfig: Awaited<ReturnType<typeof configManager.getEffectiveConfig>>; config: AutomodConfig } | null> {
+): Promise<{ guildConfig: EffectiveGuildConfig; config: AutomodConfig } | null> {
   const guildConfig = await configManager.getEffectiveConfig(guildId);
   // Automod defaults to off; require an explicit enabled: true.
   if (guildConfig.plugins.automod?.enabled !== true) return null;
-
-  let config = parseAutomodConfig(
-    member ? await resolveEffectivePluginConfig(guildId, "automod", member, guildConfig) : getPluginSettings(guildConfig, "automod"),
-  );
-  config = await mergeCensorDbRulesIntoConfig(guildId, config);
+  const config = await resolveAutomodConfig(guildId, guildConfig);
   return { guildConfig, config };
 }
 
 export async function handleAutomodMessage(message: Message): Promise<void> {
   if (!message.guild || message.author.bot) return;
 
-  const loaded = await loadAutomodConfig(message.guild.id, message.member);
+  const loaded = await loadAutomodConfig(message.guild.id);
   if (!loaded) return;
   const { guildConfig, config } = loaded;
 
@@ -138,10 +159,21 @@ async function reportIncidentSignal(
 }
 
 export async function handleAutomodMessageUpdate(
-  _oldMessage: Message,
+  oldMessage: Message,
   newMessage: Message,
 ): Promise<void> {
   if (!newMessage.guild || newMessage.author?.bot) return;
+  // Discord also fires updates for link-preview embeds, pins and flags. When the old text is
+  // known and the new text is unchanged there is nothing new to scan (a partial old message
+  // with no cached content still falls through and is checked as before).
+  if (
+    !oldMessage.partial &&
+    typeof oldMessage.content === "string" &&
+    typeof newMessage.content === "string" &&
+    oldMessage.content === newMessage.content
+  ) {
+    return;
+  }
   // Re-run content rules on edits (partial Message may need fetch)
   const message = newMessage.partial ? await newMessage.fetch().catch(() => null) : newMessage;
   if (!message || message.author.bot) return;
@@ -151,7 +183,7 @@ export async function handleAutomodMessageUpdate(
 export async function handleAutomodMemberAdd(member: GuildMember): Promise<void> {
   if (!member.guild || member.user.bot) return;
 
-  const loaded = await loadAutomodConfig(member.guild.id, member);
+  const loaded = await loadAutomodConfig(member.guild.id);
   if (!loaded) return;
   const { guildConfig, config } = loaded;
 

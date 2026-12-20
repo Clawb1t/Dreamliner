@@ -83,6 +83,50 @@ function rowToRecord(row: typeof tickets.$inferSelect): TicketRecord {
   };
 }
 
+// ---- Open ticket channel index -------------------------------------------------------------------
+// Every message in a server with Tickets on goes through the MessageCreate handler, and almost none
+// of them are in a ticket. Keep the channel/thread ids of each guild's open tickets in memory
+// (loaded once per guild, then kept up to date by create/close/reopen/delete below) so the handler
+// only queries the database for messages actually sent in a ticket. Only this module writes the
+// tickets table, so the index can't drift; a stale extra id only costs one lookup.
+const openTicketChannels = new Map<string, Set<string>>();
+
+/** The id a ticket's messages arrive on: its thread, or its own channel in channel mode. */
+function ticketMessageChannelId(row: { channelId: string; threadId: string | null }): string {
+  return row.threadId ?? row.channelId;
+}
+
+function openTicketChannelSet(guildId: string): Set<string> {
+  let set = openTicketChannels.get(guildId);
+  if (!set) {
+    const rows = getDb()
+      .select({ channelId: tickets.channelId, threadId: tickets.threadId })
+      .from(tickets)
+      .where(and(eq(tickets.guildId, guildId), eq(tickets.status, "open")))
+      .all();
+    set = new Set(rows.map(ticketMessageChannelId));
+    openTicketChannels.set(guildId, set);
+  }
+  return set;
+}
+
+/** False when `channelId` is certainly not an open ticket in this guild (no DB query needed). */
+export function mayBeOpenTicketChannel(guildId: string, channelId: string): boolean {
+  return openTicketChannelSet(guildId).has(channelId);
+}
+
+function trackOpenTicket(guildId: string, row: { channelId: string; threadId: string | null }): void {
+  // Only update an index that is already loaded; an unloaded one reads the table fresh.
+  openTicketChannels.get(guildId)?.add(ticketMessageChannelId(row));
+}
+
+async function untrackTicket(guildId: string, id: number): Promise<void> {
+  const set = openTicketChannels.get(guildId);
+  if (!set) return;
+  const ticket = await getTicket(guildId, id);
+  if (ticket) set.delete(ticketMessageChannelId(ticket));
+}
+
 export async function nextTicketNumber(guildId: string): Promise<number> {
   const db = getDb();
   const rows = await db
@@ -131,7 +175,9 @@ export async function createTicket(input: {
     })
     .returning()
     .get();
-  return rowToRecord(row);
+  const record = rowToRecord(row);
+  trackOpenTicket(record.guildId, record);
+  return record;
 }
 
 export async function getTicket(guildId: string, id: number): Promise<TicketRecord | null> {
@@ -365,6 +411,7 @@ export async function closeTicket(
 ): Promise<Date> {
   const db = getDb();
   const closedAt = new Date();
+  await untrackTicket(guildId, id);
   await db
     .update(tickets)
     .set({ status: "closed", closedAt, closedBy: actorId, closeReason: reason ?? null, subStatus: null })
@@ -378,10 +425,15 @@ export async function reopenTicket(guildId: string, id: number): Promise<void> {
     .update(tickets)
     .set({ status: "open", closedAt: null, closedBy: null, closeReason: null, lastActivityAt: new Date() })
     .where(and(eq(tickets.guildId, guildId), eq(tickets.id, id)));
+  if (openTicketChannels.has(guildId)) {
+    const ticket = await getTicket(guildId, id);
+    if (ticket) trackOpenTicket(guildId, ticket);
+  }
 }
 
 export async function deleteTicket(guildId: string, id: number): Promise<void> {
   const db = getDb();
+  await untrackTicket(guildId, id);
   const { ticketTranscripts } = await import("../../../db/schema.js");
   await db.delete(ticketTranscripts).where(and(eq(ticketTranscripts.guildId, guildId), eq(ticketTranscripts.ticketId, id)));
   await db.delete(tickets).where(and(eq(tickets.guildId, guildId), eq(tickets.id, id)));

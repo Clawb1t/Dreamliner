@@ -11,7 +11,7 @@ import {
   type AutomodMessageContext,
   type Detector,
 } from "./types.js";
-import { matchWordPack } from "./wordMatch.js";
+import { matchWordPackPrepared, prepareWordMatch } from "./wordMatch.js";
 import { detectImageScan } from "./imageScan.js";
 import { detectDomainIntel } from "./domainIntel.js";
 import { detectAiText } from "./aiText/index.js";
@@ -49,10 +49,24 @@ function asMessage(ctx: Parameters<Detector>[0]): AutomodMessageContext | null {
   return ctx.kind === "message" ? ctx : null;
 }
 
+/** Pack hits for this message, computed at most once per pack (profanity and
+ * excessive_swearing both read the profanity pack). */
+function packHits(msg: AutomodMessageContext, words: readonly string[]): string[] {
+  const cache = (msg.cache ??= {});
+  const map = (cache.packHits ??= new Map());
+  let hits = map.get(words);
+  if (!hits) {
+    cache.wordInput ??= prepareWordMatch(msg.content, msg.normalized);
+    hits = matchWordPackPrepared(cache.wordInput, words);
+    map.set(words, hits);
+  }
+  return hits;
+}
+
 const detectProfanity: Detector = (ctx) => {
   const msg = asMessage(ctx);
   if (!msg) return null;
-  const hits = matchWordPack(msg.content, PROFANITY_WORDS);
+  const hits = packHits(msg, PROFANITY_WORDS);
   if (!hits.length) return null;
   return { ruleId: "profanity", reason: "Profanity detected", detail: hits.slice(0, 3).join(", ") };
 };
@@ -60,7 +74,7 @@ const detectProfanity: Detector = (ctx) => {
 const detectSlurs: Detector = (ctx) => {
   const msg = asMessage(ctx);
   if (!msg) return null;
-  const hits = matchWordPack(msg.content, SLUR_WORDS);
+  const hits = packHits(msg, SLUR_WORDS);
   if (!hits.length) return null;
   return { ruleId: "slurs", reason: "Slur detected", detail: hits[0] };
 };
@@ -68,7 +82,7 @@ const detectSlurs: Detector = (ctx) => {
 const detectExcessiveSwearing: Detector = (ctx, rule) => {
   const msg = asMessage(ctx);
   if (!msg) return null;
-  const hits = matchWordPack(msg.content, PROFANITY_WORDS);
+  const hits = packHits(msg, PROFANITY_WORDS);
   const min = Math.max(2, Math.round(numSetting(rule, "min_words", 3) * sensitivityMultiplier(rule)));
   if (hits.length < min) return null;
   return {
@@ -101,11 +115,14 @@ const detectSpam: Detector = (ctx, rule) => {
   return { ruleId: "spam", reason: "Message spam", detail: `${count}+ messages / ${Math.round(windowMs / 1000)}s` };
 };
 
+/** Counts the same code points as filtering [...content] one by one, without a test per char. */
+const EXTENDED_PICTOGRAPHIC_RE = /\p{Extended_Pictographic}/gu;
+
 const detectEmojiSpam: Detector = (ctx, rule) => {
   const msg = asMessage(ctx);
   if (!msg) return null;
   const custom = msg.content.match(/<a?:\w+:\d+>/g)?.length ?? 0;
-  const unicode = [...msg.content].filter((ch) => /\p{Extended_Pictographic}/u.test(ch)).length;
+  const unicode = msg.content.match(EXTENDED_PICTOGRAPHIC_RE)?.length ?? 0;
   const total = custom + unicode;
   const max = Math.max(3, Math.round(numSetting(rule, "max_emoji", 8) * sensitivityMultiplier(rule)));
   if (total < max) return null;
@@ -181,12 +198,23 @@ const detectWallOfText: Detector = (ctx, rule) => {
   return { ruleId: "wall_of_text", reason: "Wall of text", detail: `${msg.content.length} characters` };
 };
 
+const repeatedCharsRegexes = new Map<number, RegExp>();
+
+/** One compiled (non-global, so stateless) regex per threshold. */
+function repeatedCharsRegex(max: number): RegExp {
+  let re = repeatedCharsRegexes.get(max);
+  if (!re) {
+    re = new RegExp(`(.)\\1{${max - 1},}`);
+    repeatedCharsRegexes.set(max, re);
+  }
+  return re;
+}
+
 const detectRepeatedChars: Detector = (ctx, rule) => {
   const msg = asMessage(ctx);
   if (!msg?.content) return null;
   const max = Math.max(5, Math.round(numSetting(rule, "max_repeat", 8) * sensitivityMultiplier(rule)));
-  const re = new RegExp(`(.)\\1{${max - 1},}`);
-  if (!re.test(msg.content)) return null;
+  if (!repeatedCharsRegex(max).test(msg.content)) return null;
   return { ruleId: "repeated_chars", reason: "Repeated character flood" };
 };
 

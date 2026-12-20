@@ -10,6 +10,7 @@ import {
 } from "../../../db/schema.js";
 import { recordUserTrail } from "../../../core/logging/userTrail.js";
 import { defaultTranslator, type Translator } from "../../../i18n/index.js";
+import { createWriteBatcher } from "../../../core/writeBatcher.js";
 
 export function statDate(d = new Date()): string {
   return d.toISOString().slice(0, 10);
@@ -144,73 +145,119 @@ const DAILY_COLUMNS = {
   attachments: guildStatsDaily.attachments,
 } as const;
 
-export async function incrementDailyStat(guildId: string, field: DailyField, amount = 1): Promise<void> {
-  const db = getDb();
-  const date = statDate();
-  const base = {
-    guildId,
-    statDate: date,
-    messages: 0,
-    joins: 0,
-    leaves: 0,
-    edits: 0,
-    deletes: 0,
-    reactions: 0,
-    attachments: 0,
-  };
-  base[field] = amount;
+// Every counter here is a tally in memory, saved every few seconds in one transaction: a busy
+// server's messages used to be about eight separate blocking writes each. Readers can be up to a
+// few seconds behind, which the stats pages never notice.
+type Counts = Partial<Record<DailyField, number>>;
+const COUNT_FIELDS: DailyField[] = ["messages", "joins", "leaves", "edits", "deletes", "reactions", "attachments"];
+const addCounts = (a: Counts, b: Counts): Counts => {
+  const out: Counts = { ...a };
+  for (const field of COUNT_FIELDS) if (b[field]) out[field] = (out[field] ?? 0) + b[field]!;
+  return out;
+};
+const sum = (a: number, b: number) => a + b;
+const FLUSH_MS = 5_000;
 
-  const column = DAILY_COLUMNS[field];
-
-  await db
-    .insert(guildStatsDaily)
-    .values(base)
-    .onConflictDoUpdate({
-      target: [guildStatsDaily.guildId, guildStatsDaily.statDate],
-      set: { [field]: sql`${column} + ${amount}` },
-    });
+function countsRow(counts: Counts) {
+  const row = { messages: 0, joins: 0, leaves: 0, edits: 0, deletes: 0, reactions: 0, attachments: 0 };
+  for (const field of COUNT_FIELDS) row[field] = counts[field] ?? 0;
+  return row;
 }
+
+const pendingDaily = createWriteBatcher<string, { guildId: string; date: string; counts: Counts }>({
+  name: "daily stats",
+  intervalMs: FLUSH_MS,
+  merge: (a, b) => ({ ...a, counts: addCounts(a.counts, b.counts) }),
+  write: (entries) => {
+    const db = getDb();
+    for (const [, { guildId, date, counts }] of entries) {
+      const set: Record<string, unknown> = {};
+      for (const field of COUNT_FIELDS) if (counts[field]) set[field] = sql`${DAILY_COLUMNS[field]} + ${counts[field]}`;
+      db.insert(guildStatsDaily)
+        .values({ guildId, statDate: date, ...countsRow(counts) })
+        .onConflictDoUpdate({ target: [guildStatsDaily.guildId, guildStatsDaily.statDate], set })
+        .run();
+    }
+  },
+});
+
+export async function incrementDailyStat(guildId: string, field: DailyField, amount = 1): Promise<void> {
+  const date = statDate();
+  pendingDaily.add(`${guildId}|${date}`, { guildId, date, counts: { [field]: amount } });
+}
+
+const pendingUserDaily = createWriteBatcher<string, number>({
+  name: "member daily stats",
+  intervalMs: FLUSH_MS,
+  merge: sum,
+  write: (entries) => {
+    const db = getDb();
+    for (const [key, n] of entries) {
+      const [guildId, userId, date] = key.split("|") as [string, string, string];
+      db.insert(guildStatsUserDaily)
+        .values({ guildId, userId, statDate: date, messages: n })
+        .onConflictDoUpdate({
+          target: [guildStatsUserDaily.guildId, guildStatsUserDaily.userId, guildStatsUserDaily.statDate],
+          set: { messages: sql`${guildStatsUserDaily.messages} + ${n}` },
+        })
+        .run();
+    }
+  },
+});
 
 export async function incrementUserDailyStat(guildId: string, userId: string): Promise<void> {
-  const db = getDb();
-  const date = statDate();
-  await db
-    .insert(guildStatsUserDaily)
-    .values({ guildId, userId, statDate: date, messages: 1 })
-    .onConflictDoUpdate({
-      target: [guildStatsUserDaily.guildId, guildStatsUserDaily.userId, guildStatsUserDaily.statDate],
-      set: { messages: sql`${guildStatsUserDaily.messages} + 1` },
-    });
+  pendingUserDaily.add(`${guildId}|${userId}|${statDate()}`, 1);
 }
+
+const pendingUserHourly = createWriteBatcher<string, number>({
+  name: "member hourly stats",
+  intervalMs: FLUSH_MS,
+  merge: sum,
+  write: (entries) => {
+    const db = getDb();
+    for (const [key, n] of entries) {
+      const [userId, hour] = key.split("|") as [string, string];
+      db.insert(userHourlyActivity)
+        .values({ userId, hourUtc: Number(hour), count: n })
+        .onConflictDoUpdate({
+          target: [userHourlyActivity.userId, userHourlyActivity.hourUtc],
+          set: { count: sql`${userHourlyActivity.count} + ${n}` },
+        })
+        .run();
+    }
+  },
+});
 
 /** Bumps the user's lifetime count for the current UTC hour-of-day, used for "active hours". */
 export async function incrementUserHourlyStat(userId: string): Promise<void> {
-  const db = getDb();
-  const hourUtc = new Date().getUTCHours();
-  await db
-    .insert(userHourlyActivity)
-    .values({ userId, hourUtc, count: 1 })
-    .onConflictDoUpdate({
-      target: [userHourlyActivity.userId, userHourlyActivity.hourUtc],
-      set: { count: sql`${userHourlyActivity.count} + 1` },
-    });
+  pendingUserHourly.add(`${userId}|${new Date().getUTCHours()}`, 1);
 }
+
+const pendingGuildHourly = createWriteBatcher<string, number>({
+  name: "server hourly stats",
+  intervalMs: FLUSH_MS,
+  merge: sum,
+  write: (entries) => {
+    const db = getDb();
+    for (const [key, n] of entries) {
+      const [guildId, weekday, hour] = key.split("|") as [string, string, string];
+      db.insert(guildStatsHourly)
+        .values({ guildId, weekdayUtc: Number(weekday), hourUtc: Number(hour), messages: n })
+        .onConflictDoUpdate({
+          target: [guildStatsHourly.guildId, guildStatsHourly.weekdayUtc, guildStatsHourly.hourUtc],
+          set: { messages: sql`${guildStatsHourly.messages} + ${n}` },
+        })
+        .run();
+    }
+  },
+});
 
 /** Bumps the guild's lifetime message count for the current UTC weekday x hour-of-day cell,
  *  used for the stats panel's hour x weekday activity heatmap. Separate from
  *  incrementUserHourlyStat above, which tracks a per-user/global hour-of-day metric. */
 export async function incrementGuildHourlyStat(guildId: string): Promise<void> {
-  const db = getDb();
   const now = new Date();
-  const weekdayUtc = now.getUTCDay();
-  const hourUtc = now.getUTCHours();
-  await db
-    .insert(guildStatsHourly)
-    .values({ guildId, weekdayUtc, hourUtc, messages: 1 })
-    .onConflictDoUpdate({
-      target: [guildStatsHourly.guildId, guildStatsHourly.weekdayUtc, guildStatsHourly.hourUtc],
-      set: { messages: sql`${guildStatsHourly.messages} + 1` },
-    });
+  pendingGuildHourly.add(`${guildId}|${now.getUTCDay()}|${now.getUTCHours()}`, 1);
 }
 
 function bucketHour(d = new Date()): string {
@@ -243,35 +290,30 @@ const HOURLY_BUCKET_COLUMNS = {
 /** Rolling-hour counterpart to incrementDailyStat, feeding guildStatsHourlyBucket so a true
  *  trailing-24h window (not just "today since 00:00 UTC") is queryable. Called at the same sites
  *  as incrementDailyStat, one new line alongside each existing call. */
+const pendingHourlyBuckets = createWriteBatcher<string, { guildId: string; hour: string; counts: Counts }>({
+  name: "hourly bucket stats",
+  intervalMs: FLUSH_MS,
+  merge: (a, b) => ({ ...a, counts: addCounts(a.counts, b.counts) }),
+  write: (entries) => {
+    const db = getDb();
+    for (const [, { guildId, hour, counts }] of entries) {
+      const set: Record<string, unknown> = {};
+      for (const field of COUNT_FIELDS) if (counts[field]) set[field] = sql`${HOURLY_BUCKET_COLUMNS[field]} + ${counts[field]}`;
+      db.insert(guildStatsHourlyBucket)
+        .values({ guildId, bucketHour: hour, ...countsRow(counts) })
+        .onConflictDoUpdate({ target: [guildStatsHourlyBucket.guildId, guildStatsHourlyBucket.bucketHour], set })
+        .run();
+    }
+  },
+});
+
 export async function incrementHourlyBucketStat(
   guildId: string,
   field: HourlyBucketField,
   amount = 1,
 ): Promise<void> {
-  const db = getDb();
   const hour = bucketHour();
-  const base = {
-    guildId,
-    bucketHour: hour,
-    messages: 0,
-    joins: 0,
-    leaves: 0,
-    edits: 0,
-    deletes: 0,
-    reactions: 0,
-    attachments: 0,
-  };
-  base[field] = amount;
-
-  const column = HOURLY_BUCKET_COLUMNS[field];
-
-  await db
-    .insert(guildStatsHourlyBucket)
-    .values(base)
-    .onConflictDoUpdate({
-      target: [guildStatsHourlyBucket.guildId, guildStatsHourlyBucket.bucketHour],
-      set: { [field]: sql`${column} + ${amount}` },
-    });
+  pendingHourlyBuckets.add(`${guildId}|${hour}`, { guildId, hour, counts: { [field]: amount } });
 }
 
 /** Best-effort prune of hourly-bucket rows older than 8 days — only the trailing ~24-48h is ever
@@ -315,16 +357,27 @@ export async function getRollingHourlyTotals(guildId: string, hours = 24): Promi
   );
 }
 
+const pendingChannelDaily = createWriteBatcher<string, number>({
+  name: "channel daily stats",
+  intervalMs: FLUSH_MS,
+  merge: sum,
+  write: (entries) => {
+    const db = getDb();
+    for (const [key, n] of entries) {
+      const [guildId, channelId, date] = key.split("|") as [string, string, string];
+      db.insert(guildStatsChannelDaily)
+        .values({ guildId, channelId, statDate: date, messages: n })
+        .onConflictDoUpdate({
+          target: [guildStatsChannelDaily.guildId, guildStatsChannelDaily.channelId, guildStatsChannelDaily.statDate],
+          set: { messages: sql`${guildStatsChannelDaily.messages} + ${n}` },
+        })
+        .run();
+    }
+  },
+});
+
 export async function incrementChannelDailyStat(guildId: string, channelId: string): Promise<void> {
-  const db = getDb();
-  const date = statDate();
-  await db
-    .insert(guildStatsChannelDaily)
-    .values({ guildId, channelId, statDate: date, messages: 1 })
-    .onConflictDoUpdate({
-      target: [guildStatsChannelDaily.guildId, guildStatsChannelDaily.channelId, guildStatsChannelDaily.statDate],
-      set: { messages: sql`${guildStatsChannelDaily.messages} + 1` },
-    });
+  pendingChannelDaily.add(`${guildId}|${channelId}|${statDate()}`, 1);
 }
 
 export async function recordMessageActivity(

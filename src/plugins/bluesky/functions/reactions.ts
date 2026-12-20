@@ -65,11 +65,15 @@ export async function handleBlueskyReaction(
 ): Promise<void> {
   if (!LIKE_REACTIONS.has(reaction.emoji.name ?? "")) return;
   if (rawUser.bot) return;
+  // A partial message still carries its guild id, so check the settings before fetching it.
+  const guildId = reaction.message.guildId;
+  if (!guildId) return;
+
+  const settings = await activeBlueskySettings(guildId);
+  if (!settings?.reaction_likes) return;
+
   const message = await resolveMessage(reaction.message);
   if (!message?.guildId) return;
-
-  const settings = await activeBlueskySettings(message.guildId);
-  if (!settings?.reaction_likes) return;
 
   const post = await findPost(message, type === "add").catch((error: unknown) => {
     log.warn(`[bluesky] couldn't read the post on message ${message.id}:`, error);

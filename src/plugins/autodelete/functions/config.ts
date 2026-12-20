@@ -8,8 +8,29 @@ import { parsePluginConfig } from "../../../core/pluginSchemas.js";
 import { getPluginSettings } from "../../../core/permissionRoles.js";
 import type { ChannelScopeSource } from "../../../core/channelMatch.js";
 
+/** Parsed per GuildConfig object: configManager replaces that object on every save, so a WeakMap
+ * entry never goes stale. Saves a zod parse per message. Treat the result as read-only. */
+const parsedConfigs = new WeakMap<GuildConfig, AutodeleteConfig>();
+
 export function loadAutodeleteConfig(guildConfig: GuildConfig): AutodeleteConfig {
-  return parsePluginConfig(zAutodeleteConfig, getPluginSettings(guildConfig, "autodelete"));
+  let config = parsedConfigs.get(guildConfig);
+  if (!config) {
+    config = parsePluginConfig(zAutodeleteConfig, getPluginSettings(guildConfig, "autodelete"));
+    parsedConfigs.set(guildConfig, config);
+  }
+  return config;
+}
+
+/** The rule map per parsed config object, so it's built once rather than on every message. */
+const ruleMaps = new WeakMap<AutodeleteConfig, Map<string, AutodeleteRule>>();
+
+function cachedRuleByChannel(config: AutodeleteConfig): Map<string, AutodeleteRule> {
+  let map = ruleMaps.get(config);
+  if (!map) {
+    map = autodeleteRuleByChannel(config);
+    ruleMaps.set(config, map);
+  }
+  return map;
 }
 
 /** Last matching enabled rule wins when two rules share a channel. */
@@ -32,7 +53,7 @@ export function autodeleteRuleFor(
   config: AutodeleteConfig,
   channel: ChannelScopeSource & { isThread?: () => boolean },
 ): AutodeleteRule | undefined {
-  const rules = autodeleteRuleByChannel(config);
+  const rules = cachedRuleByChannel(config);
   const exact = rules.get(channel.id);
   if (exact || channel.isThread?.() || !channel.parentId) return exact;
   return rules.get(channel.parentId);

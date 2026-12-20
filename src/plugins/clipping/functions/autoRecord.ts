@@ -33,6 +33,20 @@ export function suppressAutoRecord(guildId: string, channelId: string): void {
   set.add(channelId);
 }
 
+type ClippingConfig = ReturnType<typeof zClippingConfig.parse>;
+
+// One parse per guild config object (the config manager hands back the same cached object
+// until the config changes); null when the stored section doesn't validate.
+const parsedConfigs = new WeakMap<object, ClippingConfig | null>();
+
+function cachedClippingConfig(guildConfig: Awaited<ReturnType<typeof configManager.getEffectiveConfig>>): ClippingConfig | null {
+  if (parsedConfigs.has(guildConfig)) return parsedConfigs.get(guildConfig) ?? null;
+  const parsed = zClippingConfig.safeParse(guildConfig.plugins.clipping?.config ?? {});
+  const value = parsed.success ? parsed.data : null;
+  parsedConfigs.set(guildConfig, value);
+  return value;
+}
+
 function humanCount(channel: VoiceBasedChannel): number {
   return channel.members.filter((m) => !m.user.bot).size;
 }
@@ -50,9 +64,13 @@ export function shouldAutoRecord(
 export async function handleAutoRecordVoiceState(oldState: VoiceState, newState: VoiceState): Promise<void> {
   const guild = newState.guild;
 
-  // A channel that emptied is fair game again.
+  // A channel that emptied is fair game again. Only suppressed channels matter here, so the
+  // member count (a walk over every voice state) runs only for one of those.
   const left = oldState.channel;
-  if (left && left.id !== newState.channelId && humanCount(left) === 0) suppressed.get(guild.id)?.delete(left.id);
+  const guildSuppressed = suppressed.get(guild.id);
+  if (left && guildSuppressed?.has(left.id) && left.id !== newState.channelId && humanCount(left) === 0) {
+    guildSuppressed.delete(left.id);
+  }
 
   const channel = newState.channel;
   if (!channel || oldState.channelId === newState.channelId) return;
@@ -63,16 +81,16 @@ export async function handleAutoRecordVoiceState(oldState: VoiceState, newState:
 
   const guildConfig = await configManager.getEffectiveConfig(guild.id);
   if (!pluginEnabled(guildConfig, "clipping")) return;
-  const parsed = zClippingConfig.safeParse(guildConfig.plugins.clipping?.config ?? {});
-  if (!parsed.success) return;
-  if (!shouldAutoRecord(parsed.data, { id: channel.id, humans: humanCount(channel), isAfk: guild.afkChannelId === channel.id })) return;
+  const config = cachedClippingConfig(guildConfig);
+  if (!config || !config.auto_record) return;
+  if (!shouldAutoRecord(config, { id: channel.id, humans: humanCount(channel), isAfk: guild.afkChannelId === channel.id })) return;
 
   const me = guild.members.me;
   if (!me || !channel.permissionsFor(me).has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect, PermissionFlagsBits.Speak])) return;
 
   starting.add(guild.id);
   try {
-    const result = await startClipping(channel, me.id, parsed.data.clip_max_seconds, { auto: true });
+    const result = await startClipping(channel, me.id, config.clip_max_seconds, { auto: true });
     if (!result.ok) {
       if (result.reason === "join_failed") backoffUntil.set(guild.id, Date.now() + BACKOFF_MS);
       return;

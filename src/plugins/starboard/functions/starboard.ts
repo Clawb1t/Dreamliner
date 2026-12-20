@@ -382,7 +382,7 @@ export async function processMessageForStarboard(
   const section = guildConfig.plugins.starboard;
   if (section?.enabled === false) return;
 
-  const config = getStarboardPluginConfig(guildConfig) as StarboardConfig;
+  const config = cachedStarboardConfig(guildConfig);
   const boards = Object.entries(config.boards ?? {});
   if (boards.length === 0) return;
 
@@ -398,12 +398,46 @@ export async function processMessageForStarboard(
   }
 }
 
+// Parsing the starboard section runs zod over every board, so keep one parsed copy
+// per guild config object (the config manager hands back the same cached object
+// until the config changes, at which point the old key is simply dropped).
+const parsedStarboardConfigs = new WeakMap<GuildConfig, StarboardConfig>();
+
+function cachedStarboardConfig(guildConfig: GuildConfig): StarboardConfig {
+  let parsed = parsedStarboardConfigs.get(guildConfig);
+  if (!parsed) {
+    parsed = getStarboardPluginConfig(guildConfig) as StarboardConfig;
+    parsedStarboardConfigs.set(guildConfig, parsed);
+  }
+  return parsed;
+}
+
+/** Cheap pre-check before any fetch: the plugin is on and at least one active
+ * board counts this emoji. Reactions with any other emoji can't change a star
+ * count, so there is nothing to fetch or recount for them. */
+function starboardWantsReaction(guildConfig: GuildConfig, emoji: MessageReaction["emoji"]): boolean {
+  if (guildConfig.plugins.starboard?.enabled === false) return false;
+  const config = cachedStarboardConfig(guildConfig);
+  for (const board of Object.values(config.boards ?? {})) {
+    if (!board.enabled || !board.channel_id) continue;
+    if (emojiMatches(emoji, board.star_emoji)) return true;
+  }
+  return false;
+}
+
 export async function handleStarboardReaction(
   client: Client,
   reaction: MessageReaction,
   user: User,
   type: "add" | "remove",
 ): Promise<void> {
+  // Partial reactions still carry the emoji and the message's guild id, so the
+  // config check runs before any REST fetch.
+  const guildId = reaction.message.guildId;
+  if (!guildId) return;
+  const guildConfig = await configManager.getEffectiveConfig(guildId);
+  if (!starboardWantsReaction(guildConfig, reaction.emoji)) return;
+
   if (reaction.partial) {
     try {
       await reaction.fetch();
@@ -431,7 +465,6 @@ export async function handleStarboardReaction(
 
   if (!message.guild) return;
 
-  const guildConfig = await configManager.getEffectiveConfig(message.guild.id);
   await processMessageForStarboard(client, message, guildConfig, { user, emoji: reaction.emoji, type });
 }
 

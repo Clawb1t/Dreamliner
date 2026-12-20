@@ -7,17 +7,28 @@ import { messagePassesFilters, normalizeAutoreactionRules, AUTOREACTION_ALL_CHAN
 import { shouldTriggerByCadence } from "./state.js";
 import { channelInList } from "../../../core/channelMatch.js";
 
+type GuildConfigObject = Awaited<ReturnType<typeof configManager.getEffectiveConfig>>;
+
+/** Parsed + normalized rules per GuildConfig object (configManager replaces that object on every
+ * save, so this never goes stale). Saves a zod parse per message. Treat as read-only. */
+const rulesCache = new WeakMap<GuildConfigObject, ReturnType<typeof normalizeAutoreactionRules>>();
+
+function cachedRules(guildConfig: GuildConfigObject): ReturnType<typeof normalizeAutoreactionRules> {
+  let rules = rulesCache.get(guildConfig);
+  if (!rules) {
+    rules = normalizeAutoreactionRules(zAutoreactionsConfig.parse(getPluginSettings(guildConfig, "autoreactions")).rules);
+    rulesCache.set(guildConfig, rules);
+  }
+  return rules;
+}
+
 export async function handleAutoreactionMessage(message: Message): Promise<void> {
   if (!message.guild || message.author.bot) return;
 
   const guildConfig = await configManager.getEffectiveConfig(message.guild.id);
   if (!pluginEnabled(guildConfig, "autoreactions")) return;
 
-  const pluginConfig = zAutoreactionsConfig.parse(
-    getPluginSettings(guildConfig, "autoreactions"),
-  );
-
-  const rules = normalizeAutoreactionRules(pluginConfig.rules).filter(
+  const rules = cachedRules(guildConfig).filter(
     (rule) =>
       rule.channel_id === AUTOREACTION_ALL_CHANNELS ||
       // A channel rule also covers that channel's threads; a category rule covers its channels.
