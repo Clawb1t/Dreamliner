@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, like, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, like, lte, or, sql } from "drizzle-orm";
 import type { ActionRowBuilder, Client, Guild, GuildMember, MessageActionRowComponentBuilder, User } from "discord.js";
 import { getDb } from "../../../db/client.js";
 import { appeals, modCases } from "../../../db/schema.js";
@@ -121,6 +121,26 @@ async function captureEvidenceOnCase(
     source: "case",
     caseId,
   });
+}
+
+/** The ban case made in the last few minutes for this member, if there is one (to link a ban's evidence to). */
+export async function findRecentBanCase(guildId: string, userId: string): Promise<InfractionRecord | null> {
+  const since = new Date(Date.now() - 5 * 60_000);
+  const row = getDb()
+    .select()
+    .from(modCases)
+    .where(
+      and(
+        eq(modCases.guildId, guildId),
+        eq(modCases.userId, userId),
+        or(eq(modCases.type, "ban"), eq(modCases.type, "tempban"), eq(modCases.type, "softban")),
+        gte(modCases.createdAt, since),
+      ),
+    )
+    .orderBy(desc(modCases.id))
+    .limit(1)
+    .get();
+  return row ? rowToRecord(row) : null;
 }
 
 export async function getInfraction(guildId: string, id: number): Promise<InfractionRecord | null> {

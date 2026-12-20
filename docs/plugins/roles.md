@@ -48,7 +48,8 @@ plugins:
 
 | Command | Permission | Description |
 |---------|------------|-------------|
-| `/roles give` | `can_give` | Give a role to a member |
+| `/roles give user` | `can_give` | Give a role to a member |
+| `/roles give all` | `can_give_all` (Admin by default) | Give a role to every member (not bots unless `include_bots`), in batches, with progress every 20 seconds, an estimated finish time and a Stop button. Needs Manage Roles; roles with moderation or admin permissions can't be given this way |
 | `/roles remove` | `can_remove` | Remove a role from a member |
 | `/roles list` | `can_list` | List a member's roles |
 

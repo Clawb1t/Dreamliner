@@ -174,6 +174,7 @@ export const zRolesConfig = z.strictObject({
     .default([])
     .describe("If-then role rules: when a member has certain roles, give and remove others."),
   can_give: boolPerm("give roles with /roles"),
+  can_give_all: boolPerm("give a role to every member with /roles give all"),
   can_remove: boolPerm("remove roles with /roles"),
   can_list: boolPerm("list roles"),
 });

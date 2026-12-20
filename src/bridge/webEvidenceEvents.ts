@@ -58,7 +58,7 @@ class EvidenceError extends Error {
 
 const ok = (json: Record<string, unknown> = {}, status = 200): EvidenceResponse => ({ status, json: { ok: true, ...json } });
 const ID = /^\d{17,20}$/;
-const KINDS: readonly EvidenceKind[] = ["case", "manual", "investigation", "file"];
+const KINDS: readonly EvidenceKind[] = ["case", "ban", "manual", "investigation", "file"];
 const SORTS: readonly EvidenceSort[] = ["newest", "oldest", "expiring"];
 const PAGE_MAX = 100;
 const QUESTION_MAX = 500;

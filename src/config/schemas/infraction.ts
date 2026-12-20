@@ -124,7 +124,7 @@ export const zInfractionConfig = z.strictObject({
     .boolean()
     .default(true)
     .describe(
-      "Automatically snapshot a member's 20 most recent messages whenever a moderation case (warn, mute, kick, ban, etc.) is created against them.",
+      "Automatically snapshot a member's 20 most recent messages whenever a moderation case (warn, mute, kick, ban, etc.) is created against them, and every message they sent in the last 7 days whenever they're banned (before a ban's message wipe removes them).",
     ),
   can_warn: boolPerm("warn members"),
   can_note: boolPerm("add notes to members"),

@@ -114,6 +114,7 @@ export function listEvidenceEvents(guildId: string, query: EvidenceEventQuery) {
   const stats = {
     total: all.length,
     case: all.filter((e) => e.kind === "case").length,
+    ban: all.filter((e) => e.kind === "ban").length,
     manual: all.filter((e) => e.kind === "manual").length,
     investigation: all.filter((e) => e.kind === "investigation").length,
     file: all.filter((e) => e.kind === "file").length,

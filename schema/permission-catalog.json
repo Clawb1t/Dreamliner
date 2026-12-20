@@ -888,6 +888,13 @@
       },
       {
         "plugin": "roles",
+        "permission": "can_give_all",
+        "grantKey": "roles.can_give_all",
+        "title": "Give All",
+        "description": "Allow members to give a role to every member with /roles give all."
+      },
+      {
+        "plugin": "roles",
         "permission": "can_list",
         "grantKey": "roles.can_list",
         "title": "List",

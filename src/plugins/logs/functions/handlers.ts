@@ -59,6 +59,7 @@ import { getServerLogChannelId } from "../../../core/logging/channels.js";
 import { sendServerLog } from "../../../core/logging/send.js";
 import { isAnyMessageLogEnabled, isLogEventEnabled } from "../../../core/logging/toggles.js";
 import { isForcedVoiceAction } from "../../../core/logging/voice.js";
+import { getPluginSettings } from "../../../core/permissionRoles.js";
 
 function channelRef(channelId: string, name?: string | null) {
   return { id: channelId, name: name ?? undefined };
@@ -93,8 +94,21 @@ function channelTypeName(type: ChannelType | number): string {
   return ChannelType[type] ?? String(type);
 }
 
-function shouldStoreMessages(guildConfig: Awaited<ReturnType<typeof configManager.getEffectiveConfig>>): boolean {
-  return Boolean(getServerLogChannelId(guildConfig)) || isAnyMessageLogEnabled(guildConfig);
+type LoadedConfig = Awaited<ReturnType<typeof configManager.getEffectiveConfig>>;
+const storeDecisions = new WeakMap<LoadedConfig, boolean>();
+
+/** Messages are stored for edit/delete logs, and for evidence (ban captures, case captures). */
+function shouldStoreMessages(guildConfig: LoadedConfig): boolean {
+  let store = storeDecisions.get(guildConfig);
+  if (store === undefined) {
+    const infractions = getPluginSettings(guildConfig, "infractions") as { evidence_capture_enabled?: boolean };
+    store =
+      Boolean(getServerLogChannelId(guildConfig)) ||
+      isAnyMessageLogEnabled(guildConfig) ||
+      infractions.evidence_capture_enabled !== false;
+    storeDecisions.set(guildConfig, store);
+  }
+  return store;
 }
 
 function formatTimeout(ms: number | null | undefined): string | null {

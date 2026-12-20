@@ -1,8 +1,9 @@
-import { SlashCommandBuilder } from "discord.js";
+import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import type { SlashCommandDefinition } from "../../../core/types.js";
-import { resultReply, slashResultOptions } from "../../../core/responses.js";
+import { deferReplyOptions, resultReply, slashResultOptions } from "../../../core/responses.js";
 import { requirePluginPermission } from "../../../core/pluginCommand.js";
-import { canManageRole, safeAddRole, safeRemoveRole } from "../../../core/roles.js";
+import { canManageRole, isStaffRole, safeAddRole, safeRemoveRole } from "../../../core/roles.js";
+import { askGiveAll } from "../functions/giveAll.js";
 
 export const rolesCommands: SlashCommandDefinition[] = [
   {
@@ -10,12 +11,24 @@ export const rolesCommands: SlashCommandDefinition[] = [
     data: new SlashCommandBuilder()
       .setName("roles")
       .setDescription("Manage member roles")
-      .addSubcommand((sub) =>
-        sub
+      .addSubcommandGroup((group) =>
+        group
           .setName("give")
-          .setDescription("Give a role to a member")
-          .addUserOption((o) => o.setName("user").setDescription("Member").setRequired(true))
-          .addRoleOption((o) => o.setName("role").setDescription("Role to give").setRequired(true)),
+          .setDescription("Give a role")
+          .addSubcommand((sub) =>
+            sub
+              .setName("user")
+              .setDescription("Give a role to a member")
+              .addUserOption((o) => o.setName("user").setDescription("Member").setRequired(true))
+              .addRoleOption((o) => o.setName("role").setDescription("Role to give").setRequired(true)),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("all")
+              .setDescription("Give a role to every member of the server")
+              .addRoleOption((o) => o.setName("role").setDescription("Role to give everyone").setRequired(true))
+              .addBooleanOption((o) => o.setName("include_bots").setDescription("Give it to bots too (default: no)")),
+          ),
       )
       .addSubcommand((sub) =>
         sub
@@ -31,9 +44,40 @@ export const rolesCommands: SlashCommandDefinition[] = [
           .addUserOption((o) => o.setName("user").setDescription("Member (defaults to you)")),
       ),
     execute: async (ctx) => {
-      const sub = ctx.interaction.options.getSubcommand();
+      const group = ctx.interaction.options.getSubcommandGroup(false);
+      const sub = group === "give" ? `give_${ctx.interaction.options.getSubcommand()}` : ctx.interaction.options.getSubcommand();
 
-      if (sub === "give") {
+      if (sub === "give_all") {
+        const auth = await requirePluginPermission(ctx, "roles", "can_give_all");
+        if (!auth) return;
+        const guild = ctx.interaction.guild!;
+        const role = guild.roles.cache.get(ctx.interaction.options.getRole("role", true).id);
+        const deny = (title: string, text: string) =>
+          ctx.interaction.reply(resultReply(title, text, ctx.ephemeral, slashResultOptions(ctx, { tone: "error" })));
+        if (!role) return void (await deny(ctx.t("roles.roleNotFoundTitle", "Role not found"), ctx.t("roles.roleNotFoundDesc", "Could not resolve that role.")));
+        // The person needs Manage Roles themselves: Dreamliner never does more than they could.
+        const isOwner = auth.member.id === guild.ownerId;
+        if (!isOwner && !auth.member.permissions.has(PermissionFlagsBits.ManageRoles)) {
+          return void (await deny("Permission denied", "You need Manage Roles to give a role to everyone."));
+        }
+        if (!canManageRole(auth.member, role)) {
+          return void (await deny(ctx.t("roles.permissionDeniedTitle", "Permission denied"), ctx.t("roles.permissionDeniedDesc", "You cannot manage that role.")));
+        }
+        if (isStaffRole(role)) {
+          return void (await deny("Not a role for everyone", "That role has moderation or admin permissions, so it can't be given to every member."));
+        }
+        await ctx.interaction.deferReply(deferReplyOptions(ctx.ephemeral));
+        await askGiveAll((payload) => ctx.interaction.editReply(payload as never), {
+          guild,
+          role,
+          actorId: ctx.interaction.user.id,
+          includeBots: ctx.interaction.options.getBoolean("include_bots") ?? false,
+          channelId: ctx.interaction.channelId,
+        });
+        return;
+      }
+
+      if (sub === "give_user") {
         const auth = await requirePluginPermission(ctx, "roles", "can_give");
         if (!auth) return;
 

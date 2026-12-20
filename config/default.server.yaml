@@ -459,6 +459,7 @@ plugins:
     config:
       rules: []
       can_give: false
+      can_give_all: false
       can_remove: false
       can_list: false
   reaction_roles:

@@ -101,6 +101,12 @@ export function createWriteBatcher<K, V>(options: {
   return batcher;
 }
 
+/** Runs `flush` on shutdown and with flushAllWriteBatchers, for write queues that aren't a batcher. */
+export function registerShutdownFlush(name: string, flush: () => void): void {
+  all.add({ name, flush });
+  hookShutdown();
+}
+
 /** Flushes every batcher now (tests, and anything that must read its own writes straight away). */
 export function flushAllWriteBatchers(): void {
   for (const batcher of all) batcher.flush();

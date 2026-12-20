@@ -1687,7 +1687,7 @@
                 "evidence_capture_enabled": {
                   "type": "boolean",
                   "default": true,
-                  "description": "Automatically snapshot a member's 20 most recent messages whenever a moderation case (warn, mute, kick, ban, etc.) is created against them.",
+                  "description": "Automatically snapshot a member's 20 most recent messages whenever a moderation case (warn, mute, kick, ban, etc.) is created against them, and every message they sent in the last 7 days whenever they're banned (before a ban's message wipe removes them).",
                   "title": "Evidence Capture Enabled"
                 },
                 "can_warn": {
@@ -5614,6 +5614,16 @@
                     "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
                   }
                 },
+                "can_give_all": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Allow members to give a role to every member with /roles give all.",
+                  "title": "Give All",
+                  "x-dreamliner": {
+                    "kind": "permission",
+                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
+                  }
+                },
                 "can_remove": {
                   "type": "boolean",
                   "default": false,
@@ -5639,6 +5649,7 @@
               "default": {
                 "rules": [],
                 "can_give": false,
+                "can_give_all": false,
                 "can_remove": false,
                 "can_list": false
               },

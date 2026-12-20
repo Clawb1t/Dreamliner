@@ -1,15 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
 import type { Guild } from "discord.js";
 import { getDb } from "../db/client.js";
 import { evidenceMessages, logMessages } from "../db/schema.js";
+import { flushLogMessageStore } from "./logging/messageStore.js";
 
 /** Evidence snapshots are kept 42 days regardless of the server's content-retention
  * setting, the same fixed window as the `log_messages` table they're sourced from. */
 export const EVIDENCE_KEEP_MS = 42 * 24 * 60 * 60 * 1000;
 
-/** "investigation": messages a moderator saved from an investigation report. */
-export type EvidenceSource = "case" | "manual" | "investigation";
+/** "investigation": messages a moderator saved from an investigation report.
+ *  "ban": everything a member sent in the 7 days before they were banned. */
+export type EvidenceSource = "case" | "manual" | "investigation" | "ban";
 
 export type CaptureEvidenceInput = {
   guildId: string;
@@ -52,6 +54,7 @@ export type EvidenceCapture = {
  * tracked messages in this server.
  */
 export async function captureEvidence(input: CaptureEvidenceInput): Promise<{ captureId: string; count: number } | null> {
+  flushLogMessageStore();
   const db = getDb();
   const theirs = and(eq(logMessages.guildId, input.guildId), eq(logMessages.authorId, input.userId));
   const channels = input.canRead
@@ -76,6 +79,70 @@ export async function captureEvidence(input: CaptureEvidenceInput): Promise<{ ca
   return { captureId, count: rows.length };
 }
 
+/** How far back a ban's capture goes, and the most messages it keeps (the newest). */
+export const BAN_EVIDENCE_DAYS = 7;
+const BAN_EVIDENCE_MAX = 5_000;
+const DISCORD_EPOCH = 1_420_070_400_000n;
+
+/** When a message was sent, from its id. */
+function sentAtFromId(messageId: string): number {
+  try {
+    return Number((BigInt(messageId) >> 22n) + DISCORD_EPOCH);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Saves every message a member sent in this server in the last 7 days as one "ban" capture, before a
+ * ban's message wipe can take them (deleted messages are held in the store for a few minutes for
+ * exactly this). Skipped if one was already saved for this ban. Null when there's nothing to save.
+ */
+export function captureBanEvidence(input: {
+  guildId: string;
+  userId: string;
+  caseId?: number | null;
+  capturedBy?: string | null;
+}): { captureId: string; count: number } | null {
+  flushLogMessageStore();
+  const db = getDb();
+  const now = Date.now();
+  const recent = db
+    .select({ id: evidenceMessages.id })
+    .from(evidenceMessages)
+    .where(
+      and(
+        eq(evidenceMessages.guildId, input.guildId),
+        eq(evidenceMessages.userId, input.userId),
+        eq(evidenceMessages.source, "ban"),
+        gte(evidenceMessages.capturedAt, new Date(now - 10 * 60_000)),
+      ),
+    )
+    .limit(1)
+    .get();
+  if (recent) return null;
+
+  const since = now - BAN_EVIDENCE_DAYS * 86_400_000;
+  // updated_at is the last edit, never before the message was sent, so this keeps every message sent
+  // since then (plus older ones edited lately, which the id check below drops).
+  const rows = db
+    .select()
+    .from(logMessages)
+    .where(and(eq(logMessages.guildId, input.guildId), eq(logMessages.authorId, input.userId), gte(logMessages.updatedAt, new Date(since))))
+    .all()
+    .map((row) => ({ ...row, sentAt: new Date(sentAtFromId(row.messageId) || row.updatedAt.getTime()) }))
+    .filter((row) => row.sentAt.getTime() >= since)
+    .sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime())
+    .slice(0, BAN_EVIDENCE_MAX);
+  if (rows.length === 0) return null;
+
+  let captureId = "";
+  db.transaction(() => {
+    captureId = insertCapture({ ...input, source: "ban", messages: rows });
+  });
+  return { captureId, count: rows.length };
+}
+
 /** Saves these messages as one capture and returns its id. */
 export function insertCapture(
   input: Pick<CaptureEvidenceInput, "guildId" | "userId" | "capturedBy" | "source" | "caseId"> & {
@@ -84,10 +151,7 @@ export function insertCapture(
 ): string {
   const captureId = randomUUID();
   const now = new Date();
-  getDb()
-    .insert(evidenceMessages)
-    .values(
-      input.messages.map((message) => ({
+  const rows = input.messages.map((message) => ({
         guildId: input.guildId,
         userId: input.userId,
         captureId,
@@ -100,9 +164,9 @@ export function insertCapture(
         capturedBy: input.capturedBy ?? null,
         source: input.source,
         caseId: input.caseId ?? null,
-      })),
-    )
-    .run();
+      }));
+  // A ban capture can be thousands of messages: insert in chunks to stay under SQLite's limits.
+  for (let i = 0; i < rows.length; i += 500) getDb().insert(evidenceMessages).values(rows.slice(i, i + 500)).run();
   return captureId;
 }
 

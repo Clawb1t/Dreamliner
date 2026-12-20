@@ -1,8 +1,8 @@
-import { and, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, lte, sql } from "drizzle-orm";
 import type { Message, PartialMessage } from "discord.js";
 import { getDb } from "../../db/client.js";
 import { logMessages } from "../../db/schema.js";
-import { createWriteBatcher } from "../writeBatcher.js";
+import { createWriteBatcher, registerShutdownFlush } from "../writeBatcher.js";
 
 const RETENTION_MS = 42 * 24 * 60 * 60 * 1000;
 /** Old messages are cleared out at most this often per server (it used to run on every message). */
@@ -101,36 +101,67 @@ export async function getLogMessage(
   };
 }
 
+// Deleted messages stay in the store for a few minutes before they're removed. A ban that deletes
+// the member's messages sends those deletions at the same moment as the ban, so without this the
+// ban's evidence capture found nothing left to save.
+const DELETE_HOLD_MS = 10 * 60 * 1000;
+const heldDeletes = new Map<string, number>();
+let holdTimer: NodeJS.Timeout | null = null;
+
+function removeHeld(olderThan: number): void {
+  const due: Array<[string, string, string]> = [];
+  for (const [key, at] of heldDeletes) {
+    if (at > olderThan) continue;
+    heldDeletes.delete(key);
+    due.push(key.split(":") as [string, string, string]);
+  }
+  if (!due.length) return;
+  try {
+    const db = getDb();
+    db.transaction(() => {
+      for (const [guildId, channelId, messageId] of due) {
+        db.delete(logMessages)
+          .where(and(eq(logMessages.guildId, guildId), eq(logMessages.channelId, channelId), eq(logMessages.messageId, messageId)))
+          .run();
+      }
+    });
+  } catch {
+    // Old rows are cleared by the retention prune anyway.
+  }
+}
+
+registerShutdownFlush("held message deletes", () => removeHeld(Number.POSITIVE_INFINITY));
+
+function holdDelete(guildId: string, channelId: string, messageId: string): void {
+  const key = keyOf(guildId, channelId, messageId);
+  // Still waiting to be saved: save it now so it can be held like the rest.
+  if (pendingMessages.peek(key)) pendingMessages.flush();
+  heldDeletes.set(key, Date.now());
+  if (!holdTimer) {
+    holdTimer = setInterval(() => {
+      removeHeld(Date.now() - DELETE_HOLD_MS);
+      if (heldDeletes.size === 0 && holdTimer) {
+        clearInterval(holdTimer);
+        holdTimer = null;
+      }
+    }, 60_000);
+    holdTimer.unref();
+  }
+}
+
+/** Saves any stored messages still waiting to be written (before reading a member's history). */
+export function flushLogMessageStore(): void {
+  pendingMessages.flush();
+}
+
 export async function deleteLogMessage(guildId: string, channelId: string, messageId: string): Promise<void> {
-  pendingMessages.discard(keyOf(guildId, channelId, messageId));
-  const db = getDb();
-  await db
-    .delete(logMessages)
-    .where(
-      and(
-        eq(logMessages.guildId, guildId),
-        eq(logMessages.channelId, channelId),
-        eq(logMessages.messageId, messageId),
-      ),
-    );
+  holdDelete(guildId, channelId, messageId);
 }
 
 /** Deletes several stored messages from one channel in one statement (bulk deletes). */
+/** Removes several stored messages from one channel (bulk deletes), after the same short hold. */
 export async function deleteLogMessages(guildId: string, channelId: string, messageIds: string[]): Promise<void> {
-  if (!messageIds.length) return;
-  for (const id of messageIds) pendingMessages.discard(keyOf(guildId, channelId, id));
-  const db = getDb();
-  for (let i = 0; i < messageIds.length; i += 500) {
-    db.delete(logMessages)
-      .where(
-        and(
-          eq(logMessages.guildId, guildId),
-          eq(logMessages.channelId, channelId),
-          inArray(logMessages.messageId, messageIds.slice(i, i + 500)),
-        ),
-      )
-      .run();
-  }
+  for (const id of messageIds) holdDelete(guildId, channelId, id);
 }
 
 /** Clears out a server's messages older than the retention window, at most every 15 minutes. */

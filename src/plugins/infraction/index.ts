@@ -49,6 +49,28 @@ export const infractionPlugin = definePlugin({
       },
     },
     {
+      // Any ban (Dreamliner's commands, automatic escalation, or Discord itself): save everything the
+      // member sent in the last 7 days as one evidence file, before the ban's message wipe takes it.
+      name: Events.GuildBanAdd,
+      execute: async (_client, ban: unknown) => {
+        const guildBan = ban as import("discord.js").GuildBan;
+        const guildId = guildBan.guild.id;
+        const userId = guildBan.user.id;
+        const { configManager } = await import("../../config/manager.js");
+        const { getPluginSettings } = await import("../../core/permissionRoles.js");
+        const settings = getPluginSettings(await configManager.getEffectiveConfig(guildId), "infractions") as { evidence_capture_enabled?: boolean };
+        if (settings.evidence_capture_enabled === false) return;
+
+        // A moment for a case created alongside the ban (escalation) to land, so the file links to it.
+        await new Promise((resolve) => setTimeout(resolve, 3_000));
+        const { findRecentBanCase } = await import("./functions/infractions.js");
+        const banCase = await findRecentBanCase(guildId, userId);
+        const { captureBanEvidence } = await import("../../core/evidence.js");
+        const saved = captureBanEvidence({ guildId, userId, caseId: banCase?.id ?? null, capturedBy: banCase?.modId ?? null });
+        if (saved) log.info(`Saved ${saved.count} message(s) as ban evidence for ${userId} in guild ${guildId}.`);
+      },
+    },
+    {
       name: Events.GuildBanRemove,
       execute: async (_client, ban: unknown) => {
         const guildBan = ban as import("discord.js").GuildBan;

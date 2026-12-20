@@ -227,6 +227,8 @@ export const BUILT_IN_ROLE_GRANTS: Record<BuiltInTier, string[]> = {
 
   // Was level >= 75 OR level >= 100.
   admin: [
+    // roles
+    "roles.can_give_all",
     // activity_rewards
     "activity_rewards.can_manage",
     // invite_tracker
