@@ -20,7 +20,34 @@ const RETRY_AFTER_MS = 10 * 60_000;
 const SCAN_BATCH = 5;
 
 const recentFailures = new Map<string, number>();
-const scanning = new Set<string>();
+
+/** Progress of a server's latest scan, for the dashboard. Finished scans are kept for an hour. */
+export type DehoistScanStatus = {
+  running: boolean;
+  /** Members checked so far, of everyone in the server. */
+  checked: number;
+  members: number;
+  /** Hoisted names found (that Dreamliner may rename), and what happened to them. */
+  found: number;
+  renamed: number;
+  failed: number;
+  startedAt: string;
+  finishedAt: string | null;
+  /** Set when the scan stopped early, e.g. dehoisting was turned off part way. */
+  stoppedReason: string | null;
+};
+const scans = new Map<string, DehoistScanStatus>();
+const KEEP_FINISHED_MS = 60 * 60_000;
+
+export function getDehoistScanStatus(guildId: string): DehoistScanStatus | null {
+  const status = scans.get(guildId);
+  if (!status) return null;
+  if (!status.running && status.finishedAt && Date.now() - Date.parse(status.finishedAt) > KEEP_FINISHED_MS) {
+    scans.delete(guildId);
+    return null;
+  }
+  return { ...status };
+}
 
 /** The name without hoisting characters, or null if it doesn't need changing. Empty string if nothing is left. */
 export function dehoistName(name: string, characters: string, mode: AutomodDehoistConfig["mode"]): string | null {
@@ -112,31 +139,73 @@ export async function dehoistUserEverywhere(user: User): Promise<void> {
   }
 }
 
+/** Why a scan can't start right now, or null when it can. */
+export async function dehoistScanBlocker(guild: Guild): Promise<string | null> {
+  const guildConfig = await configManager.getEffectiveConfig(guild.id);
+  if (guildConfig.plugins.automod?.enabled !== true) return "Turn on Automod first.";
+  if (!(await dehoistSettings(guild.id))) return "Turn on dehoisting first.";
+  if (!guild.members.me?.permissions.has(PermissionFlagsBits.ManageNicknames)) {
+    return "Dreamliner needs the Manage Nicknames permission to rename members.";
+  }
+  if (scans.get(guild.id)?.running) return "A dehoist is already running in this server.";
+  return null;
+}
+
 /**
  * Renames everyone already in the server who's hoisting, a few at a time. Runs once per server at a
- * time, and stops early if dehoisting is turned off part way.
+ * time, and stops early if dehoisting is turned off part way. Progress is readable with
+ * getDehoistScanStatus while it runs.
  */
 export async function scanGuildForHoisters(guild: Guild): Promise<{ renamed: number; failed: number } | null> {
-  if (scanning.has(guild.id)) return null;
-  const first = await dehoistSettings(guild.id);
-  if (!first) return null;
-  scanning.add(guild.id);
-  const totals = { renamed: 0, failed: 0 };
+  if (scans.get(guild.id)?.running) return null;
+  // Registered before the first await, so a second start can't slip in and the dashboard sees it at once.
+  const previous = scans.get(guild.id);
+  const status: DehoistScanStatus = {
+    running: true,
+    checked: 0,
+    members: guild.memberCount,
+    found: 0,
+    renamed: 0,
+    failed: 0,
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    stoppedReason: null,
+  };
+  scans.set(guild.id, status);
+  const first = await dehoistSettings(guild.id).catch(() => null);
+  if (!first) {
+    if (previous) scans.set(guild.id, previous);
+    else scans.delete(guild.id);
+    return null;
+  }
   try {
     const members = await guild.members.fetch().catch(() => guild.members.cache);
-    const targets = [...members.values()].filter(
-      (m) => !skipMember(m, first.automod, first.settings) && dehoistedNameFor({ displayName: m.displayName, username: m.user.username }, first.settings) !== null,
-    );
+    status.members = members.size;
+    const targets = [];
+    for (const m of members.values()) {
+      status.checked += 1;
+      if (!skipMember(m, first.automod, first.settings) && dehoistedNameFor({ displayName: m.displayName, username: m.user.username }, first.settings) !== null) {
+        targets.push(m);
+      }
+    }
+    status.found = targets.length;
     for (let i = 0; i < targets.length; i += SCAN_BATCH) {
       const current = await dehoistSettings(guild.id);
-      if (!current) break;
+      if (!current) {
+        status.stoppedReason = "Dehoisting was turned off, so the rest were left as they are.";
+        break;
+      }
       const results = await Promise.all(targets.slice(i, i + SCAN_BATCH).map((m) => rename(m, current.settings)));
-      for (const result of results) if (result !== "fine") totals[result] += 1;
+      for (const result of results) if (result !== "fine") status[result] += 1;
     }
-    if (targets.length) log.info(`Dehoisted ${totals.renamed} member(s) in guild ${guild.id}${totals.failed ? ` (${totals.failed} couldn't be renamed)` : ""}.`);
-    return totals;
+    if (targets.length) log.info(`Dehoisted ${status.renamed} member(s) in guild ${guild.id}${status.failed ? ` (${status.failed} couldn't be renamed)` : ""}.`);
+    return { renamed: status.renamed, failed: status.failed };
+  } catch (error) {
+    status.stoppedReason = "Something went wrong part way. Try again in a minute.";
+    throw error;
   } finally {
-    scanning.delete(guild.id);
+    status.running = false;
+    status.finishedAt = new Date().toISOString();
   }
 }
 
@@ -146,4 +215,13 @@ export function scanIfDehoistChanged(guild: Guild | undefined, before: AutomodDe
   const same = before?.enabled && JSON.stringify(before) === JSON.stringify(after);
   if (same) return;
   void scanGuildForHoisters(guild).catch((error) => log.error("Dehoist scan failed:", error));
+}
+
+/** The dashboard's "Dehoist current members" button: starts a scan in the background. */
+export async function startDehoistScan(guild: Guild): Promise<{ ok: true; status: DehoistScanStatus } | { ok: false; error: string }> {
+  const blocker = await dehoistScanBlocker(guild);
+  if (blocker) return { ok: false, error: blocker };
+  void scanGuildForHoisters(guild).catch((error) => log.error("Dehoist scan failed:", error));
+  const status = getDehoistScanStatus(guild.id);
+  return status ? { ok: true, status } : { ok: false, error: "Turn on dehoisting first." };
 }

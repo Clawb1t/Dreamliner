@@ -147,14 +147,14 @@ export function getAccountConnectionsUrl(): string {
   return `${resolveSiteUrl()}/account?tab=connections`;
 }
 
-/** The Dreamliner Store: store credits from votes, spent on Premium and other products. */
+/** Settings › Billing › Earn Premium, where credits from votes buy days of Premium (was /store). */
 export function getStoreUrl(): string {
-  return `${resolveSiteUrl()}/store`;
+  return `${resolveSiteUrl()}/?settings=billing/earn-premium`;
 }
 
-/** A Store product's detail (the store opens straight to it). */
-export function getStoreProductUrl(productId: string): string {
-  return `${resolveSiteUrl()}/store?product=${encodeURIComponent(productId)}`;
+/** Same page: Premium days are the only thing credits buy, so there's no per-product link. */
+export function getStoreProductUrl(_productId: string): string {
+  return getStoreUrl();
 }
 
 /** Old name, from when the store was a tab on the account page. Same link as getStoreUrl(). */

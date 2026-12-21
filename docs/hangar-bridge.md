@@ -589,37 +589,10 @@ Not user-scoped (no `userId`), cacheable (`Cache-Control: private, max-age=3600`
 
 ## Public profile
 
-### `GET /bridge/users/:userId/public-profile/cards`
-
-Now enforces the user's `showTradingCards` opt-in (and a visible profile) on the bot side.
-
-```ts
-type PublicProfileCard = {
-  key: string; name: string; cardType: "plane" | "airline"; rarity: string; subtitle: string; imageKey: string;
-  quantity: number;             // copies of this type owned
-  firstObtainedAt: string;
-  stats: CardStats;
-  bestLivery: Livery;
-  hasFirstEdition: boolean;
-  highestLevel: number;
-  renderUrl: string;            // render of their best copy of this type
-};
-type Response = {
-  ok: true;
-  visible: boolean;             // false: opted out, everything below is empty
-  totalUnique: number;
-  totalCards: number;
-  fleetValue: number;
-  pilotRank: PilotRankView | null;
-  setsCompleted: number;
-  completedSets: { id: number; key: string; name: string }[];
-  showcase: HangarCopyView[];   // up to 3
-  rarest: HangarCopyView | null;
-  cards: PublicProfileCard[];   // rarest first
-};
-```
-
-The combined `GET /bridge/users/:userId/public-profile` embeds the same object as `cards`.
+Plane cards and Pilot Rank are not shown on public profiles. The old
+`GET /bridge/users/:userId/public-profile/cards` route was removed (it now 404s), and the combined
+`GET /bridge/users/:userId/public-profile` no longer includes `cards`. `showTradingCards` still
+decides whether other people can open your individual copies.
 
 ## Superuser admin
 

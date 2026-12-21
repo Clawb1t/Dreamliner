@@ -418,7 +418,6 @@ export type PublicUserProfile = PublicProfileIdentity & {
   daily: Array<{ date: string; messages: number }>;
   activeHoursUtc: number[];
   guilds: UserGuildSummary[];
-  cards: PublicProfileCards;
 };
 
 export async function buildPublicUserProfile(
@@ -429,12 +428,12 @@ export async function buildPublicUserProfile(
   if (!identity) return null;
 
   // The public JSON API: always the anonymous view.
-  const [stats, daily, activeHoursUtc, guilds, cards] = await Promise.all([
+  // Plane cards and Pilot Rank aren't part of public profiles.
+  const [stats, daily, activeHoursUtc, guilds] = await Promise.all([
     buildPublicProfileStats(userId),
     buildPublicProfileActivity(userId),
     buildPublicProfileHours(userId),
     buildPublicProfileServers(client, userId),
-    buildPublicProfileCards(userId),
   ]);
 
   return {
@@ -445,7 +444,6 @@ export async function buildPublicUserProfile(
     daily: daily.slice(-30).map(({ date, messages }) => ({ date, messages })),
     activeHoursUtc,
     guilds,
-    cards,
   };
 }
 

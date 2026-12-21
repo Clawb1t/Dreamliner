@@ -2468,17 +2468,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
-        const publicProfileCardsMatch = /^\/bridge\/users\/(\d+)\/public-profile\/cards$/.exec(
-          url.pathname,
-        );
-        if (publicProfileCardsMatch && req.method === "GET") {
-          const { buildPublicProfileCards } = await import("./userPublicProfile.js");
-          const { cached } = await import("./responseCache.js");
-          const viewerId = profileViewerId(url);
-          const cards = await cached(`pp-cards:${publicProfileCardsMatch[1]!}:${viewerId ?? "anon"}`, 30_000, async () => buildPublicProfileCards(publicProfileCardsMatch[1]!, viewerId));
-          sendJson(res, 200, { ok: true, ...cards });
-          return;
-        }
+        // Plane cards and Pilot Rank are no longer shown on profiles (the Hangar keeps them).
 
         // The Hangar (plane cards), user-scoped: the website passes the signed-in user's id in the
         // path. Contract: docs/hangar-bridge.md. Rate limited per user (see rateLimit.ts).
@@ -4191,6 +4181,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         const aviaDiagnosticsMatch = req.method === "GET" ? /^\/bridge\/guilds\/(\d+)\/avia\/diagnostics$/.exec(url.pathname) : null;
         const automodNativeSyncMatch = /^\/bridge\/guilds\/(\d+)\/automod\/native-sync$/.exec(url.pathname);
         const automodMatch = /^\/bridge\/guilds\/(\d+)\/automod$/.exec(url.pathname);
+        const automodDehoistMatch = /^\/bridge\/guilds\/(\d+)\/automod\/dehoist$/.exec(url.pathname);
         const impersonationTestMatch = /^\/bridge\/guilds\/(\d+)\/impersonation\/test$/.exec(url.pathname);
         const impersonationHistoryMatch = /^\/bridge\/guilds\/(\d+)\/impersonation\/history\/(\d+)$/.exec(
           url.pathname,
@@ -4339,6 +4330,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           !aviaDiagnosticsMatch &&
           !automodNativeSyncMatch &&
           !automodMatch &&
+          !automodDehoistMatch &&
           !impersonationTestMatch &&
           !impersonationHistoryMatch &&
           !impersonationAlertsMatch &&
@@ -4482,6 +4474,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           aviaDiagnosticsMatch?.[1] ??
           automodNativeSyncMatch?.[1] ??
           automodMatch?.[1] ??
+          automodDehoistMatch?.[1] ??
           impersonationTestMatch?.[1] ??
           impersonationHistoryMatch?.[1] ??
           impersonationAlertsMatch?.[1] ??
@@ -4580,6 +4573,48 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             return;
           }
           sendJson(res, 200, backfill ? startWebBoostBackfill(guild) : await getWebBoostCounting(guild));
+          return;
+        }
+
+        if (automodDehoistMatch) {
+          // GET: the latest scan's progress. POST: start dehoisting everyone already in the server.
+          let userId = url.searchParams.get("userId")?.trim();
+          if (req.method === "POST") {
+            try {
+              userId = (JSON.parse((await readBody(req)) || "{}") as { userId?: string }).userId?.trim();
+            } catch {
+              sendJson(res, 400, { error: "Invalid JSON body" });
+              return;
+            }
+          } else if (req.method !== "GET") {
+            sendJson(res, 405, { error: "Method not allowed" });
+            return;
+          }
+          if (!userId) {
+            sendJson(res, 400, { error: "userId is required" });
+            return;
+          }
+          if (!(await memberCanManage(guild, userId))) {
+            sendJson(res, 403, { error: "Missing Manage Server permission." });
+            return;
+          }
+          const { getDehoistScanStatus, startDehoistScan } = await import("../plugins/automod/functions/dehoist.js");
+          if (req.method === "GET") {
+            sendJson(res, 200, { status: getDehoistScanStatus(guildId) });
+            return;
+          }
+          const started = await startDehoistScan(guild);
+          if (!started.ok) {
+            sendJson(res, 409, { error: started.error });
+            return;
+          }
+          trackDashboardAction(client, guildId, userId, {
+            eventType: "dashboard_automod",
+            title: "Dehoist started",
+            summary: "Dreamliner started renaming members whose names hoist them.",
+            details: [],
+          });
+          sendJson(res, 200, { status: started.status });
           return;
         }
 
