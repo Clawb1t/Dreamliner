@@ -238,6 +238,13 @@ plugins:
         enabled: false
         spam_detection: true
         timeout_seconds: 0
+      dehoist:
+        enabled: false
+        characters: "!."
+        mode: start
+        fallback_name: Dehoisted
+        include_bots: false
+        ignored_roles: []
       escalation_bridge:
         feed_real_escalation: false
         use_infraction_history: false

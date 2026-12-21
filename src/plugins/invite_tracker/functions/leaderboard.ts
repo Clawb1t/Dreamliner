@@ -1,23 +1,10 @@
 import type { Guild } from "discord.js";
-import { getEquippedCosmeticsForUsers } from "../../../core/cosmetics/equip.js";
-import { leaderboardCosmetics, type CosmeticStyle } from "../../../core/cosmetics/types.js";
 import { DREAMLINER_ACCENT_HEX } from "../../../core/embeds.js";
 import { defaultTranslator, type Translator } from "../../../i18n/index.js";
 import { renderLeaderboardImage, type LeaderboardRow } from "../../stats/functions/charts.js";
 import { getGuildCounts, type InviterCounts } from "./store.js";
 
 export const LEADERBOARD_PAGE_SIZE = 10;
-
-/** Each member row's leaderboard cosmetics (flair, name style, icon, frame, bar), in one lookup. */
-function withCosmetics(rows: LeaderboardRow[], userIds: string[]): LeaderboardRow[] {
-  let styles: Map<string, CosmeticStyle>;
-  try {
-    styles = getEquippedCosmeticsForUsers(userIds);
-  } catch {
-    return rows;
-  }
-  return rows.map((row, index) => ({ ...row, cosmetics: leaderboardCosmetics(styles.get(userIds[index]!)) }));
-}
 
 async function resolveUserRow(guild: Guild, rank: number, row: InviterCounts, pool: number, t: Translator): Promise<LeaderboardRow> {
   const member = await guild.members.fetch(row.userId).catch(() => null);
@@ -72,7 +59,7 @@ export async function renderInviteLeaderboard(
         page: current,
         pages,
       }),
-      rows: withCosmetics(resolved, slice.map((row) => row.userId)),
+      rows: resolved,
       accentColor: DREAMLINER_ACCENT_HEX,
     },
     inviteT,

@@ -5,12 +5,13 @@ import { createCanvas, type Canvas, type Image, type SKRSContext2D } from "@napi
 import type { Client, User } from "discord.js";
 import { siteFont } from "../../welcome_message/functions/cardFonts.js";
 import { canvasGlyphSupport, cleanCanvasName, firstGrapheme, stripUnsupportedGlyphs, truncateToFit } from "../../../core/canvasText.js";
-import { colorMix, ensureEmojiFont, loadImageMaybeDataUri, roundRect, tintedImage, type CardLayers, type CardMode } from "./charts.js";
+import { colorMix, ensureEmojiFont, loadImageMaybeDataUri, roundRect, tintedImage } from "./charts.js";
 import { getUserProfile } from "../../../bridge/userProfiles.js";
 import { dailyActivityFor, dailyVoiceFor, firstSeenFor, globalEconomyFor, globalStatsFor, hourlyActivityFor } from "../../../core/privacy/crossServer.js";
 import { canViewCrossServerData } from "../../../core/privacy/ghostMode.js";
 import { filterBadgesForAccess } from "../../../core/privacy/policy.js";
 import { getProgressionBadges, loadBadgeImage } from "../../../core/progressionBadges/index.js";
+import { BADGES_SHOWN } from "../../../core/progressionBadges/index.js";
 import { getLogger } from "../../../core/logger.js";
 
 const profileLog = getLogger("profile-card");
@@ -34,25 +35,7 @@ async function withTimeout<T>(step: string, ms: number, work: Promise<T>, fallba
     clearTimeout(timer);
   }
 }
-import { getEquippedStyle } from "../../../core/cosmetics/equip.js";
-import type { CosmeticStyle } from "../../../core/cosmetics/types.js";
-import { animatedCardKey, cachedAnimatedCard, hasBackgroundFrames, renderAnimatedProfileCard } from "./animatedCards.js";
-import {
-  cosmeticGlyphSupport,
-  cosmeticNameFont,
-  drawAvatarFrame,
-  drawCosmeticName,
-  drawCosmeticTitle,
-  drawGlow,
-  drawNameIcon,
-  drawCoverRegion,
-  drawTextWithEmoji,
-  loadCosmeticImage,
-  rgba,
-  wholeImage,
-  type ImageRegion,
-} from "../../../core/cosmetics/canvas.js";
-import { hasTwemoji } from "../../../core/twemoji.js";
+import { hasTwemoji, twemojiImage } from "../../../core/twemoji.js";
 
 const log = getLogger("stats");
 
@@ -112,8 +95,6 @@ export type ProfileCardData = {
   badges: ProfileCardBadge[];
   lastActiveAt: Date | null;
   now?: Date;
-  /** Equipped store cosmetics (background, glow, frame, name font/colour, title, icon). */
-  cosmetics?: CosmeticStyle | null;
   /** When the Discord account was created (public, from the user id). */
   accountCreatedAt?: Date | null;
   /** First UTC day Dreamliner saw them anywhere ("YYYY-MM-DD"), as this viewer may see it. */
@@ -205,6 +186,14 @@ function toHex(color: string): string {
   return `#${[rgb[1], rgb[2], rgb[3]].map((n) => Number(n).toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** `hex` (#rgb or #rrggbb) as rgba() at `alpha`. */
+function rgba(hex: string, alpha: number): string {
+  const h = hex.replace("#", "");
+  const n = h.length === 3 ? h.split("").map((c) => c + c).join("") : h.padEnd(6, "0").slice(0, 6);
+  const [r, g, b] = [0, 2, 4].map((i) => Number.parseInt(n.slice(i, i + 2), 16) || 0);
+  return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha))})`;
+}
+
 function ellipsize(ctx: SKRSContext2D, text: string, maxWidth: number): string {
   return truncateToFit(text, (candidate) => ctx.measureText(candidate).width <= maxWidth);
 }
@@ -290,11 +279,14 @@ export function layoutChips(
   gap: number,
   maxRows: number,
   moreWidth: (hidden: number) => number,
+  /** At most this many are placed; the rest count as hidden. */
+  maxItems = Number.POSITIVE_INFINITY,
 ): { rows: number[][]; hidden: number } {
   const rows: number[][] = [];
   let rowWidth = 0;
   let placed = 0;
   for (const [index, width] of widths.entries()) {
+    if (placed >= maxItems) break;
     if (rows.length > 0 && rowWidth + gap + width <= maxWidth) {
       rows[rows.length - 1]!.push(index);
       rowWidth += gap + width;
@@ -319,16 +311,40 @@ export function layoutChips(
 
 export type ProfileCardOptions = { width?: number; scale?: number };
 
-export async function renderProfileCard(source: ProfileCardData, options: ProfileCardOptions = {}): Promise<Buffer> {
-  const result = await composeProfileCard(source, options, { kind: "png" });
-  return result.canvas.toBuffer("image/png");
+/** Part of an image (the whole of it, or an avatar's middle band). */
+type ImageRegion = { image: Image | Canvas; sx: number; sy: number; sw: number; sh: number };
+
+function wholeImage(image: Image | Canvas): ImageRegion {
+  return { image, sx: 0, sy: 0, sw: image.width, sh: image.height };
 }
 
-/** The /profile card as animation layers. A background's frames fill the banner (and, dimmed, the
- *  container around the panels); `firstFrame` stands in for them while the overlay is drawn. */
-export async function renderProfileCardLayers(source: ProfileCardData, options: ProfileCardOptions, firstFrame: ImageRegion): Promise<CardLayers> {
-  const result = await composeProfileCard(source, options, { kind: "layers", firstFrame });
-  return result.layers!;
+const EMOJI_GRAPHEME = /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u;
+const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/**
+ * A line of text where emoji are drawn as Twemoji images (bundled, so they show on hosts with no
+ * emoji font, and match the website) and everything else with `font`. Uses the context's current
+ * textBaseline/fillStyle. Returns the width drawn.
+ */
+function drawTextWithEmoji(ctx: SKRSContext2D, text: string, x: number, y: number, font: string): number {
+  ctx.font = font;
+  const emojiSize = (Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1]) || 12) * 1.15;
+  // Emoji sit centred on the text's own glyph box, whatever textBaseline the caller uses.
+  const box = ctx.measureText("Hg");
+  const centerY = y + (box.actualBoundingBoxDescent - box.actualBoundingBoxAscent) / 2;
+  const scale = Math.max(1, Math.abs(ctx.getTransform().a) || 1);
+  let cursor = x;
+  for (const { segment } of graphemeSegmenter.segment(text)) {
+    if (EMOJI_GRAPHEME.test(segment) && hasTwemoji(segment)) {
+      const image = twemojiImage(segment, emojiSize * scale);
+      if (image) ctx.drawImage(image, cursor + 0.5, centerY - emojiSize / 2, emojiSize, emojiSize);
+      cursor += emojiSize + 1;
+    } else {
+      ctx.fillText(segment, cursor, y);
+      cursor += ctx.measureText(segment).width;
+    }
+  }
+  return cursor - x;
 }
 
 /** A small Discord-style glyph (rounded controller with two eyes), for the account date. */
@@ -528,23 +544,12 @@ export function easedRamp(from: number, to: number, steps = 14): Array<[number, 
   return stops;
 }
 
-/** Text drawn with Twemoji, returning its width, without drawing anything visible. */
-function measureWithEmoji(text: string, font: string): number {
-  return drawTextWithEmoji(createCanvas(1, 1).getContext("2d"), text, 0, 0, font);
-}
-
-async function composeProfileCard(
-  source: ProfileCardData,
-  options: ProfileCardOptions,
-  mode: CardMode,
-): Promise<{ canvas: Canvas; layers?: CardLayers }> {
+export async function renderProfileCard(source: ProfileCardData, options: ProfileCardOptions = {}): Promise<Buffer> {
   // Characters no font here can draw would show as "No Glyph" boxes: leave them out. (The probe
   // ignores the size in the font string, so any size works.)
-  const cosmetics = source.cosmetics ?? {};
   const nameSize = 31; // the largest the display name is drawn; long names step down to fit
-  // The name's cosmetic font comes first; anything it can't draw falls back to the site font.
-  const nameFont = cosmeticNameFont(cosmetics.nameFont, nameSize, siteFont(750, nameSize));
-  const nameGlyphs = cosmeticGlyphSupport(cosmetics.nameFont, nameSize, siteFont(750, nameSize));
+  const nameFont = siteFont(750, nameSize);
+  const nameGlyphs = canvasGlyphSupport(nameFont);
   const chipGlyphs = canvasGlyphSupport(siteFont(650, 16));
   const emojiGlyphs = canvasGlyphSupport(`16px "Rank Card Emoji", "Segoe UI Emoji", sans-serif`);
   const username = cleanCanvasName([source.username], chipGlyphs, "user");
@@ -608,17 +613,11 @@ async function composeProfileCard(
   right.w = width - pad - right.x;
 
   // --- Images -------------------------------------------------------------------------------
-  const [avatar, banner, stillImage, decoration] = await Promise.all([
+  const [avatar, banner, decoration] = await Promise.all([
     data.avatarURL ? loadImageMaybeDataUri(data.avatarURL).catch(() => null) : Promise.resolve(null),
     data.bannerURL
       ? loadImageMaybeDataUri(data.bannerURL).catch((error: unknown) => {
           log.warn(`[profile card] banner failed to load:`, error);
-          return null;
-        })
-      : Promise.resolve(null),
-    mode.kind === "png" && cosmetics.background?.profileStillUrl
-      ? loadCosmeticImage(cosmetics.background.profileStillUrl, { large: true }).catch((error: unknown) => {
-          log.warn(`[profile card] background still failed to load:`, error);
           return null;
         })
       : Promise.resolve(null),
@@ -627,7 +626,6 @@ async function composeProfileCard(
       ? withTimeout("avatar decoration", 4_000, loadImageMaybeDataUri(data.avatarDecorationURL), null)
       : Promise.resolve(null),
   ]);
-  const still = stillImage?.width && stillImage.height ? wholeImage(stillImage) : null;
 
   const icons: Array<{ draw: Image | Canvas; data: ProfileCardData["progressionIcons"][number] }> = [];
   for (const icon of data.progressionIcons) {
@@ -645,27 +643,14 @@ async function composeProfileCard(
   // it on the panel.
   const nameCenterY = bannerBottom - 1;
   const userCenterY = bannerBottom + 27;
-  const nameIconSize = 18;
-  const emojiFont = `${nameIconSize}px "Rank Card Emoji", "Segoe UI Emoji", sans-serif`;
-  const hasNameIcon = Boolean(cosmetics.icon && (cosmetics.icon.imageUrl || (cosmetics.icon.emoji && emojiOk(cosmetics.icon.emoji))));
 
   const userFont = siteFont(500, 12);
   measure.font = userFont;
   const userText = ellipsize(measure, `@${data.username}`, nameW);
-  const userWidth = measure.measureText(userText).width;
-  const titleFont = siteFont(650, 12);
-  const titlePillPadX = 9;
-  const titlePillH = 21;
-  const titleTextWidth = cosmetics.title ? Math.min(measureWithEmoji(cosmetics.title.text, titleFont), contentW - titlePillPadX * 2) : 0;
-  const titlePillW = cosmetics.title ? titleTextWidth + titlePillPadX * 2 : 0;
-  const titleGap = 10;
-  // The title pill joins the @username line when it fits, else gets its own line under the avatar.
-  const titleInline = Boolean(cosmetics.title) && userWidth + titleGap + titlePillW <= nameW;
   let cursorY = Math.max(avatarY + avatarSize, userCenterY + 9);
-  const titleTop = titleInline ? userCenterY - titlePillH / 2 : cursorY + 10;
-  if (cosmetics.title && !titleInline) cursorY += 10 + titlePillH;
 
-  // Progression badge art in one strip, like Discord's badge row, with a "+N" overflow chip.
+  // Progression badge art in one strip, like Discord's badge row: the first four, then a "+N" chip
+  // (the same as the site).
   const stripIcon = 20;
   const stripGap = 6;
   const stripPadX = 8;
@@ -679,6 +664,7 @@ async function composeProfileCard(
     stripGap,
     1,
     moreChipWidth,
+    BADGES_SHOWN,
   );
   // The strip sits in a glass pill in the banner's top-left corner, not in the panel body.
   const stripX = panel.x + 10;
@@ -1149,66 +1135,49 @@ async function composeProfileCard(
   const bannerRect = { x: panel.x, y: panel.y, w: panel.w, h: bannerH };
 
   const canvas = createCanvas(Math.round(width * scale), Math.round(height * scale));
-  const scaled = (target: Canvas) => {
-    const c = target.getContext("2d");
-    c.scale(scale, scale);
-    c.imageSmoothingEnabled = true;
-    c.imageSmoothingQuality = "high";
-    return c;
-  };
+  const ctx = canvas.getContext("2d");
+  ctx.scale(scale, scale);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
 
-  // The card's outer background is built around an image (paintAdaptiveBackdrop): an equipped
-  // (bought) background first, which overtakes the Discord banner here and in the banner area,
-  // painted per animation frame; else the banner; else a soft avatar band. The fill and the
-  // surfaces' tint come from whichever image is shown.
-  const backdropSource = mode.kind === "layers" ? mode.firstFrame : still;
-  const tintSource = backdropSource ?? (banner ? wholeImage(banner) : avatar ? wholeImage(avatar) : null);
+  // The card's outer background is built around an image (paintAdaptiveBackdrop): the banner, else
+  // a soft avatar band. The fill and the surfaces' tint come from whichever image is shown.
+  const tintSource = banner ? wholeImage(banner) : avatar ? wholeImage(avatar) : null;
   const imageTint = tintSource ? toHex(regionDominantColor(tintSource, accent)) : accent;
   const outerFill = backdropFill(imageTint);
   // Surfaces take the hue at a fixed mid lightness, so a pale image can't lift them into the fill.
   tintSurfaces(backdropFill(imageTint, 0.45));
-  // Banner or avatar (no equipped background): static, so painted once and reused.
-  let staticOuter: Canvas | null = null;
-  if (!backdropSource) {
-    staticOuter = createCanvas(Math.round(width * scale), Math.round(height * scale));
-    const c = staticOuter.getContext("2d");
-    c.scale(scale, scale);
-    if (banner) paintAdaptiveBackdrop(c, wholeImage(banner), width, height, outerFill);
-    else if (avatar) paintAdaptiveBackdrop(c, wholeImage(avatar), width, height, outerFill, { maxHeight: 240, subtle: true });
-    else {
-      c.fillStyle = outerFill;
-      c.fillRect(0, 0, width, height);
-    }
+  const outer = createCanvas(Math.round(width * scale), Math.round(height * scale));
+  const oc = outer.getContext("2d");
+  oc.scale(scale, scale);
+  if (banner) paintAdaptiveBackdrop(oc, wholeImage(banner), width, height, outerFill);
+  else if (avatar) paintAdaptiveBackdrop(oc, wholeImage(avatar), width, height, outerFill, { maxHeight: 240, subtle: true });
+  else {
+    oc.fillStyle = outerFill;
+    oc.fillRect(0, 0, width, height);
   }
   // Glass: panels show a heavily blurred copy of the outer background through a translucent
-  // tinted fill. The copy is made at 1/8 size (cheap, and soft anyway) and cached per source:
-  // once for a static backdrop, once per frame for an animated one.
-  const blurCache = new Map<ImageRegion | null, Canvas>();
-  const blurredOuter = (background: ImageRegion | null): Canvas => {
-    const key = staticOuter ? null : background;
-    const hit = blurCache.get(key);
-    if (hit) return hit;
+  // tinted fill. The copy is made at 1/8 size (cheap, and soft anyway).
+  const blurredOuter = (() => {
     const f = scale / 8;
     const base = createCanvas(Math.max(1, Math.round(width * f)), Math.max(1, Math.round(height * f)));
     const b = base.getContext("2d");
     b.scale(f, f);
     b.fillStyle = containerColor;
     b.fillRect(0, 0, width, height);
-    if (staticOuter) b.drawImage(staticOuter, 0, 0, width, height);
-    else if (background) paintAdaptiveBackdrop(b, background, width, height, outerFill);
+    b.drawImage(outer, 0, 0, width, height);
     const blurred = createCanvas(base.width, base.height);
     const bc = blurred.getContext("2d");
     bc.filter = `blur(${Math.max(2, 24 * f)}px)`;
     bc.drawImage(base, 0, 0);
-    blurCache.set(key, blurred);
     return blurred;
-  };
+  })();
   /** A glass surface: the blurred backdrop through a translucent, tinted dark fill. */
-  const glass = (target: SKRSContext2D, x: number, y: number, w: number, h: number, r: number, color: string, blurred: Canvas, alpha: number) => {
+  const glass = (target: SKRSContext2D, x: number, y: number, w: number, h: number, r: number, color: string, alpha: number) => {
     target.save();
     roundRect(target, x, y, w, h, r);
     target.clip();
-    target.drawImage(blurred, 0, 0, width, height);
+    target.drawImage(blurredOuter, 0, 0, width, height);
     target.fillStyle = rgba(color, alpha);
     target.fillRect(x, y, w, h);
     target.restore();
@@ -1217,7 +1186,7 @@ async function composeProfileCard(
   const dotActive = Boolean(seen?.active);
   const dotCenter = { x: avatarX + avatarSize * 0.854, y: avatarY + avatarSize * 0.854 };
 
-  // The panel's banner area without a banner or background: the avatar, softly blurred.
+  // The panel's banner area without a banner: the avatar, softly blurred.
   const avatarSoft = (() => {
     if (!avatar) return null;
     const small = createCanvas(Math.max(1, Math.round(width / 4)), Math.max(1, Math.round(bannerH / 4)));
@@ -1228,78 +1197,55 @@ async function composeProfileCard(
     return small;
   })();
 
-  // --- Backdrop: container, profile panel and its banner (per frame when animated) -------------
-  const paintBackdrop = (target: SKRSContext2D, background: ImageRegion | null): boolean => {
-    const full = { x: 0, y: 0, w: width, h: height };
-    target.save();
-    roundRect(target, 0, 0, width, height, 18);
-    target.clip();
-    target.fillStyle = containerColor;
-    target.fillRect(0, 0, width, height);
-    if (staticOuter) target.drawImage(staticOuter, 0, 0, width, height);
-    else if (background) paintAdaptiveBackdrop(target, background, width, height, outerFill);
-    if (cosmetics.glow) drawGlow(target, cosmetics.glow, full, avatarCenter);
+  // --- Backdrop: container, profile panel and its banner ---------------------------------------
+  ctx.save();
+  roundRect(ctx, 0, 0, width, height, 18);
+  ctx.clip();
+  ctx.fillStyle = containerColor;
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(outer, 0, 0, width, height);
 
-    // The profile panel: glass, a glow echo, and its banner.
-    const pc = target;
-    glass(pc, panel.x, panel.y, panel.w, panelH, 14, panelColor, blurredOuter(background), 0.88);
+  // The profile panel: glass, and its banner.
+  glass(ctx, panel.x, panel.y, panel.w, panelH, 14, panelColor, 0.88);
 
-    pc.save();
-    roundRect(pc, panel.x, panel.y, panel.w, panelH, 14);
-    pc.clip();
-    if (cosmetics.glow) {
-      // A softer echo of the glow on the panel itself.
-      pc.save();
-      pc.globalAlpha = 0.3;
-      drawGlow(pc, cosmetics.glow, { x: panel.x, y: panel.y, w: panel.w, h: panelH }, avatarCenter);
-      pc.restore();
-    }
-    pc.beginPath();
-    pc.rect(bannerRect.x, bannerRect.y, bannerRect.w, bannerRect.h);
-    pc.clip();
-    const bannerFill = pc.createLinearGradient(bannerRect.x, bannerRect.y, bannerRect.x + bannerRect.w, bannerRect.y + bannerRect.h);
-    bannerFill.addColorStop(0, colorMix(accent, 70, "#000000"));
-    bannerFill.addColorStop(1, colorMix(accent, 40, "#000000"));
-    pc.fillStyle = bannerFill;
-    pc.fillRect(bannerRect.x, bannerRect.y, bannerRect.w, bannerRect.h);
-    // The banner area: an equipped background first, then the Discord banner, then the avatar
-    // softly blurred.
-    if (background) {
-      drawCoverRegion(pc, background, bannerRect);
-    } else if (banner) {
-      const cover = Math.max(bannerRect.w / banner.width, bannerRect.h / banner.height);
-      const w = banner.width * cover;
-      const h = banner.height * cover;
-      pc.drawImage(banner, bannerRect.x + (bannerRect.w - w) / 2, bannerRect.y + (bannerRect.h - h) / 2, w, h);
-    } else if (avatarSoft) {
-      pc.drawImage(avatarSoft, bannerRect.x, bannerRect.y, bannerRect.w, bannerRect.h);
-      pc.fillStyle = "rgba(0, 0, 0, 0.2)";
-      pc.fillRect(bannerRect.x, bannerRect.y, bannerRect.w, bannerRect.h);
-    }
-    pc.restore();
-    target.restore();
-    return Boolean(background);
-  };
-
-  // Animated: the backdrop is painted per frame, everything else goes on a transparent overlay.
-  const backdropCanvas = mode.kind === "layers" ? createCanvas(canvas.width, canvas.height) : canvas;
-  paintBackdrop(scaled(backdropCanvas), mode.kind === "layers" ? mode.firstFrame : still);
-  const ctx = mode.kind === "layers" ? scaled(canvas) : canvas.getContext("2d");
+  ctx.save();
+  roundRect(ctx, panel.x, panel.y, panel.w, panelH, 14);
+  ctx.clip();
+  ctx.beginPath();
+  ctx.rect(bannerRect.x, bannerRect.y, bannerRect.w, bannerRect.h);
+  ctx.clip();
+  const bannerFill = ctx.createLinearGradient(bannerRect.x, bannerRect.y, bannerRect.x + bannerRect.w, bannerRect.y + bannerRect.h);
+  bannerFill.addColorStop(0, colorMix(accent, 70, "#000000"));
+  bannerFill.addColorStop(1, colorMix(accent, 40, "#000000"));
+  ctx.fillStyle = bannerFill;
+  ctx.fillRect(bannerRect.x, bannerRect.y, bannerRect.w, bannerRect.h);
+  // The banner area: the Discord banner, else the avatar softly blurred.
+  if (banner) {
+    const cover = Math.max(bannerRect.w / banner.width, bannerRect.h / banner.height);
+    const w = banner.width * cover;
+    const h = banner.height * cover;
+    ctx.drawImage(banner, bannerRect.x + (bannerRect.w - w) / 2, bannerRect.y + (bannerRect.h - h) / 2, w, h);
+  } else if (avatarSoft) {
+    ctx.drawImage(avatarSoft, bannerRect.x, bannerRect.y, bannerRect.w, bannerRect.h);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.2)";
+    ctx.fillRect(bannerRect.x, bannerRect.y, bannerRect.w, bannerRect.h);
+  }
+  ctx.restore();
+  ctx.restore();
 
   // The badge pill's glass: a blurred copy of the backdrop as painted (banner area included),
   // taken before anything is drawn over it. Quarter size; it's only seen blurred.
   const bannerGlass = (() => {
     if (icons.length === 0) return null;
-    const small = createCanvas(Math.max(1, Math.round(backdropCanvas.width / 4)), Math.max(1, Math.round(backdropCanvas.height / 4)));
+    const small = createCanvas(Math.max(1, Math.round(canvas.width / 4)), Math.max(1, Math.round(canvas.height / 4)));
     const s = small.getContext("2d");
     s.filter = `blur(${Math.max(2, 2.5 * scale)}px)`;
-    s.drawImage(backdropCanvas, 0, 0, small.width, small.height);
+    s.drawImage(canvas, 0, 0, small.width, small.height);
     return small;
   })();
 
   // --- Avatar: straight over the banner and panel, lifted by a soft drop shadow ----------------
-  // The avatar and its frame cosmetic go on their own layer so the shadow follows their combined
-  // shape.
+  // The avatar goes on its own layer so the shadow follows its shape.
   const avatarBox = avatarSize * 1.5;
   const avatarOrigin = { x: avatarCenter.x - avatarBox / 2, y: avatarCenter.y - avatarBox / 2 };
   const avatarLayer = createCanvas(Math.ceil(avatarBox * scale), Math.ceil(avatarBox * scale));
@@ -1326,11 +1272,6 @@ async function composeProfileCard(
     ac.fillText((firstGrapheme(data.displayName) ?? "?").toUpperCase(), avatarCenter.x, avatarCenter.y + 1);
   }
   ac.restore();
-  if (cosmetics.frame) {
-    await drawAvatarFrame(ac, cosmetics.frame, { x: avatarX, y: avatarY, size: avatarSize, radius: avatarSize / 2 }, data.username).catch(
-      (error: unknown) => log.warn(`[profile card] avatar frame failed to draw:`, error),
-    );
-  }
   // Canvas shadows are in device pixels, so they're scaled with the card.
   ctx.save();
   ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
@@ -1338,8 +1279,8 @@ async function composeProfileCard(
   ctx.shadowOffsetY = 6 * scale;
   ctx.drawImage(avatarLayer, avatarOrigin.x, avatarOrigin.y, avatarLayer.width / scale, avatarLayer.height / scale);
   ctx.restore();
-  // The Discord avatar decoration: over the avatar and any frame cosmetic, after (and outside) the
-  // drop shadow, at Discord's 1.2x of the avatar. On the static overlay when animated.
+  // The Discord avatar decoration: over the avatar, after (and outside) the drop shadow, at
+  // Discord's 1.2x of the avatar.
   if (decoration?.width && decoration.height) {
     const size = avatarSize * 1.2;
     const fit = Math.min(size / decoration.width, size / decoration.height);
@@ -1364,42 +1305,32 @@ async function composeProfileCard(
     ctx.fill();
   }
 
-  // --- Name, @username and title ----------------------------------------------------------------
+  // --- Name and @username -----------------------------------------------------------------------
   // Big, stepping down (to 20) for a long name before it's truncated.
-  const nameRoom = Math.max(40, nameW - (hasNameIcon ? nameIconSize + 6 : 0));
+  const nameRoom = Math.max(40, nameW);
   let nameFitSize = nameSize;
-  let fittedFont = nameFont;
-  ctx.font = fittedFont;
+  ctx.font = nameFont;
   while (nameFitSize > 20 && ctx.measureText(data.displayName).width > nameRoom) {
     nameFitSize -= 1;
-    fittedFont = cosmeticNameFont(cosmetics.nameFont, nameFitSize, siteFont(750, nameFitSize));
-    ctx.font = fittedFont;
+    ctx.font = siteFont(750, nameFitSize);
   }
   const name = ellipsize(ctx, data.displayName, nameRoom);
+  // A soft shadow lifts the name off the banner it straddles (canvas shadows are in device pixels).
+  ctx.save();
   ctx.textBaseline = "middle";
-  const nameEnd =
-    nameX +
-    drawCosmeticName(ctx, name, nameX, nameCenterY + 0.5, { font: fittedFont, color: cosmetics.nameColor, defaultColor: "#ffffff", sizePx: nameFitSize, shadow: true });
-  ctx.textBaseline = "alphabetic";
-  if (hasNameIcon && cosmetics.icon) {
-    await drawNameIcon(ctx, cosmetics.icon, nameEnd + 6, nameCenterY, nameIconSize, { emojiFont, canDrawEmoji: emojiOk }).catch(() => 0);
-  }
+  ctx.textAlign = "left";
+  ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+  ctx.shadowBlur = nameFitSize * 0.25 * scale;
+  ctx.shadowOffsetY = nameFitSize * 0.04 * scale;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(name, nameX, nameCenterY + 0.5);
+  ctx.restore();
 
   ctx.font = userFont;
   ctx.fillStyle = SITE.muted;
   ctx.textBaseline = "middle";
   ctx.fillText(userText, nameX, userCenterY + 0.5);
   ctx.textBaseline = "alphabetic";
-  if (cosmetics.title) {
-    const pillX = titleInline ? nameX + userWidth + titleGap : contentX;
-    const titleColor = cosmetics.title.color ? toHex(cosmetics.title.color) : null;
-    ctx.fillStyle = titleColor && /^#[0-9a-f]{6}$/i.test(titleColor) ? colorMix(titleColor, 16, chipColor) : chipColor;
-    roundRect(ctx, pillX, titleTop, titlePillW, titlePillH, 999);
-    ctx.fill();
-    ctx.textBaseline = "middle";
-    drawCosmeticTitle(ctx, cosmetics.title, pillX + titlePillPadX, titleTop + titlePillH / 2 + 0.5, titleFont, "rgba(255,255,255,0.85)", titleTextWidth + 1);
-    ctx.textBaseline = "alphabetic";
-  }
 
   // --- Badge strip ------------------------------------------------------------------------------
   if (icons.length > 0) {
@@ -1463,8 +1394,7 @@ async function composeProfileCard(
   // --- Cards ------------------------------------------------------------------------------------
   let cardTop = cardsTop;
   for (const card of cards) {
-    // On the static overlay: over an animated background the glass shows the first frame's blur.
-    glass(ctx, right.x, cardTop, right.w, card.height, 13, cardColor, blurredOuter(backdropSource), 0.86);
+    glass(ctx, right.x, cardTop, right.w, card.height, 13, cardColor, 0.86);
     ctx.textBaseline = "middle";
     ctx.font = siteFont(750, 14.5);
     ctx.fillStyle = SITE.foreground;
@@ -1477,8 +1407,7 @@ async function composeProfileCard(
     cardTop += card.height + cardGap;
   }
 
-  if (mode.kind === "png") return { canvas };
-  return { canvas, layers: { width, height, scale, overlay: canvas, paintBackdrop: (target, frame) => void paintBackdrop(target, frame) } };
+  return canvas.toBuffer("image/png");
 }
 
 export type ProfileStatsSummary = {
@@ -1510,8 +1439,6 @@ export type ProfileCardResult =
       buffer: Buffer;
       displayName: string;
       stats: ProfileStatsSummary;
-      /** When the equipped background is animated: renders the card as a GIF (null if that fails). */
-      animate?: () => Promise<Buffer | null>;
     }
   | { ok: false; reason: "private"; displayName: string };
 
@@ -1605,13 +1532,6 @@ export async function renderUserProfileCard(
     badges: [],
     // Ghost Mode (for this viewer) leaves the "Active now / Last seen" pill off.
     lastActiveAt: stats && stats.access !== "hidden" ? stats.lastActiveAt : null,
-    cosmetics: (() => {
-      try {
-        return getEquippedStyle(user.id);
-      } catch {
-        return null;
-      }
-    })(),
     accountCreatedAt: fetched.createdAt,
     // On unless they turned it off (the setting may not exist yet: absent counts as on).
     avatarDecorationURL:
@@ -1621,22 +1541,13 @@ export async function renderUserProfileCard(
     // Built-in badge: kept under Ghost Mode by filterBadgesForAccess, like the bolt itself.
     oneSince: progression.find((badge) => badge.id === "dreamliner_one")?.since ?? null,
     stats: summary,
-    // Fixed, so the GIF version (rendered moments later) says the same "last seen".
     now: new Date(),
     datePrefs,
   };
   const buffer = await renderProfileCard(cardData);
-  const background = cardData.cosmetics?.background;
-  let animate: (() => Promise<Buffer | null>) | undefined;
-  if (hasBackgroundFrames(background, "profile")) {
-    // Minute precision for "last seen", so a repeat within the minute reuses the cached GIF.
-    const key = animatedCardKey("profile", user.id, background, { ...cardData, now: Math.floor(cardData.now!.getTime() / 60_000) });
-    animate = () => cachedAnimatedCard(key, () => renderAnimatedProfileCard(cardData));
-  }
   return {
     ok: true,
     buffer,
-    animate,
     displayName,
     stats: summary,
   };

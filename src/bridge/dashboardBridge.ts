@@ -918,9 +918,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         const storeCatalogMatch = url.pathname === "/bridge/store/catalog";
         const storeAdminProductsMatch = /^\/bridge\/store\/admin\/products(?:\/([a-z0-9][a-z0-9-]{0,63}))?$/.exec(url.pathname);
         const storeAdminAssetsMatch = url.pathname === "/bridge/store/admin/assets";
-        const storeAdminSettingsMatch = url.pathname === "/bridge/store/admin/settings";
         const storeAdminGrantMatch = url.pathname === "/bridge/store/admin/grant";
-        const cosmeticsMatch = /^\/bridge\/users\/(\d+)\/cosmetics(?:\/(equip))?$/.exec(url.pathname);
         const storeAssetMatch = /^\/bridge\/store\/assets\/([a-zA-Z0-9_-]{1,64})$/.exec(url.pathname);
         const blueskyAccountMatch = /^\/bridge\/users\/(\d+)\/bluesky$/.exec(url.pathname);
         const blueskyAuthorizeMatch = /^\/bridge\/users\/(\d+)\/bluesky\/authorize$/.exec(url.pathname);
@@ -1465,7 +1463,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
-        if (storeAdminProductsMatch || storeAdminAssetsMatch || storeAdminSettingsMatch || storeAdminGrantMatch) {
+        if (storeAdminProductsMatch || storeAdminAssetsMatch || storeAdminGrantMatch) {
           let body: Record<string, unknown> = {};
           if (req.method !== "GET") {
             try {
@@ -1488,7 +1486,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
               sendJson(res, 405, { ok: false, error: "Method not allowed" });
               return;
             }
-            const assetKinds = ["card", "hero", "frame", "theme", "icon", "frames"];
+            const assetKinds = ["card", "hero"];
             if (typeof body.imageBase64 !== "string" || typeof body.kind !== "string" || !assetKinds.includes(body.kind)) {
               sendJson(res, 400, { ok: false, error: `imageBase64 and kind (${assetKinds.join(", ")}) are required.` });
               return;
@@ -1497,33 +1495,12 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
               const { GLOBAL_ASSET_KEY, decodeBase64Upload, registerAssetKeeper, savePageAsset } = await import("../core/pageAssets.js");
               const { referencedStoreAssetIds } = await import("../core/store/products.js");
               registerAssetKeeper("store", referencedStoreAssetIds);
-              // Images keep their shape (up to 2400px on the long side for the Store, so background card stills stay at the cards' exact size).
+              // Images keep their shape (up to 2000px on the long side).
               const saved = await savePageAsset(GLOBAL_ASSET_KEY, "store", decodeBase64Upload(body.imageBase64));
               log.info(`[store] ${actorId} uploaded a ${body.kind} image (${saved.assetId}).`);
               sendJson(res, 200, { ok: true, assetId: saved.assetId });
             } catch (error) {
               sendJson(res, 400, { ok: false, error: error instanceof Error ? error.message : "Failed to upload image" });
-            }
-            return;
-          }
-
-          if (storeAdminSettingsMatch) {
-            const settings = await import("../core/store/settings.js");
-            if (req.method === "GET") {
-              sendJson(res, 200, { ok: true, settings: settings.getStoreSettings() });
-              return;
-            }
-            if (req.method !== "PATCH") {
-              sendJson(res, 405, { ok: false, error: "Method not allowed" });
-              return;
-            }
-            try {
-              const updated = settings.updateStoreSettings(body, actorId);
-              log.info(`[store] ${actorId} set creditsPerMile to ${updated.creditsPerMile}.`);
-              sendJson(res, 200, { ok: true, settings: updated });
-            } catch (error) {
-              if (!(error instanceof settings.StoreSettingsInputError)) throw error;
-              sendJson(res, 400, { ok: false, error: error.message });
             }
             return;
           }
@@ -1534,18 +1511,18 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
               return;
             }
             const targetUserId = typeof body.targetUserId === "string" ? body.targetUserId.trim() : "";
-            if (!/^\d{15,25}$/.test(targetUserId) || (body.currency !== "miles" && body.currency !== "credits") || typeof body.amount !== "number") {
-              sendJson(res, 400, { ok: false, error: "targetUserId, currency (miles or credits) and amount are required." });
+            if (!/^\d{15,25}$/.test(targetUserId) || typeof body.amount !== "number") {
+              sendJson(res, 400, { ok: false, error: "targetUserId and amount are required." });
               return;
             }
             const note = typeof body.note === "string" && body.note.trim() ? body.note.trim() : null;
-            const miles = await import("../core/store/miles.js");
+            const credits = await import("../core/store/credits.js");
             try {
-              const result = miles.grantCurrency({ actorId, targetUserId, currency: body.currency, amount: body.amount, note });
-              log.info(`[store] ${actorId} granted ${body.amount} ${body.currency} to ${targetUserId}.`);
+              const result = credits.grantCredits({ actorId, targetUserId, amount: body.amount, note });
+              log.info(`[store] ${actorId} granted ${body.amount} credits to ${targetUserId}.`);
               sendJson(res, 200, { ok: true, balance: result.balance });
             } catch (error) {
-              if (!(error instanceof miles.StoreGrantError)) throw error;
+              if (!(error instanceof credits.StoreGrantError)) throw error;
               sendJson(res, error.status, { ok: false, error: error.message });
             }
             return;
@@ -1586,71 +1563,6 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             throw error;
           }
           sendJson(res, 405, { ok: false, error: "Method not allowed" });
-          return;
-        }
-
-        if (cosmeticsMatch) {
-          const userId = cosmeticsMatch[1]!;
-          const cosmetics = await import("./webCosmetics.js");
-          if (!cosmeticsMatch[2]) {
-            if (req.method !== "GET") {
-              sendJson(res, 405, { ok: false, error: "Method not allowed" });
-              return;
-            }
-            sendJson(res, 200, cosmetics.getWebCosmetics(userId));
-            return;
-          }
-          if (req.method !== "POST") {
-            sendJson(res, 405, { ok: false, error: "Method not allowed" });
-            return;
-          }
-          let body: Record<string, unknown>;
-          try {
-            const parsedBody = JSON.parse((await readBody(req)) || "{}") as unknown;
-            if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) throw new Error("not an object");
-            body = parsedBody as Record<string, unknown>;
-          } catch {
-            sendJson(res, 400, { ok: false, error: "Invalid JSON body" });
-            return;
-          }
-          const result = cosmetics.equipWebCosmetic(userId, body);
-          sendJson(res, result.status, result.body);
-          return;
-        }
-
-        // Miles bought on the web (Stripe). The website only forwards Checkout sessions Stripe
-        // reports as paid; the pack decides the Miles and the amount must match (miles.ts).
-        if (url.pathname === "/bridge/billing/stripe/miles") {
-          if (req.method !== "POST") {
-            sendJson(res, 405, { error: "Method not allowed" });
-            return;
-          }
-          let body: Record<string, unknown>;
-          try {
-            body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
-          } catch {
-            sendJson(res, 400, { error: "Invalid JSON body" });
-            return;
-          }
-          const { grantMilesForStripeCheckout, milesReceiptText } = await import("../core/store/miles.js");
-          const result = grantMilesForStripeCheckout({
-            sessionId: String(body.sessionId ?? ""),
-            userId: String(body.userId ?? ""),
-            packId: String(body.packId ?? ""),
-            amountTotal: Number(body.amountTotal),
-            currency: String(body.currency ?? ""),
-          });
-          if (!result.ok) {
-            sendJson(res, result.status, { error: result.error });
-            return;
-          }
-          if (result.granted) {
-            const userId = String(body.userId);
-            void client.users
-              .send(userId, milesReceiptText(result.miles, result.balance))
-              .catch(() => undefined);
-          }
-          sendJson(res, 200, { granted: result.granted, miles: result.miles, balance: result.balance });
           return;
         }
 
@@ -11074,6 +10986,14 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
   // Public leaderboards: load the stored copies (a restart serves them at once), then keep the
   // global boards and recently visited servers' boards fresh in the background.
   startLeaderboardWarmer(client);
+
+  // Store art no product uses any more (the retired cosmetics' frames, icons and backgrounds).
+  void Promise.all([import("../core/pageAssets.js"), import("../core/store/products.js")])
+    .then(([assets, products]) => {
+      const removed = assets.pruneUnreferencedPageAssets(assets.GLOBAL_ASSET_KEY, "store", products.referencedStoreAssetIds());
+      if (removed > 0) log.info(`[store] Removed ${removed} unused store image(s).`);
+    })
+    .catch((error: unknown) => log.warn("[store] Unused store image cleanup failed.", error));
 
   server.listen(port, "0.0.0.0", () => {
     log.success(

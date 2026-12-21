@@ -33,7 +33,7 @@ export async function renderStatsChart(
   guild: Guild,
   t: Translator = defaultTranslator,
   datePrefs: DatePrefs = DEFAULT_DATE_PREFS,
-): Promise<{ buffer: Buffer | null; caption: string; animate?: () => Promise<Buffer | null> }> {
+): Promise<{ buffer: Buffer | null; caption: string }> {
   // Axis labels in the viewer's order (9/12 or 12/9).
   const shortDateLabel = (iso: string) => formatChartDay(iso, datePrefs);
   const guildId = guild.id;
@@ -149,7 +149,7 @@ export async function renderStatsChart(
           `${guildName} · ${windowLabel} · UTC`,
           t,
         );
-        return { buffer: result.buffer, caption: result.caption, animate: result.animate };
+        return { buffer: result.buffer, caption: result.caption };
       }
       if (chartPage === 1) {
         const result = await renderChannelsLeaderboard(
@@ -167,7 +167,7 @@ export async function renderStatsChart(
         t("stats.leaderboardLifetimeTracked", "{guildName} · lifetime tracked messages", { guildName }),
         t,
       );
-      return { buffer: result.buffer, caption: result.caption, animate: result.animate };
+      return { buffer: result.buffer, caption: result.caption };
     }
   }
 

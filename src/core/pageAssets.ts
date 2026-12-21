@@ -27,9 +27,8 @@ export type PageAssetFolder = "passport" | "appeals" | "characters" | "store" | 
 export const GLOBAL_ASSET_KEY = "global";
 
 /** Folders that hold one image per item (each character's avatar) keep more than a page's few. */
-const FOLDER_LIMITS: Partial<Record<PageAssetFolder, number>> = { characters: 80, store: 200, radio: 5000, blog: 3000 };
-/** The Store also keeps background card stills at the cards' exact output size (/profile is 2280px wide). */
-const FOLDER_MAX_DIMENSION: Partial<Record<PageAssetFolder, number>> = { store: 2400, blog: 2400 };
+const FOLDER_LIMITS: Partial<Record<PageAssetFolder, number>> = { characters: 80, radio: 5000, blog: 3000 };
+const FOLDER_MAX_DIMENSION: Partial<Record<PageAssetFolder, number>> = { blog: 2400 };
 
 const ASSET_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 
@@ -74,8 +73,8 @@ export function deletePageAsset(guildId: string, folder: PageAssetFolder, assetI
 
 /**
  * Folders whose images are referenced from elsewhere (the Store catalog) can register the ids
- * still in use: pruning only ever deletes unreferenced uploads, so generating many background
- * stills can't push live product art out.
+ * still in use: pruning only ever deletes unreferenced uploads, so new uploads can't push live
+ * product art out.
  */
 const assetKeepers = new Map<PageAssetFolder, () => Iterable<string>>();
 
@@ -105,7 +104,29 @@ function pruneFolder(dir: string, keep: string, max = MAX_ASSETS_PER_FOLDER, ref
   }
 }
 
-/** Decode, downscale to at most 2000px (2400 for the Store), re-encode as PNG, and store. */
+/**
+ * Deletes a folder's uploads that aren't in `referenced`, leaving any from the last `minAgeMs`
+ * alone (they may not be saved onto anything yet). Returns how many were deleted.
+ */
+export function pruneUnreferencedPageAssets(guildId: string, folder: PageAssetFolder, referenced: Set<string>, minAgeMs = 86_400_000): number {
+  let removed = 0;
+  try {
+    const dir = folderDir(guildId, folder);
+    if (!existsSync(dir)) return 0;
+    for (const name of readdirSync(dir)) {
+      if (!name.endsWith(".png") || referenced.has(name.slice(0, -4))) continue;
+      const path = join(dir, name);
+      if (Date.now() - statSync(path).mtimeMs < minAgeMs) continue;
+      unlinkSync(path);
+      removed++;
+    }
+  } catch {
+    // Best effort.
+  }
+  return removed;
+}
+
+/** Decode, downscale to at most 2000px (2400 for the blog), re-encode as PNG, and store. */
 export async function savePageAsset(
   guildId: string,
   folder: PageAssetFolder,

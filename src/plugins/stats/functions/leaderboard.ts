@@ -3,41 +3,11 @@ import { DREAMLINER_ACCENT_HEX } from "../../../core/embeds.js";
 import { formatSharePct, sharePctValue } from "./analysis.js";
 import { formatStatsWindowLong, isAllTimeWindow, isValidStatsWindow } from "./daily.js";
 import { getTopChannelsByDaily, getTopMessagers, getTopUsersByDaily, getTrackedDailyMessagesTotal, getTrackedMessagesTotal } from "./queries.js";
-import { renderLeaderboardImage, type LeaderboardImageOptions, type LeaderboardRow } from "./charts.js";
-import { animatedCardKey, cachedAnimatedCard, hasBackgroundFrames, recordTranslations, renderAnimatedLeaderboard } from "./animatedCards.js";
+import { renderLeaderboardImage, type LeaderboardRow } from "./charts.js";
 import { defaultTranslator, type Translator } from "../../../i18n/index.js";
-import { getEquippedCosmeticsForUsers } from "../../../core/cosmetics/equip.js";
-import { leaderboardCosmetics } from "../../../core/cosmetics/types.js";
 import { listHiddenFromLeaderboards } from "../../../core/privacy/ghostMode.js";
 
-/** Each member row's leaderboard cosmetics (flair, name style, icon, frame, bar), in one lookup. */
-function withCosmetics(rows: LeaderboardRow[], userIds: string[]): LeaderboardRow[] {
-  let styles: Map<string, import("../../../core/cosmetics/types.js").CosmeticStyle>;
-  try {
-    styles = getEquippedCosmeticsForUsers(userIds);
-  } catch {
-    return rows;
-  }
-  return rows.map((row, index) => ({ ...row, cosmetics: leaderboardCosmetics(styles.get(userIds[index]!)) }));
-}
-
-export type LeaderboardImage = {
-  buffer: Buffer;
-  caption: string;
-  /** When a listed member's background is animated: the leaderboard as a GIF (null if that fails). */
-  animate?: () => Promise<Buffer | null>;
-};
-
-/** The still leaderboard, plus its GIF version when any listed row has an animated background. */
-async function renderImage(guildId: string, options: LeaderboardImageOptions, t: Translator): Promise<{ buffer: Buffer; animate?: () => Promise<Buffer | null> }> {
-  const recorder = recordTranslations(t);
-  const buffer = await renderLeaderboardImage(options, recorder.t);
-  const animated = options.rows.slice(0, 10).find((row) => hasBackgroundFrames(row.cosmetics?.background, "rank"));
-  if (!animated) return { buffer };
-  const translations = recorder.entries();
-  const key = animatedCardKey("leaderboard", guildId, animated.cosmetics?.background, [options, translations]);
-  return { buffer, animate: () => cachedAnimatedCard(key, () => renderAnimatedLeaderboard(options, translations)) };
-}
+export type LeaderboardImage = { buffer: Buffer; caption: string };
 
 function windowCaption(days: number, kind: string, t: Translator): string {
   if (!isValidStatsWindow(days)) return t("stats.captionKindDays", "{kind} · {days} days", { kind, days });
@@ -96,21 +66,18 @@ async function resolveChannelRow(
  * The leaderboard's user rows: Ghost Mode users (and anyone hidden from leaderboards) left out,
  * unresolvable accounts skipped, the rest renumbered 1..n, filled to USER_ROWS from further down.
  */
-async function userRows(guild: Guild, top: Array<{ userId: string; count: number }>, total: number): Promise<{ rows: LeaderboardRow[]; userIds: string[] }> {
+async function userRows(guild: Guild, top: Array<{ userId: string; count: number }>, total: number): Promise<LeaderboardRow[]> {
   const hidden = listHiddenFromLeaderboards();
   const eligible = top.filter((entry) => !hidden.has(entry.userId));
   const rows: LeaderboardRow[] = [];
-  const userIds: string[] = [];
   for (let i = 0; i < eligible.length && rows.length < USER_ROWS; i += USER_ROWS) {
     const batch = eligible.slice(i, i + USER_ROWS);
     const resolved = await Promise.all(batch.map((entry) => resolveUserRow(guild, 0, entry.userId, entry.count, total)));
-    resolved.forEach((row, index) => {
-      if (!row || rows.length >= USER_ROWS) return;
-      rows.push({ ...row, rank: rows.length + 1 });
-      userIds.push(batch[index]!.userId);
-    });
+    for (const row of resolved) {
+      if (row && rows.length < USER_ROWS) rows.push({ ...row, rank: rows.length + 1 });
+    }
   }
-  return { rows, userIds };
+  return rows;
 }
 
 export async function renderUsersLeaderboard(
@@ -125,10 +92,9 @@ export async function renderUsersLeaderboard(
     isAllTimeWindow(days) ? getTopMessagers(guildId, USER_CANDIDATES) : getTopUsersByDaily(guildId, days, USER_CANDIDATES),
     getTrackedMessagesTotal(guildId, days),
   ]);
-  const people = await userRows(guild, top, total);
-  const rows = withCosmetics(people.rows, people.userIds);
+  const rows = await userRows(guild, top, total);
   return {
-    ...(await renderImage(guildId, { title, subtitle, rows, accentColor: DREAMLINER_ACCENT_HEX }, t)),
+    buffer: await renderLeaderboardImage({ title, subtitle, rows, accentColor: DREAMLINER_ACCENT_HEX }, t),
     caption: windowCaption(days, t("stats.leaderboardTopMessagers", "Top messagers"), t),
   };
 }
@@ -162,10 +128,9 @@ export async function renderAllTimeUsersLeaderboard(
 ): Promise<LeaderboardImage> {
   const guildId = guild.id;
   const [top, total] = await Promise.all([getTopMessagers(guildId, USER_CANDIDATES), getTrackedMessagesTotal(guildId, 0)]);
-  const people = await userRows(guild, top, total);
-  const rows = withCosmetics(people.rows, people.userIds);
+  const rows = await userRows(guild, top, total);
   return {
-    ...(await renderImage(guildId, { title, subtitle, rows, accentColor: DREAMLINER_ACCENT_HEX }, t)),
+    buffer: await renderLeaderboardImage({ title, subtitle, rows, accentColor: DREAMLINER_ACCENT_HEX }, t),
     caption: t("stats.captionAllTimeTopMessagers", "All-time top messagers"),
   };
 }

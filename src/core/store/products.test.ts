@@ -161,7 +161,7 @@ describe("purchaseProduct", () => {
     assert.throws(() => buyOne("p-stack", "g-stack", 3), { code: "invalid_days" });
 
     const history = credits.listLedger("p-stack");
-    assert.equal(history[0]!.productId, "dreamliner-one");
+    assert.equal(history[0]!.product?.id, "dreamliner-one");
     assert.equal(products.listEntitlements("p-stack").length, 3);
   });
 
@@ -180,7 +180,6 @@ describe("parsePurchaseBody", () => {
       productId: "dreamliner-one",
       input: { guildId: "123", days: 4 },
       requestId: null,
-      currency: null,
     });
   });
 
@@ -190,10 +189,7 @@ describe("parsePurchaseBody", () => {
       productId: "dreamliner-one",
       input: { guildId: "1", days: 2 },
       requestId: "abc",
-      currency: null,
     });
-    assert.equal((products.parsePurchaseBody({ productId: "x", currency: "miles" }) as { currency: string }).currency, "miles");
-    assert.equal(products.parsePurchaseBody({ productId: "x", currency: "gold" }).ok, false);
   });
 
   it("rejects bad bodies", () => {
@@ -237,5 +233,23 @@ describe("admin", () => {
     assert.equal(payload.section, "Beta");
     assert.equal(payload.updatedBy, "admin");
     assert.ok(products.listProducts({ includeInactive: true }).some((product) => product.id === "archived"));
+  });
+});
+
+describe("retired products", () => {
+  it("keeps the names of retired items in store history", () => {
+    assert.equal(products.productDisplayName("theme-aurora"), "Aurora");
+    assert.equal(products.productDisplayName("dreamliner-one"), products.getProduct("dreamliner-one")!.name);
+  });
+});
+
+describe("superuser credit grants", () => {
+  it("adds credits and refuses to leave a negative balance", () => {
+    assert.equal(credits.grantCredits({ actorId: "admin", targetUserId: "p-grant", amount: 50, note: "Thanks" }).balance, 50);
+    assert.equal(credits.getCreditBalance("p-grant"), 50);
+    assert.equal(credits.listLedger("p-grant")[0]!.kind, "grant");
+    assert.throws(() => credits.grantCredits({ actorId: "admin", targetUserId: "p-grant", amount: -60, note: null }), { status: 409 });
+    assert.throws(() => credits.grantCredits({ actorId: "admin", targetUserId: "p-grant", amount: 0, note: null }), { status: 400 });
+    assert.equal(credits.getCreditBalance("p-grant"), 50);
   });
 });

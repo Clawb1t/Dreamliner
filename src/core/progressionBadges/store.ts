@@ -16,7 +16,24 @@ import { generateTierArt } from "./glyphs.js";
 export const MAX_TIERS = 10;
 export const MAX_IMAGE_BYTES = 256 * 1024;
 const MAX_IMAGE_SIDE = 2048;
-const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"] as const;
+
+/**
+ * SVG art (the site's badge creator makes it) is only accepted when it's pure drawing: no scripts,
+ * event handlers, embedded documents, or links to anything outside the file. The site also serves
+ * badge art with a sandboxing CSP, so this is a second wall, not the only one.
+ */
+export function isSafeBadgeSvg(text: string): boolean {
+  if (!/^\s*(<\?xml[^>]*\?>\s*)?<svg\b/i.test(text)) return false;
+  if (/<!DOCTYPE|<!ENTITY/i.test(text)) return false;
+  if (/<(script|foreignObject|iframe|object|embed|image|use|a|audio|video|canvas|link|meta|html|body)\b/i.test(text)) return false;
+  if (/\son[a-z]+\s*=/i.test(text)) return false;
+  if (/javascript:|data:(?!image\/svg)|@import|expression\(/i.test(text)) return false;
+  // href and url() may only point inside the file.
+  if (/\s(?:xlink:)?href\s*=\s*["'](?!#)/i.test(text)) return false;
+  if (/url\(\s*["']?(?!#)/i.test(text)) return false;
+  return true;
+}
 const KEY_PATTERN = /^[a-z0-9_]{2,32}$/;
 
 export type StoredTier = {
@@ -147,11 +164,14 @@ export async function parseImageDataUrl(value: string): Promise<{ buffer: Buffer
   const match = /^data:(image\/[a-z+]+);base64,([A-Za-z0-9+/=\s]+)$/.exec(value);
   const contentType = match?.[1] as (typeof IMAGE_TYPES)[number] | undefined;
   if (!match || !contentType || !IMAGE_TYPES.includes(contentType)) {
-    throw new BadgeInputError("Tier images must be PNG, JPEG, WebP or GIF.");
+    throw new BadgeInputError("Tier images must be PNG, JPEG, WebP, GIF or SVG.");
   }
   const buffer = Buffer.from(match[2]!, "base64");
   if (buffer.length === 0) throw new BadgeInputError("That image is empty.");
   if (buffer.length > MAX_IMAGE_BYTES) throw new BadgeInputError("Tier images must be 256 KB or smaller.");
+  if (contentType === "image/svg+xml" && !isSafeBadgeSvg(buffer.toString("utf8"))) {
+    throw new BadgeInputError("That SVG has content badges can't use (scripts, links or embedded files). Make it in the badge creator instead.");
+  }
   let decoded;
   try {
     decoded = await loadImageSafe(buffer);

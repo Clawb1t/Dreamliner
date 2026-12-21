@@ -2001,7 +2001,7 @@ export const planeCardPacks = sqliteTable("plane_card_packs", {
   key: text("key").notNull().unique(),
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
-  /** Global coins. Packs are never sold for Credits or Miles. */
+  /** Global coins. Packs are never sold for Credits. */
   price: real("price").notNull(),
   size: integer("size", { mode: "number" }).notNull(),
   /** JSON { common, uncommon, rare, epic, legendary, mythic } weights. */
@@ -3485,22 +3485,22 @@ export const storeCreditLedger = sqliteTable(
     id: integer("id").primaryKey({ autoIncrement: true }),
     userId: text("user_id").notNull(),
     delta: integer("delta").notNull(),
-    /** vote | purchase | miles_purchase | grant | refund (a retired item paid back) */
+    /** vote | purchase | grant | refund (a retired item paid back) */
     kind: text("kind").notNull(),
     /** The credited vote, so no vote can ever pay out twice. */
     voteId: integer("vote_id"),
-    /** Purchases: the server that got Dreamliner One, and for how many days. */
+    /** Purchases: the server that got Premium, and for how many days. */
     guildId: text("guild_id"),
     days: integer("days"),
     /** Purchases: the store product bought (store_products.id). */
     productId: text("product_id"),
     /** Purchases: the website's id for the purchase attempt, so a resubmit can't charge twice. */
     requestId: text("request_id"),
-    /** credits | miles. Each currency has its own balance (the sum of its rows). */
+    /** Always "credits" (Miles, the old second currency, were removed in migration 0189). */
     currency: text("currency").notNull().default("credits"),
-    /** miles_purchase: the Discord entitlement paid out, so one purchase can never pay twice. */
+    /** Unused since Miles were removed (it held the paid-out Discord entitlement). */
     entitlementId: text("entitlement_id"),
-    /** grant: the superuser's note. */
+    /** grant: the superuser's note. refund: why. */
     note: text("note"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -3513,43 +3513,18 @@ export const storeCreditLedger = sqliteTable(
   ],
 );
 
-/** Store-wide settings (a single row, id 1). */
-export const storeSettings = sqliteTable("store_settings", {
-  id: integer("id").primaryKey(),
-  /** A cosmetic's credits price is ceil(priceMiles x this). */
-  creditsPerMile: real("credits_per_mile").notNull().default(2),
-  /** Miles entitlement reconcile cursor: every entitlement at or below this id is settled. */
-  milesEntitlementCursor: text("miles_entitlement_cursor"),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
-  updatedBy: text("updated_by"),
-});
-
-/** The cosmetic a member wears in each slot (one per slot). */
-export const userCosmeticsEquipped = sqliteTable(
-  "user_cosmetics_equipped",
-  {
-    userId: text("user_id").notNull(),
-    slot: text("slot").notNull(),
-    productId: text("product_id").notNull(),
-    equippedAt: integer("equipped_at", { mode: "timestamp_ms" }).notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.userId, table.slot] })],
-);
-
 /** The Dreamliner Store catalog, managed by platform superusers from the dashboard. */
 export const storeProducts = sqliteTable("store_products", {
   /** A slug, e.g. "dreamliner-one". */
   id: text("id").primaryKey(),
-  /** one_days (more product types later). */
+  /** one_days (days of Premium for a server). */
   type: text("type").notNull(),
   name: text("name").notNull(),
   tagline: text("tagline").notNull().default(""),
   /** Markdown. */
   description: text("description").notNull().default(""),
-  /** Credits per unit (per day for one_days). Cosmetics and bundles price in Miles instead. */
+  /** Credits per day. */
   priceCredits: integer("price_credits").notNull(),
-  /** cosmetic / bundle: the Miles price (the credits price is derived from it). */
-  priceMiles: integer("price_miles"),
   imageAssetId: text("image_asset_id"),
   heroAssetId: text("hero_asset_id"),
   accentColor: integer("accent_color"),
@@ -3567,6 +3542,13 @@ export const storeProducts = sqliteTable("store_products", {
   updatedBy: text("updated_by"),
 });
 
+/** Names of store products that no longer exist (retired cosmetics, in 0127 and 0189), so purchase
+ *  and refund history can still name them. */
+export const storeRetiredProducts = sqliteTable("store_retired_products", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+});
+
 /** What members bought from the store, one row per purchase (its ledger row). */
 export const storeEntitlements = sqliteTable(
   "store_entitlements",
@@ -3577,14 +3559,13 @@ export const storeEntitlements = sqliteTable(
     guildId: text("guild_id"),
     quantity: integer("quantity").notNull().default(1),
     days: integer("days"),
-    /** one_days: the server's One expiry right after this purchase. */
+    /** The server's Premium expiry right after this purchase. */
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
     ledgerId: integer("ledger_id"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [
     index("store_entitlements_user").on(table.userId, table.productId),
-    // Not unique: a bundle purchase delivers several items under one ledger row.
     index("store_entitlements_ledger").on(table.ledgerId),
   ],
 );

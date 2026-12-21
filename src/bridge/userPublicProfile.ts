@@ -15,8 +15,6 @@ import { setsProgress } from "../plugins/economy/hangar/service.js";
 import { getUserState } from "../plugins/economy/hangar/state.js";
 import { copyViews, viewContext, type HangarCopyView } from "../plugins/economy/hangar/view.js";
 import type { CardType } from "../plugins/economy/functions/catalog.js";
-import { getEquippedStyle } from "../core/cosmetics/equip.js";
-import type { CosmeticStyle } from "../core/cosmetics/types.js";
 
 /** Days of daily activity on the profile (its range picker offers 7, 30 and 90). */
 const ACTIVITY_DAYS = 90;
@@ -53,8 +51,6 @@ export type PublicProfileIdentity = {
   oneOwnerSince: string | null;
   /** Automatic progression badges (Premium included), shown right after the name. */
   progressionBadges: ProgressionBadge[];
-  /** Store cosmetics the user has equipped, resolved (an empty object when none). */
-  cosmetics: CosmeticStyle;
   /** What this viewer may see of their activity across servers (core/privacy): "hidden" while
    *  Ghost Mode is on, "snapshot" (00:00 UTC numbers) for everyone else, "live" for themselves and
    *  the people they allow. */
@@ -192,7 +188,6 @@ export async function buildPublicProfileIdentity(
     oneOwner: oneOwnerSince != null,
     oneOwnerSince,
     progressionBadges,
-    cosmetics: safeCosmetics(userId),
     crossServerAccess: access,
     ghostMode,
     avatarDecorationUrl: profile.showAvatarDecoration ? avatarDecorationUrl(discordUser.avatarDecorationData?.asset) : null,
@@ -203,14 +198,6 @@ export async function buildPublicProfileIdentity(
 function avatarDecorationUrl(asset: string | null | undefined): string | null {
   if (!asset || !/^[\w-]+$/.test(asset)) return null;
   return `https://cdn.discordapp.com/avatar-decoration-presets/${asset}.png?size=240&passthrough=true`;
-}
-
-function safeCosmetics(userId: string): CosmeticStyle {
-  try {
-    return getEquippedStyle(userId);
-  } catch {
-    return {};
-  }
 }
 
 /** Earliest `since` among active Premium subscriptions on guilds this user owns, null if

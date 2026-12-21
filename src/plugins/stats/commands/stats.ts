@@ -22,7 +22,6 @@ import { renderUserRankCard, type RankScope } from "../functions/rank.js";
 import { renderUserProfileCard } from "../functions/profileCard.js";
 import { getUserProfile } from "../../../bridge/userProfiles.js";
 import { getLogger } from "../../../core/logger.js";
-import { claimMessageView, replyWithCard, upgradeToGif } from "../functions/animatedReply.js";
 import { GHOST_NOTICE, ghostModeButton } from "../functions/ghostModeUi.js";
 import { getGhostState } from "../../../core/privacy/ghostMode.js";
 import { isGhostActive } from "../../../core/privacy/policy.js";
@@ -136,18 +135,12 @@ export const statsCommands: SlashCommandDefinition[] = [
 
       await ctx.interaction.deferReply(deferReplyOptions(ctx.ephemeral));
       const message = await buildStatsMessage(state, ctx.interaction.guild!, ctx.client, ctx.guildConfig, ctx.ephemeral, ctx.t, datePrefsFor(ctx.interaction.user.id, ctx.interaction.locale));
-      const sent = await ctx.interaction.editReply({
+      await ctx.interaction.editReply({
         flags: MessageFlags.IsComponentsV2,
         files: message.files,
         components: message.components,
         allowedMentions: message.allowedMentions,
       });
-      // An animated leaderboard: the still went out above, the GIF replaces it when ready.
-      if (message.chartUpgrade) {
-        const upgrade = message.chartUpgrade;
-        const isCurrent = claimMessageView(sent.id);
-        await upgradeToGif((options) => ctx.interaction.editReply(options), upgrade.render, "chart", upgrade.payload(), isCurrent);
-      }
     },
   },
   {
@@ -199,10 +192,13 @@ export const statsCommands: SlashCommandDefinition[] = [
       // Just the card: the rank and the leaderboard link live in the buttons underneath.
       const components = [rankButtonsRow(scope, result.rank, leaderboardUrl, ctx.t)];
 
-      // The still first; an animated background's GIF replaces it once rendered.
-      const payload = { content: "", components, allowedMentions: { parse: [] } };
       try {
-        await ctx.interaction.editReply({ ...payload, files: [new AttachmentBuilder(result.buffer, { name: "rank.png" })] });
+        await ctx.interaction.editReply({
+          content: "",
+          components,
+          allowedMentions: { parse: [] },
+          files: [new AttachmentBuilder(result.buffer, { name: "rank.png" })],
+        });
       } catch (error) {
         // Never leave the member staring at "thinking...": if the card upload fails, still answer
         // with the numbers, and log where the time went so a slow step is easy to spot.
@@ -221,7 +217,6 @@ export const statsCommands: SlashCommandDefinition[] = [
       if (Date.now() - started > 5_000) {
         log.warn(`[rank] slow reply: defer ${deferredMs}ms, render ${renderedMs - deferredMs}ms, upload ${Date.now() - started - renderedMs}ms`);
       }
-      await upgradeToGif((options) => ctx.interaction.editReply(options), result.animate, "rank", payload);
     },
   },
   {
@@ -283,21 +278,14 @@ export const statsCommands: SlashCommandDefinition[] = [
       }
 
       // Just the card (stats included); the full-profile link lives in the button underneath.
-      // The still first; an animated background's GIF replaces it once rendered.
-      await replyWithCard(
-        (options) => ctx.interaction.editReply(options),
-        result,
-        "profile",
-        {
-          content: "",
-          components: [profileButtonsRow(getPublicProfileUrl(user.id), ctx.t, isSelf ? isGhostActive(getGhostState(user.id)) : null)],
-          allowedMentions: { parse: [] },
-        },
-        () => {
-          markReplied();
-          if (Date.now() - started > 5_000) log.warn(`[profile] slow reply: ${Date.now() - started}ms`);
-        },
-      );
+      await ctx.interaction.editReply({
+        content: "",
+        components: [profileButtonsRow(getPublicProfileUrl(user.id), ctx.t, isSelf ? isGhostActive(getGhostState(user.id)) : null)],
+        allowedMentions: { parse: [] },
+        files: [new AttachmentBuilder(result.buffer, { name: "profile.png" })],
+      });
+      markReplied();
+      if (Date.now() - started > 5_000) log.warn(`[profile] slow reply: ${Date.now() - started}ms`);
       } finally {
         markReplied();
       }

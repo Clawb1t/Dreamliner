@@ -138,7 +138,7 @@ export function pilotRankView(fleetValue: number) {
     minFleetValue: rank.minFleetValue,
     next: next ? { key: next.key, label: next.label, minFleetValue: next.minFleetValue } : null,
     progress: Math.round(progress * 1000) / 1000,
-    /** Free profile title the rank unlocks (cosmetics shape: { text, color }). */
+    /** Free profile title the rank unlocks ({ text, color }). */
     title: { text: rank.label, color: rank.color },
   };
 }

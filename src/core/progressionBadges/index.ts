@@ -28,6 +28,9 @@ import {
  */
 
 /** What the /rank card and the website receive. */
+/** How many badges show next to a name (cards and the site) before the rest fold into "+N". */
+export const BADGES_SHOWN = 4;
+
 export type ProgressionBadge = {
   /** The badge key (e.g. "dreamliner_one", "messages"). */
   id: string;

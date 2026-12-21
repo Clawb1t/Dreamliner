@@ -6,6 +6,8 @@ import {
 } from "../config/schemas/automod.js";
 import { configManager } from "../config/manager.js";
 import { getAutomodCatalog } from "../plugins/automod/catalog.js";
+import { getPluginSettings } from "../core/permissionRoles.js";
+import { scanIfDehoistChanged } from "../plugins/automod/functions/dehoist.js";
 import { testAutomodRules } from "../plugins/automod/functions/handlers.js";
 import { scoreAiText, type AiTextScore } from "../plugins/automod/functions/detectors/aiText/index.js";
 import {
@@ -79,6 +81,13 @@ export async function saveWebAutomod(
   userId: string,
   input: { enabled?: boolean; config?: unknown },
 ): Promise<WebAutomodPayload> {
+  // What dehoisting looked like before, so turning it on (or changing it) fixes existing members.
+  const beforeConfig = await configManager.getEffectiveConfig(guildId);
+  const beforeDehoist =
+    beforeConfig.plugins.automod?.enabled === true
+      ? parseAutomodConfig(getPluginSettings(beforeConfig, "automod")).dehoist
+      : undefined;
+
   if (input.config !== undefined) {
     const parsed = parseAutomodConfig(zAutomodConfig.parse(input.config));
     const result = await configManager.patchPluginConfig(guildId, "automod", parsed, userId);
@@ -98,6 +107,15 @@ export async function saveWebAutomod(
   // rather than waiting for the next boot resync. Failures surface via the `native` field
   // in the returned state, not as a save error — the Dreamliner-side config always saves.
   await syncNativeAutomodRules(client, guildId).catch(() => null);
+
+  const afterConfig = await configManager.getEffectiveConfig(guildId);
+  if (afterConfig.plugins.automod?.enabled === true) {
+    scanIfDehoistChanged(
+      client.guilds.cache.get(guildId),
+      beforeDehoist,
+      parseAutomodConfig(getPluginSettings(afterConfig, "automod")).dehoist,
+    );
+  }
 
   return getWebAutomodState(client, guildId);
 }

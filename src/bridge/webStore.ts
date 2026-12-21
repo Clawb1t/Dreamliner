@@ -11,17 +11,13 @@ import {
   recordVote,
 } from "../core/store/credits.js";
 import {
-  DREAMLINER_ONE_PRODUCT_ID,
   findPurchaseByRequest,
   getProduct,
-  productDisplayName,
   listEntitlements,
   purchaseErrorStatus,
   purchaseProduct,
-  type Currency,
   type PurchaseReceipt,
 } from "../core/store/products.js";
-import { getMilesBalance } from "../core/store/miles.js";
 import { STORE_PRICING, type StorePricing } from "../core/store/pricing.js";
 import { isVoteHistoryConfigured, syncVoteHistory } from "../core/store/topggVotes.js";
 import { VOTE_URL } from "../core/docsUrl.js";
@@ -39,13 +35,11 @@ const VOTE_COOLDOWN_MS = 12 * 60 * 60_000;
 export type WebStoreHistoryEntry = {
   id: number;
   kind: LedgerKind;
-  /** Which balance this row moved. */
-  currency: Currency;
   delta: number;
   createdAt: string;
   guild: { id: string; name: string; icon: string | null } | null;
   days: number | null;
-  /** Purchases: the product bought. */
+  /** Purchases and refunds: the product (retired items keep their name). */
   product: { id: string; name: string } | null;
 };
 
@@ -54,8 +48,6 @@ export type WebStoreOwned = { productId: string; guildId: string | null; days: n
 export type WebStoreOverview = {
   /** Credits balance. */
   balance: number;
-  /** Miles balance. */
-  miles: number;
   pricing: StorePricing;
   voteUrl: string;
   votes: { total: number; lastVotedAt: string | null; nextVoteAt: string | null };
@@ -84,7 +76,6 @@ export function getWebStoreOverview(client: Client, userId: string): WebStoreOve
       : null;
   return {
     balance: getCreditBalance(userId),
-    miles: getMilesBalance(userId),
     pricing: STORE_PRICING,
     voteUrl: VOTE_URL,
     votes: { total: votes.total, lastVotedAt: votes.lastVotedAt?.toISOString() ?? null, nextVoteAt },
@@ -93,12 +84,11 @@ export function getWebStoreOverview(client: Client, userId: string): WebStoreOve
     history: listLedger(userId, 30).map((entry) => ({
       id: entry.id,
       kind: entry.kind,
-      currency: entry.currency,
       delta: entry.delta,
       createdAt: entry.createdAt.toISOString(),
       guild: guildSummary(client, entry.guildId),
       days: entry.days,
-      product: entry.productId ? { id: entry.productId, name: productDisplayName(entry.productId) } : null,
+      product: entry.product,
     })),
     reminders: voteRemindersEnabled(userId),
     owned: listEntitlements(userId).map((owned) => ({
@@ -211,14 +201,11 @@ async function canManage(guild: Guild, userId: string): Promise<boolean> {
 export type WebPurchaseResult =
   | {
       ok: true;
+      /** Credits charged. */
       cost: number;
-      /** The currency charged. */
-      currency: Currency;
-      /** The balance of `currency` after the purchase. */
+      /** The credits balance after the purchase. */
       balance: number;
       expiresAt: string;
-      /** Cosmetics delivered (a bundle only delivers the items not owned yet). */
-      grantedProductIds: string[];
       overview: WebStoreOverview;
       product: { id: string; name: string };
     }
@@ -228,10 +215,8 @@ function purchaseSuccess(client: Client, userId: string, receipt: PurchaseReceip
   return {
     ok: true,
     cost: receipt.cost,
-    currency: receipt.currency,
     balance: receipt.balance,
     expiresAt: receipt.expiresAt?.toISOString() ?? "",
-    grantedProductIds: receipt.grantedProductIds,
     overview: getWebStoreOverview(client, userId),
     product: receipt.product,
   };
@@ -242,7 +227,7 @@ function purchaseSuccess(client: Client, userId: string, receipt: PurchaseReceip
 export async function purchaseWebStoreProduct(
   client: Client,
   userId: string,
-  request: { productId: string; input: Record<string, unknown>; requestId: string | null; currency?: Currency | null },
+  request: { productId: string; input: Record<string, unknown>; requestId: string | null },
 ): Promise<WebPurchaseResult> {
   if (request.requestId) {
     const previous = findPurchaseByRequest(userId, request.requestId);
@@ -252,25 +237,19 @@ export async function purchaseWebStoreProduct(
   const product = getProduct(request.productId);
   if (!product) return { ok: false, status: 404, error: "That product isn't in the store." };
 
-  if (product.type === "one_days" && request.currency === "miles") {
-    return { ok: false, status: 400, error: `${product.name} can only be bought with credits.`, code: "wrong_currency" };
+  const guildId = typeof request.input.guildId === "string" ? request.input.guildId : "";
+  if (!guildId) return { ok: false, status: 400, error: "Pick a server to add Premium to." };
+  const guild = client.guilds.cache.get(guildId);
+  if (!guild) return { ok: false, status: 404, error: "Dreamliner isn't in that server." };
+  if (!(await canManage(guild, userId))) {
+    return { ok: false, status: 403, error: "You need Manage Server in that server to add Premium to it." };
   }
-
-  if (product.type === "one_days") {
-    const guildId = typeof request.input.guildId === "string" ? request.input.guildId : "";
-    if (!guildId) return { ok: false, status: 400, error: "Pick a server to add Premium to." };
-    const guild = client.guilds.cache.get(guildId);
-    if (!guild) return { ok: false, status: 404, error: "Dreamliner isn't in that server." };
-    if (!(await canManage(guild, userId))) {
-      return { ok: false, status: 403, error: "You need Manage Server in that server to add Premium to it." };
-    }
-    if (await getActiveDiscordEntitlement(guildId)) {
-      return {
-        ok: false,
-        status: 409,
-        error: "That server already has a Premium subscription, so credits can't add to it.",
-      };
-    }
+  if (await getActiveDiscordEntitlement(guildId)) {
+    return {
+      ok: false,
+      status: 409,
+      error: "That server already has a Premium subscription, so credits can't add to it.",
+    };
   }
 
   try {
@@ -279,11 +258,10 @@ export async function purchaseWebStoreProduct(
       productId: product.id,
       input: request.input,
       requestId: request.requestId,
-      currency: request.currency ?? null,
     });
     if (!receipt.replayed) {
       log.info(
-        `[store] ${userId} bought ${product.id}${receipt.days ? ` (${receipt.days} days)` : ""}${receipt.guildId ? ` for ${receipt.guildId}` : ""} (${receipt.cost} ${receipt.currency === "miles" ? "Miles" : "credits"}).`,
+        `[store] ${userId} bought ${product.id}${receipt.days ? ` (${receipt.days} days)` : ""}${receipt.guildId ? ` for ${receipt.guildId}` : ""} (${receipt.cost} credits).`,
       );
     }
     return purchaseSuccess(client, userId, receipt);
@@ -295,13 +273,3 @@ export async function purchaseWebStoreProduct(
   }
 }
 
-/** The pre-catalog purchase: days of Premium for a server. */
-export async function purchaseWebStoreOne(
-  client: Client,
-  userId: string,
-  guildId: string,
-  days: number,
-  requestId: string | null = null,
-): Promise<WebPurchaseResult> {
-  return purchaseWebStoreProduct(client, userId, { productId: DREAMLINER_ONE_PRODUCT_ID, input: { guildId, days }, requestId });
-}

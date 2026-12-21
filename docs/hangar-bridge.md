@@ -116,7 +116,7 @@ type PilotRankView = {
   minFleetValue: number;
   next: { key: string; label: string; minFleetValue: number } | null;
   progress: number;             // 0..1 towards `next` (1 at the top rank)
-  title: { text: string; color: string }; // free profile title the rank unlocks (cosmetics TitleStyle shape)
+  title: { text: string; color: string }; // free profile title the rank unlocks ({ text, color })
 };
 
 type BoardingStatus = {
@@ -233,7 +233,7 @@ type PackView = {
   key: string;                  // "economy" | "business" | "first_class" | admin-made keys
   name: string;
   description: string;
-  price: number;                // global coins (packs never cost Credits or Miles)
+  price: number;                // global coins (packs never cost Credits)
   size: number;
   rarityOdds: Record<Rarity, number>; // normalised fractions summing to 1
   liveryOdds: Record<Livery, number>; // normalised fractions summing to 1

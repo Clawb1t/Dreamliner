@@ -2827,6 +2827,64 @@
                   "description": "Discord native AutoMod sync settings.",
                   "title": "Native"
                 },
+                "dehoist": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "Rename members whose name starts with a hoisting character (like ! or .), so nobody can sit at the top of the member list. Turning it on also fixes members already in the server, a few at a time.",
+                      "title": "Enabled"
+                    },
+                    "characters": {
+                      "type": "string",
+                      "maxLength": 32,
+                      "default": "!.",
+                      "description": "Characters to remove from names, e.g. !. (each character counts on its own).",
+                      "title": "Characters"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "start",
+                        "anywhere"
+                      ],
+                      "default": "start",
+                      "description": "start: only remove them from the beginning of a name, which is what hoisting uses (\"!!Bob\" becomes \"Bob\", \"J.R.\" is left alone). anywhere: remove them from the whole name.",
+                      "title": "Mode"
+                    },
+                    "fallback_name": {
+                      "type": "string",
+                      "maxLength": 32,
+                      "default": "Dehoisted",
+                      "description": "Name to use when nothing is left after removing the characters (and their username doesn't work either).",
+                      "title": "Fallback Name"
+                    },
+                    "include_bots": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "Also rename bots.",
+                      "title": "Include Bots"
+                    },
+                    "ignored_roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "default": [],
+                      "description": "Roles that keep their names as they are (Automod's own ignored roles are skipped too).",
+                      "title": "Ignored Roles",
+                      "x-dreamliner": {
+                        "kind": "role",
+                        "setup": "Enable Developer Mode in Discord, then right-click the role → Copy Role ID."
+                      }
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": {},
+                  "description": "Dehoisting: remove characters like ! and . from the start of names so nobody can hoist.",
+                  "title": "Dehoist"
+                },
                 "escalation_bridge": {
                   "type": "object",
                   "properties": {
@@ -2879,6 +2937,14 @@
                   "enabled": false,
                   "spam_detection": true,
                   "timeout_seconds": 0
+                },
+                "dehoist": {
+                  "enabled": false,
+                  "characters": "!.",
+                  "mode": "start",
+                  "fallback_name": "Dehoisted",
+                  "include_bots": false,
+                  "ignored_roles": []
                 },
                 "escalation_bridge": {
                   "feed_real_escalation": false,

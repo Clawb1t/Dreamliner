@@ -41,7 +41,7 @@ const BRAND_NAMES = [
   "Switch (importing from other bots)",
   "Clips",
   "Radio",
-  "Store, Credits and Miles",
+  "Store and Credits (vote for credits, spend them on Premium days)",
   "Progression badges",
   "Public Leaderboards",
 ];

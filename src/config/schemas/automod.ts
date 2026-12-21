@@ -178,6 +178,34 @@ export const zAutomodNativeConfig = z.strictObject({
     .describe("Native timeout applied alongside blocking (0 disables; max 28 days). Not available on the spam rule."),
 });
 
+export const DEHOIST_MODES = ["start", "anywhere"] as const;
+
+export const zAutomodDehoistConfig = z.strictObject({
+  enabled: z
+    .boolean()
+    .default(false)
+    .describe("Rename members whose name starts with a hoisting character (like ! or .), so nobody can sit at the top of the member list. Turning it on also fixes members already in the server, a few at a time."),
+  characters: z
+    .string()
+    .max(32)
+    .default("!.")
+    .describe("Characters to remove from names, e.g. !. (each character counts on its own)."),
+  mode: z
+    .enum(DEHOIST_MODES)
+    .default("start")
+    .describe("start: only remove them from the beginning of a name, which is what hoisting uses (\"!!Bob\" becomes \"Bob\", \"J.R.\" is left alone). anywhere: remove them from the whole name."),
+  fallback_name: z
+    .string()
+    .max(32)
+    .default("Dehoisted")
+    .describe("Name to use when nothing is left after removing the characters (and their username doesn't work either)."),
+  include_bots: z.boolean().default(false).describe("Also rename bots."),
+  ignored_roles: z
+    .array(z.string())
+    .default([])
+    .describe("Roles that keep their names as they are (Automod's own ignored roles are skipped too)."),
+});
+
 export const zAutomodConfig = z.strictObject({
   presets_applied: z
     .enum(AUTOMOD_PRESETS)
@@ -203,6 +231,7 @@ export const zAutomodConfig = z.strictObject({
     .describe("Per-rule configuration keyed by rule id."),
   migrations: zAutomodMigrations.default({}).describe("Internal one-time migration flags."),
   native: zAutomodNativeConfig.default({}).describe("Discord native AutoMod sync settings."),
+  dehoist: zAutomodDehoistConfig.default({}).describe("Dehoisting: remove characters like ! and . from the start of names so nobody can hoist."),
   escalation_bridge: z
     .strictObject({
       feed_real_escalation: z
@@ -235,4 +264,5 @@ export type AutomodLadderStep = z.infer<typeof zAutomodLadderStep>;
 export type AutomodFilterEntry = z.infer<typeof zAutomodFilterEntry>;
 export type AutomodRuleConfig = z.infer<typeof zAutomodRuleConfig>;
 export type AutomodNativeConfig = z.infer<typeof zAutomodNativeConfig>;
+export type AutomodDehoistConfig = z.infer<typeof zAutomodDehoistConfig>;
 export type AutomodConfig = z.infer<typeof zAutomodConfig>;

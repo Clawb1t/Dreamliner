@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "../../db/client.js";
 import { storeCreditLedger, storeVotes } from "../../db/schema.js";
 import { STORE_PRICING } from "./pricing.js";
-import { DREAMLINER_ONE_PRODUCT_ID, purchaseProduct } from "./products.js";
+import { DREAMLINER_ONE_PRODUCT_ID, productDisplayName, purchaseProduct } from "./products.js";
 
 /**
  * Store credits: members earn them by voting for Dreamliner on top.gg and spend them on days of
@@ -116,17 +116,16 @@ export function getVoteSummary(userId: string): { total: number; lastVotedAt: Da
   return { total: Number(row?.total ?? 0), lastVotedAt: row?.last ? new Date(Number(row.last)) : null };
 }
 
-export type LedgerKind = "vote" | "purchase" | "miles_purchase" | "grant" | "refund";
+export type LedgerKind = "vote" | "purchase" | "grant" | "refund";
 
 export type LedgerEntry = {
   id: number;
   delta: number;
   kind: LedgerKind;
-  currency: "credits" | "miles";
   guildId: string | null;
   days: number | null;
-  /** Purchases: the product bought. */
-  productId: string | null;
+  /** Purchases and refunds: the product, by id and display name (also for retired items). */
+  product: { id: string; name: string } | null;
   createdAt: Date;
 };
 
@@ -134,20 +133,65 @@ export function listLedger(userId: string, limit = 25): LedgerEntry[] {
   return getDb()
     .select()
     .from(storeCreditLedger)
-    .where(eq(storeCreditLedger.userId, userId))
+    .where(and(eq(storeCreditLedger.userId, userId), eq(storeCreditLedger.currency, "credits")))
     .orderBy(desc(storeCreditLedger.id))
     .limit(limit)
     .all()
-    .map((row) => ({
-      id: row.id,
-      delta: row.delta,
-      kind: (["purchase", "miles_purchase", "grant", "refund"] as const).find((kind) => kind === row.kind) ?? "vote",
-      currency: row.currency === "miles" ? "miles" : "credits",
-      guildId: row.guildId,
-      days: row.days,
-      productId: row.productId ?? (row.kind === "purchase" ? "dreamliner-one" : null),
-      createdAt: row.createdAt,
-    }));
+    .map((row) => {
+      const kind = (["purchase", "grant", "refund"] as const).find((value) => value === row.kind) ?? "vote";
+      const productId = row.productId ?? (kind === "purchase" ? DREAMLINER_ONE_PRODUCT_ID : null);
+      return {
+        id: row.id,
+        delta: row.delta,
+        kind,
+        guildId: row.guildId,
+        days: row.days,
+        product: productId ? { id: productId, name: productDisplayName(productId) } : null,
+        createdAt: row.createdAt,
+      };
+    });
+}
+
+const MAX_GRANT = 100_000;
+
+export class StoreGrantError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/** A superuser grant of credits (or, with a negative amount, a correction). */
+export function grantCredits(input: { actorId: string; targetUserId: string; amount: number; note: string | null; now?: Date }): {
+  balance: number;
+} {
+  if (!Number.isInteger(input.amount) || input.amount === 0 || Math.abs(input.amount) > MAX_GRANT) {
+    throw new StoreGrantError(`amount must be a non-zero whole number from -${MAX_GRANT} to ${MAX_GRANT}.`, 400);
+  }
+  return getDb().transaction((tx) => {
+    const before = Number(
+      tx
+        .select({ total: sql<number>`coalesce(sum(${storeCreditLedger.delta}), 0)` })
+        .from(storeCreditLedger)
+        .where(and(eq(storeCreditLedger.userId, input.targetUserId), eq(storeCreditLedger.currency, "credits")))
+        .get()?.total ?? 0,
+    );
+    if (before + input.amount < 0) {
+      throw new StoreGrantError(`That would leave a negative balance (they have ${before}).`, 409);
+    }
+    tx.insert(storeCreditLedger)
+      .values({
+        userId: input.targetUserId,
+        delta: input.amount,
+        kind: "grant",
+        note: input.note ? `${input.note.slice(0, 200)} (by ${input.actorId})` : `by ${input.actorId}`,
+        createdAt: input.now ?? new Date(),
+      })
+      .run();
+    return { balance: before + input.amount };
+  });
 }
 
 export { StorePurchaseError } from "./products.js";

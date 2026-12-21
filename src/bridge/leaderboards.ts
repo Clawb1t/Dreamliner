@@ -16,7 +16,6 @@
  * other cross-server surfaces keep their own rules (core/privacy).
  */
 import type { Client, Guild } from "discord.js";
-import { leaderboardCosmetics, type LeaderboardCosmetics } from "../core/cosmetics/types.js";
 import { formatSharePct, sharePctValue } from "../plugins/stats/functions/analysis.js";
 import { getGlobalActiveMessagerCount, getGlobalTrackedMessagesTotal, getTopGlobalMessagers } from "../plugins/stats/functions/globalQueries.js";
 import { getActiveMessagerCount, getTopMessagers, getTrackedMessagesTotal } from "../plugins/stats/functions/queries.js";
@@ -77,17 +76,6 @@ export async function pickResolved(
 
 // --- Rendering rows ------------------------------------------------------------------------------
 
-async function leaderboardCosmeticsFor(userIds: string[]): Promise<Map<string, LeaderboardCosmetics | null>> {
-  const out = new Map<string, LeaderboardCosmetics | null>();
-  try {
-    const { getEquippedCosmeticsForUsers } = await import("../core/cosmetics/equip.js");
-    for (const [userId, style] of getEquippedCosmeticsForUsers(userIds)) out.set(userId, leaderboardCosmetics(style));
-  } catch (error) {
-    log.debug(`leaderboard cosmetics lookup failed: ${error instanceof Error ? error.message : error}`);
-  }
-  return out;
-}
-
 /** Server nicknames, remembered for a while so rebuilds don't re-request them. */
 const nicknameMemo = new Map<string, { name: string | null; until: number }>();
 const NICKNAME_TTL_MS = 15 * 60_000;
@@ -142,8 +130,7 @@ export async function renderRows(
   const userIds = picked.map((row) => row.userId);
   const { getAccentColorsForUsers } = await import("./userProfiles.js");
   const { getProgressionBadgesForUsers } = await import("../core/progressionBadges/index.js");
-  const [cosmetics, accents, progressionByUser] = await Promise.all([
-    leaderboardCosmeticsFor(userIds),
+  const [accents, progressionByUser] = await Promise.all([
     options.includeAccents === false ? Promise.resolve(new Map<string, string>()) : getAccentColorsForUsers(userIds),
     getProgressionBadgesForUsers(client, userIds).catch(() => new Map()),
   ]);
@@ -167,7 +154,6 @@ export async function renderRows(
       badges: [] as never[],
       // Badge tiers stay, their live cross-server progress numbers don't (policy.ts).
       progressionBadges: filterBadgesForAccess(progressionByUser.get(row.userId) ?? [], access.get(row.userId) ?? "snapshot"),
-      cosmetics: cosmetics.get(row.userId) ?? null,
     };
   });
 }

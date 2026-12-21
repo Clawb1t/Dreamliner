@@ -30,7 +30,6 @@ import {
   userIdentityCache,
   ghostModeAllowlist,
   dashboardPins,
-  userCosmeticsEquipped,
   userProfiles,
   userProgressionBadgeHidden,
   welcomeJoinMessages,
@@ -234,14 +233,6 @@ export async function previewUserPersonalData(userId: string): Promise<UserDataI
       label: "Avia usage",
       description: "How many messages you sent Avia, the help centre assistant, each day (for daily limits). Conversations themselves aren't stored.",
       total: import("../core/avia/usage.js").then((m) => m.aviaUsageForUser(userId).length),
-    },
-    {
-      key: "cosmetics_equipped",
-      label: "Equipped cosmetics",
-      description: "Which store cosmetic you wear in each slot. The cosmetics stay yours and can be equipped again.",
-      total: countRows(() =>
-        db.select({ total: count() }).from(userCosmeticsEquipped).where(eq(userCosmeticsEquipped.userId, userId)).get(),
-      ),
     },
     {
       key: "guild_message_counts",
@@ -579,7 +570,7 @@ export async function previewUserPersonalData(userId: string): Promise<UserDataI
       {
         label: "Store credits",
         description:
-          "Your top.gg votes, credits, Miles and store purchases (Premium and the cosmetics you own) are kept as transaction records, so the same vote or purchase can never be paid out twice.",
+          "Your top.gg votes, credits and store purchases are kept as transaction records, so the same vote or purchase can never be paid out twice.",
       },
       {
         label: "Premium billing",
@@ -613,8 +604,6 @@ export async function deleteUserPersonalData(userId: string): Promise<DeleteUser
     .where(eq(userProgressionBadgeHidden.userId, userId))
     .returning()
     .all().length;
-  const { deleteEquippedCosmetics } = await import("../core/cosmetics/equip.js");
-  deleted.cosmetics_equipped = deleteEquippedCosmetics(userId);
   const { deleteAviaUsageForUser } = await import("../core/avia/usage.js");
   deleted.avia_usage = deleteAviaUsageForUser(userId);
   await wipe(

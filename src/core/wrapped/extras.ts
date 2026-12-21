@@ -79,7 +79,7 @@ export type WrappedExtras = {
     mythicsOwned: number;
     coinsSpent: number;
   } | null;
-  store: { votes: number; creditsEarned: number; milesSpent: number; purchases: number; cosmeticsEquipped: number } | null;
+  store: { votes: number; creditsEarned: number; purchases: number } | null;
   community: {
     suggestions: { made: number; implemented: number } | null;
     tickets: number;
@@ -364,16 +364,12 @@ export function buildExtras(ctx: ExtrasContext): WrappedExtras {
 
   // --- Store (timestamps in ms) -----------------------------------------------------------------
   const votes = num(one<{ total: number }>(sql`SELECT COUNT(*) AS total FROM store_votes WHERE user_id = ${userId} AND voted_at >= ${b.startMs} AND voted_at < ${b.endMs}`)?.total);
-  const credits = one<{ earned: number; miles: number }>(sql`
-    SELECT SUM(CASE WHEN currency = 'credits' AND delta > 0 THEN delta ELSE 0 END) AS earned,
-      SUM(CASE WHEN currency = 'miles' AND delta < 0 THEN -delta ELSE 0 END) AS miles
+  const earned = num(one<{ earned: number }>(sql`
+    SELECT SUM(CASE WHEN currency = 'credits' AND delta > 0 THEN delta ELSE 0 END) AS earned
     FROM store_credit_ledger WHERE user_id = ${userId} AND created_at >= ${b.startMs} AND created_at < ${b.endMs}
-  `);
+  `)?.earned);
   const purchases = num(one<{ total: number }>(sql`SELECT COUNT(*) AS total FROM store_entitlements WHERE user_id = ${userId} AND created_at >= ${b.startMs} AND created_at < ${b.endMs}`)?.total);
-  const equipped = num(one<{ total: number }>(sql`SELECT COUNT(*) AS total FROM user_cosmetics_equipped WHERE user_id = ${userId}`)?.total);
-  const store: WrappedExtras["store"] = votes + num(credits?.earned) + num(credits?.miles) + purchases > 0
-    ? { votes, creditsEarned: num(credits?.earned), milesSpent: num(credits?.miles), purchases, cosmeticsEquipped: equipped }
-    : null;
+  const store: WrappedExtras["store"] = votes + earned + purchases > 0 ? { votes, creditsEarned: earned, purchases } : null;
 
   // --- Community extras -------------------------------------------------------------------------
   const sugg = one<{ made: number; implemented: number }>(sql`
