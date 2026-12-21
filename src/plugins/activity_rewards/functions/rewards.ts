@@ -178,6 +178,7 @@ export async function buildAnnouncementPayload(
     user: member.user,
     guild: member.guild,
     extra,
+    cardSlot: milestone.message_mode === "custom" ? `activity_rewards:${milestone.id}` : "activity_rewards",
   });
   if (built.empty) return null;
   // Only ever ping the member who reached it, never the reward roles listed in {reward_roles}.

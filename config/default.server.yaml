@@ -245,6 +245,18 @@ plugins:
         fallback_name: Dehoisted
         include_bots: false
         ignored_roles: []
+      dezalgo:
+        enabled: false
+        plain_fonts: false
+        fallback_name: Member
+        include_bots: false
+        ignored_roles: []
+      image_scanning:
+        scan_stickers: true
+        scan_links: true
+        scan_avatars: false
+        avatar_action: alert
+        avatar_timeout_minutes: 60
       escalation_bridge:
         feed_real_escalation: false
         use_infraction_history: false
@@ -511,6 +523,8 @@ plugins:
           background_type: color
           background_color: 1974050
           background_url: ""
+          background_extra_urls: []
+          background_rotation: cycle
           background_asset_id: ""
           avatar_layout: left
           text_layout: beside
@@ -557,6 +571,8 @@ plugins:
           background_type: color
           background_color: 1974050
           background_url: ""
+          background_extra_urls: []
+          background_rotation: cycle
           background_asset_id: ""
           avatar_layout: left
           text_layout: beside
@@ -603,6 +619,8 @@ plugins:
           background_type: color
           background_color: 1974050
           background_url: ""
+          background_extra_urls: []
+          background_rotation: cycle
           background_asset_id: ""
           avatar_layout: left
           text_layout: beside
@@ -658,6 +676,8 @@ plugins:
             background_type: color
             background_color: 1974050
             background_url: ""
+            background_extra_urls: []
+            background_rotation: cycle
             background_asset_id: ""
             avatar_layout: left
             text_layout: beside
@@ -706,6 +726,8 @@ plugins:
           background_type: color
           background_color: 1974050
           background_url: ""
+          background_extra_urls: []
+          background_rotation: cycle
           background_asset_id: ""
           avatar_layout: left
           text_layout: beside
@@ -1143,6 +1165,8 @@ plugins:
           background_type: color
           background_color: 1974050
           background_url: ""
+          background_extra_urls: []
+          background_rotation: cycle
           background_asset_id: ""
           avatar_layout: left
           text_layout: beside
@@ -1217,6 +1241,8 @@ plugins:
             background_type: color
             background_color: 1974050
             background_url: ""
+            background_extra_urls: []
+            background_rotation: cycle
             background_asset_id: ""
             avatar_layout: left
             text_layout: beside
@@ -1262,6 +1288,8 @@ plugins:
             background_type: color
             background_color: 1974050
             background_url: ""
+            background_extra_urls: []
+            background_rotation: cycle
             background_asset_id: ""
             avatar_layout: left
             text_layout: beside
@@ -1311,6 +1339,8 @@ plugins:
             background_type: color
             background_color: 1974050
             background_url: ""
+            background_extra_urls: []
+            background_rotation: cycle
             background_asset_id: ""
             avatar_layout: left
             text_layout: beside
@@ -1498,6 +1528,8 @@ plugins:
           background_type: color
           background_color: 1974050
           background_url: ""
+          background_extra_urls: []
+          background_rotation: cycle
           background_asset_id: ""
           avatar_layout: left
           text_layout: beside
@@ -1559,6 +1591,8 @@ plugins:
           background_type: color
           background_color: 1974050
           background_url: ""
+          background_extra_urls: []
+          background_rotation: cycle
           background_asset_id: ""
           avatar_layout: left
           text_layout: beside

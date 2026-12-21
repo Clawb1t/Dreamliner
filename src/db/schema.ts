@@ -2246,10 +2246,27 @@ export const ttsBlacklist = sqliteTable(
 export const scamImageHashes = sqliteTable("scam_image_hashes", {
   id: text("id").primaryKey(),
   phash: text("phash").notNull(),
+  /** Sturdier second fingerprint (imagePrint). Null for entries from before 0192 or added by hash. */
+  print: text("print"),
   label: text("label").notNull().default(""),
   addedBy: text("added_by").notNull(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
+
+/** Each server's own image lists (Automod image scanning): blocked pictures, and ones marked as fine. Fingerprints only. */
+export const guildImageHashes = sqliteTable(
+  "guild_image_hashes",
+  {
+    id: text("id").primaryKey(),
+    guildId: text("guild_id").notNull(),
+    phash: text("phash").notNull(),
+    kind: text("kind").notNull(),
+    label: text("label").notNull().default(""),
+    addedBy: text("added_by").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [index("guild_image_hashes_guild_idx").on(table.guildId)],
+);
 
 // --- Global Watchdog ---------------------------------------------------------------
 // Platform-wide, superuser-curated watchlist of confirmed bad actors (raid operators,
@@ -3357,6 +3374,21 @@ export const welcomeMemberMilestones = sqliteTable(
     reachedAt: integer("reached_at", { mode: "timestamp" }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.guildId, table.memberCount] })],
+);
+
+/** Where each message's rotation of image card backgrounds has got to (one row per message). */
+export const welcomeCardRotation = sqliteTable(
+  "welcome_card_rotation",
+  {
+    guildId: text("guild_id").notNull(),
+    /** The message: "join", "leave", "dm", "birthdays", ... */
+    slot: text("slot").notNull(),
+    /** Index of the image used last. */
+    last: integer("last", { mode: "number" }).notNull(),
+    /** JSON indexes a shuffle still has to show this round. */
+    remaining: text("remaining").notNull().default("[]"),
+  },
+  (table) => [primaryKey({ columns: [table.guildId, table.slot] })],
 );
 
 /** Submitted applications (Applications plugin). Answers are snapshotted with their question

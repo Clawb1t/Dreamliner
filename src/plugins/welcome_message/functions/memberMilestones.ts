@@ -57,6 +57,7 @@ export async function sendMemberMilestone(
     user: member.user,
     guild: member.guild,
     extra,
+    cardSlot: milestone.message_mode === "custom" ? `milestone:${milestone.count}` : "milestone",
   });
   if (built.empty) return { ok: false, detail: "The milestone message has no content, embed, or card." };
 

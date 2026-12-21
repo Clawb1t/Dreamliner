@@ -2,12 +2,13 @@ import { Events } from "discord.js";
 import { definePlugin } from "../../core/plugin.js";
 import { zAutomodConfig } from "../../config/schemas/automod.js";
 import {
+  handleAutomodAvatar,
   handleAutomodMemberAdd,
   handleAutomodMessage,
   handleAutomodMessageUpdate,
 } from "./functions/handlers.js";
 import { handleNativeAutomodExecution } from "./functions/nativeSync.js";
-import { dehoistMember, dehoistUserEverywhere } from "./functions/dehoist.js";
+import { cleanMemberName, cleanUserNameEverywhere } from "./functions/nameCleanup.js";
 
 export const automodPlugin = definePlugin({
   name: "automod",
@@ -33,27 +34,28 @@ export const automodPlugin = definePlugin({
       name: Events.GuildMemberAdd,
       execute: async (_client, member: unknown) => {
         await handleAutomodMemberAdd(member as import("discord.js").GuildMember);
-        await dehoistMember(member as import("discord.js").GuildMember);
+        await cleanMemberName(member as import("discord.js").GuildMember);
+        await handleAutomodAvatar(member as import("discord.js").GuildMember);
       },
     },
     {
-      // Dehoisting: a nickname set or changed.
+      // Dehoisting and Dezalgo: a nickname set or changed.
       name: Events.GuildMemberUpdate,
       execute: async (_client, oldMember: unknown, newMember: unknown) => {
         const before = oldMember as import("discord.js").GuildMember | import("discord.js").PartialGuildMember;
         const after = newMember as import("discord.js").GuildMember;
         if (!before.partial && before.nickname === after.nickname) return;
-        await dehoistMember(after);
+        await cleanMemberName(after);
       },
     },
     {
-      // Dehoisting: a Discord display name or username changed (shown wherever there's no nickname).
+      // Dehoisting and Dezalgo: a Discord display name or username changed (shown wherever there's no nickname).
       name: Events.UserUpdate,
       execute: async (_client, oldUser: unknown, newUser: unknown) => {
         const before = oldUser as import("discord.js").User | import("discord.js").PartialUser;
         const after = newUser as import("discord.js").User;
         if (!before.partial && before.globalName === after.globalName && before.username === after.username) return;
-        await dehoistUserEverywhere(after);
+        await cleanUserNameEverywhere(after);
       },
     },
     {

@@ -27,6 +27,8 @@ export type WelcomeBuildContext = {
   guild?: Guild | null;
   /** Plugin-supplied dynamic template vars, see src/core/templateExtras.ts. */
   extra?: Record<string, string>;
+  /** Which message this is, for cards that rotate through several images (see cardRotation.ts). */
+  cardSlot?: string;
 };
 
 function resolveIconUrl(

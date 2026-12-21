@@ -1,5 +1,5 @@
 import { checkRateLimit } from "../../../../core/rules.js";
-import type { AutomodRuleId } from "../../../../config/schemas/automod.js";
+import { IMAGE_RULE_IDS, type AutomodRuleId } from "../../../../config/schemas/automod.js";
 import { PROFANITY_WORDS } from "../packs/profanity.js";
 import { SLUR_WORDS } from "../packs/slurs.js";
 import { matchCustomFilter, parseFilterEntries } from "../customFilter.js";
@@ -12,9 +12,10 @@ import {
   type Detector,
 } from "./types.js";
 import { matchWordPackPrepared, prepareWordMatch } from "./wordMatch.js";
-import { detectImageScan } from "./imageScan.js";
+import { detectBlockedImage, detectNudity, detectQrCode, detectScamImage } from "./images.js";
 import { detectDomainIntel } from "./domainIntel.js";
 import { detectAiText } from "./aiText/index.js";
+import { isRuleIgnored } from "../ignores.js";
 
 const MESSAGE_RULE_ORDER: AutomodRuleId[] = [
   "slurs",
@@ -39,10 +40,9 @@ const MESSAGE_RULE_ORDER: AutomodRuleId[] = [
   "zalgo",
   // Scores writing style, so it runs after every cheaper content check.
   "ai_text",
-  // Last: the only check that downloads anything, and only ever does anything on
-  // messages with image attachments in the first place. domain_intel above also makes a
-  // network call, but only a small threat-feed lookup, not a file download.
-  "image_scan",
+  // Last: the only checks that download anything, and only on messages that have a picture.
+  // domain_intel above also makes a network call, but only a small threat-feed lookup.
+  ...IMAGE_RULE_IDS,
 ];
 
 function asMessage(ctx: Parameters<Detector>[0]): AutomodMessageContext | null {
@@ -350,16 +350,22 @@ const DETECTORS: Record<AutomodRuleId, Detector> = {
   excessive_caps: detectExcessiveCaps,
   zalgo: detectZalgo,
   ai_text: detectAiText,
-  image_scan: detectImageScan,
+  image_scan: detectScamImage,
+  image_nudity: detectNudity,
+  image_qr: detectQrCode,
+  image_blocked: detectBlockedImage,
   raid: detectRaid,
 };
 
 export async function runMessageDetectors(
   ctx: AutomodMessageContext,
+  order: readonly AutomodRuleId[] = MESSAGE_RULE_ORDER,
 ): Promise<AutomodHit | null> {
-  for (const ruleId of MESSAGE_RULE_ORDER) {
+  for (const ruleId of order) {
     const rule = ctx.config.rules[ruleId];
     if (!rule?.enabled) continue;
+    // Checked first, so a rule that skips this channel or member never hides one that doesn't.
+    if (isRuleIgnored(ctx.member, rule, ctx.message.channel)) continue;
     const hit = await DETECTORS[ruleId](ctx, rule);
     if (hit) return hit;
   }

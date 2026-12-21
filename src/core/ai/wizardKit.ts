@@ -260,7 +260,8 @@ export function welcomeEmbedSchema(): Record<string, unknown> {
   });
 }
 
-/** Mirrors zWelcomeCardConfig (the generated image card). Uploaded-asset backgrounds stay a dashboard-only choice. */
+/** Mirrors zWelcomeCardConfig (the generated image card). Uploaded-asset backgrounds and
+ *  extra images to rotate through stay dashboard-only choices, and are kept. */
 export function welcomeCardSchema(): Record<string, unknown> {
   return obj({
     enabled: nullable(bool()),

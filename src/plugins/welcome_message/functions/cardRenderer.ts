@@ -5,6 +5,7 @@ import type { WelcomeCardConfig } from "../../../config/schemas/welcome.js";
 import { renderTemplate } from "../../../core/templates.js";
 import { readWelcomeAsset } from "./assets.js";
 import { cardFont } from "./cardFonts.js";
+import { cardImages, takeNextImage } from "./cardRotation.js";
 
 export const WELCOME_CARD_WIDTH = 1000;
 export const WELCOME_CARD_HEIGHT = 350;
@@ -17,6 +18,9 @@ export type CardRenderContext = {
   guild?: Guild | null;
   /** Plugin-supplied dynamic template vars, see src/core/templateExtras.ts. */
   extra?: Record<string, string>;
+  /** Which message this card is for, so its background images rotate in their own order (see
+   *  cardRotation.ts). Leave out for a preview: it shows the first image and moves nothing on. */
+  cardSlot?: string;
 };
 
 function colorCss(n: number | undefined, fallback: number): string {
@@ -123,7 +127,7 @@ function textAnchor(
 
 async function loadBackground(
   card: WelcomeCardConfig,
-  guildId: string,
+  { guildId, cardSlot }: CardRenderContext,
 ): Promise<{ kind: "image"; image: Awaited<ReturnType<typeof loadImage>> } | { kind: "color"; color: string }> {
   if (card.background_type === "asset" && card.background_asset_id) {
     const buf = readWelcomeAsset(guildId, card.background_asset_id);
@@ -135,11 +139,16 @@ async function loadBackground(
       }
     }
   }
-  if (card.background_type === "url" && card.background_url.trim()) {
-    try {
-      return { kind: "image", image: await loadImageSafe(card.background_url.trim()) };
-    } catch {
-      // fall through
+  const images = card.background_type === "url" ? cardImages(card) : [];
+  if (images.length) {
+    const first = cardSlot ? takeNextImage(guildId, cardSlot, images.length, card.background_rotation) : 0;
+    // One that won't load (a dead link, a deleted file) gives its turn to the next image.
+    for (let i = 0; i < Math.min(images.length, 2); i++) {
+      try {
+        return { kind: "image", image: await loadImageSafe(images[(first + i) % images.length]!) };
+      } catch {
+        // try the next, then fall through
+      }
     }
   }
   return { kind: "color", color: colorCss(card.background_color, 0x1e1f22) };
@@ -172,7 +181,7 @@ export async function renderWelcomeCard(
   roundRect(g, 0, 0, WELCOME_CARD_WIDTH, WELCOME_CARD_HEIGHT, radius);
   g.clip();
 
-  const background = await loadBackground(card, ctx.guildId);
+  const background = await loadBackground(card, ctx);
   if (background.kind === "color") {
     g.fillStyle = background.color;
     g.fillRect(0, 0, WELCOME_CARD_WIDTH, WELCOME_CARD_HEIGHT);

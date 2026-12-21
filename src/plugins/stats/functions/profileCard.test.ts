@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
-import { backdropFill, dominantColor, easedRamp, formatProfileDate, formatVoiceMinutes, lastSeenLabel, layoutChips, renderProfileCard, snapshotAgeLabel, staticDecorationUrl, summarizeActivity } from "./profileCard.js";
+import { dominantColor, formatProfileDate, formatVoiceMinutes, lastSeenLabel, renderProfileCard, snapshotAgeLabel, staticDecorationUrl, summarizeActivity, wrapBio } from "./profileCard.js";
 
 test("the Activity card's numbers", () => {
   assert.equal(summarizeActivity([5], 30), null);
@@ -17,29 +17,6 @@ test("the Activity card's numbers", () => {
   // Not enough history, or a silent previous period: no comparison.
   assert.equal(summarizeActivity(last, 6)!.changePct, null);
   assert.equal(summarizeActivity([0, 0, 0, 0, 0, 0, ...last], 6)!.changePct, null);
-});
-
-test("the backdrop fill keeps the hue at one lightness, whatever the image", () => {
-  const lightness = (hex: string) => {
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
-    return (Math.max(r, g, b) + Math.min(r, g, b)) / 2;
-  };
-  for (const color of ["#050510", "#ff3d7f", "#f6f1e7", "#808080"]) {
-    assert.ok(Math.abs(lightness(backdropFill(color)) - 0.19) < 0.01, `${color} -> ${backdropFill(color)}`);
-  }
-  const red = backdropFill("#ff0000");
-  assert.ok(parseInt(red.slice(1, 3), 16) > parseInt(red.slice(3, 5), 16) + 30, "keeps a red hue");
-  assert.equal(backdropFill("#ffffff"), backdropFill("#000000"), "greys stay neutral");
-});
-
-test("eased ramps hold, then fall smoothly to zero", () => {
-  const stops = easedRamp(0.3, 0.8);
-  assert.deepEqual(stops[0], [0, 1]);
-  assert.deepEqual(stops.at(-1), [1, 0]);
-  for (let i = 1; i < stops.length; i++) {
-    assert.ok(stops[i]![0] >= stops[i - 1]![0], "positions ascend");
-    assert.ok(stops[i]![1] <= stops[i - 1]![1], "alpha never rises");
-  }
 });
 
 test("avatar decorations load as a static PNG", () => {
@@ -71,15 +48,13 @@ test("member-since dates read like Discord's", () => {
   assert.equal(formatProfileDate("not a date"), null);
 });
 
-test("chips wrap into rows and keep room for a +N chip", () => {
-  const more = () => 20;
-  // Everything fits: no overflow chip.
-  assert.deepEqual(layoutChips([40, 40, 40], 100, 5, 2, more), { rows: [[0, 1], [2]], hidden: 0 });
-  // One row allowed: chips make way for "+N" (30+5+30+5+20 = 90 fits, a third chip doesn't).
-  assert.deepEqual(layoutChips([30, 30, 30, 30], 100, 5, 1, more), { rows: [[0, 1]], hidden: 2 });
-  // The +N chip needs more room than the row has left: the last chip steps aside.
-  assert.deepEqual(layoutChips([45, 45, 45], 100, 5, 1, more), { rows: [[0]], hidden: 2 });
-  assert.deepEqual(layoutChips([], 100, 5, 3, more), { rows: [], hidden: 0 });
+test("a bio wraps, keeps its line breaks and is cut off with an ellipsis", () => {
+  const width = (line: string) => line.length; // one unit a character
+  assert.deepEqual(wrapBio("one two three", 7, 5, width), ["one two", "three"]);
+  assert.deepEqual(wrapBio("a\r\n\nb", 7, 5, width), ["a", "", "b"], "blank lines are kept");
+  assert.deepEqual(wrapBio("abcdefghij", 4, 5, width), ["abcd", "efgh", "ij"], "long words are split");
+  assert.deepEqual(wrapBio("one two three four", 5, 2, width), ["one", "two…"]);
+  assert.deepEqual(wrapBio("abcde fghij klmno", 5, 2, width), ["abcde", "fghi…"], "the ellipsis fits the width");
 });
 
 test("last seen reads like the site's pill", () => {
@@ -112,7 +87,6 @@ test("renders a card with no avatar, banner or badges", async () => {
       bannerURL: null,
       accent: "rgb(86, 98, 245)",
       progressionIcons: [],
-      badges: [],
       lastActiveAt: null,
     },
     { scale: 1 },
@@ -122,15 +96,17 @@ test("renders a card with no avatar, banner or badges", async () => {
   assert.ok(image.height > 250);
 });
 
-test("renders the full layout with stats, a Ghost Mode view and overflowing badges", async () => {
+test("renders the full layout with stats, a bio, a Ghost Mode view and overflowing badges", async () => {
+  const art = createCanvas(32, 32).toBuffer("image/png");
   const base = {
     displayName: "A very long display name that has to be truncated somewhere",
     username: "pilot",
     avatarURL: null,
     bannerURL: null,
     accent: "#5662f5",
-    progressionIcons: [],
-    badges: Array.from({ length: 20 }, (_, i) => ({ name: `Badge ${i}`, icon: "", iconImageUrl: null, colorHex: "#22c55e" })),
+    progressionIcons: Array.from({ length: 7 }, (_, i) => ({ image: art, sizeRem: 0.8, id: `b${i}`, name: `Badge ${i}`, tierName: null })),
+    bio: "I fly planes ✈️ and\nmoderate things.",
+    publicServerCount: 3,
     lastActiveAt: new Date(Date.UTC(2026, 8, 30, 11, 59)),
     now: new Date(Date.UTC(2026, 8, 30, 12)),
     accountCreatedAt: new Date(Date.UTC(2017, 0, 21)),

@@ -104,6 +104,7 @@ async function buildBody(
   body: MessageBody,
   member: GuildMember,
   extraVars: Record<string, string>,
+  cardSlot: string,
 ): Promise<MessageCreateOptions | null> {
   const keys = keysReferencedIn(
     body.content,
@@ -117,7 +118,7 @@ async function buildBody(
   const extra = { ...(await buildDynamicExtras(member, keys)), ...extraVars };
   const built = await buildWelcomePayload(
     { enabled: true, content: body.content, embed: body.embed, card: body.card },
-    { guildId: member.guild.id, member, user: member.user, guild: member.guild, extra },
+    { guildId: member.guild.id, member, user: member.user, guild: member.guild, extra, cardSlot },
   );
   return built.empty ? null : built.payload;
 }
@@ -130,7 +131,7 @@ export async function buildAnnouncementPayload(
   wishes = 0,
 ): Promise<MessageCreateOptions | null> {
   const announcement = config.announcement;
-  const payload = await buildBody(announcement, member, extraVars);
+  const payload = await buildBody(announcement, member, extraVars, "birthdays");
   const components = announcementButtons(announcement, wishes);
   if (!payload && components.length === 0) return null;
   const rolePings = announcement.ping_roles.map((id) => `<@&${id}>`).join(" ");
@@ -151,7 +152,7 @@ export async function buildDmPayload(
   member: GuildMember,
   extraVars: Record<string, string>,
 ): Promise<MessageCreateOptions | null> {
-  const payload = await buildBody(config.dm, member, extraVars);
+  const payload = await buildBody(config.dm, member, extraVars, "birthdays_dm");
   return payload ? { ...payload, allowedMentions: { parse: [] } } : null;
 }
 

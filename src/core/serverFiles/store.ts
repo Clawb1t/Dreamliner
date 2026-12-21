@@ -232,11 +232,8 @@ export type SaveOptions = {
 export async function defaultContentCheck(bytes: Buffer): Promise<void> {
   let match: { distance: number } | null = null;
   try {
-    const [{ computeDHash }, { closestScamImageHash }] = await Promise.all([
-      import("../../plugins/automod/functions/imageHash.js"),
-      import("../../plugins/automod/functions/scamImageHashes.js"),
-    ]);
-    match = await closestScamImageHash(await computeDHash(bytes));
+    const { closestScamImageHash, scamImagePrints } = await import("../../plugins/automod/functions/scamImageHashes.js");
+    match = await closestScamImageHash(await scamImagePrints(bytes));
   } catch (error) {
     // The blocklist being unreachable shouldn't stop uploads; the image was still decoded safely.
     log.warn("Server Files: scam image check skipped:", error);

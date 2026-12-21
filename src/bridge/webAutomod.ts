@@ -7,7 +7,7 @@ import {
 import { configManager } from "../config/manager.js";
 import { getAutomodCatalog } from "../plugins/automod/catalog.js";
 import { getPluginSettings } from "../core/permissionRoles.js";
-import { scanIfDehoistChanged } from "../plugins/automod/functions/dehoist.js";
+import { scanIfNameSettingsChanged } from "../plugins/automod/functions/nameCleanup.js";
 import { testAutomodRules } from "../plugins/automod/functions/handlers.js";
 import { scoreAiText, type AiTextScore } from "../plugins/automod/functions/detectors/aiText/index.js";
 import {
@@ -81,12 +81,10 @@ export async function saveWebAutomod(
   userId: string,
   input: { enabled?: boolean; config?: unknown },
 ): Promise<WebAutomodPayload> {
-  // What dehoisting looked like before, so turning it on (or changing it) fixes existing members.
+  // What the name clean-ups looked like before, so turning one on (or changing it) fixes existing members.
   const beforeConfig = await configManager.getEffectiveConfig(guildId);
-  const beforeDehoist =
-    beforeConfig.plugins.automod?.enabled === true
-      ? parseAutomodConfig(getPluginSettings(beforeConfig, "automod")).dehoist
-      : undefined;
+  const beforeAutomod =
+    beforeConfig.plugins.automod?.enabled === true ? parseAutomodConfig(getPluginSettings(beforeConfig, "automod")) : undefined;
 
   if (input.config !== undefined) {
     const parsed = parseAutomodConfig(zAutomodConfig.parse(input.config));
@@ -110,10 +108,10 @@ export async function saveWebAutomod(
 
   const afterConfig = await configManager.getEffectiveConfig(guildId);
   if (afterConfig.plugins.automod?.enabled === true) {
-    scanIfDehoistChanged(
+    scanIfNameSettingsChanged(
       client.guilds.cache.get(guildId),
-      beforeDehoist,
-      parseAutomodConfig(getPluginSettings(afterConfig, "automod")).dehoist,
+      beforeAutomod,
+      parseAutomodConfig(getPluginSettings(afterConfig, "automod")),
     );
   }
 

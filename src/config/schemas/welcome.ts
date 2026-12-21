@@ -57,6 +57,9 @@ export const zWelcomeEmbedConfig = z.strictObject({
   fields: z.array(zWelcomeEmbedField).max(25).default([]).describe("Optional embed fields."),
 });
 
+/** Background images one card can rotate through: the first plus its extras. */
+export const MAX_CARD_IMAGES = 10;
+
 export const zWelcomeCardConfig = z.strictObject({
   enabled: z.boolean().default(false).describe("Generate and attach a welcome/leave image card."),
   background_type: z
@@ -69,6 +72,15 @@ export const zWelcomeCardConfig = z.strictObject({
     .max(512)
     .default("")
     .describe("Background image URL when type is url."),
+  background_extra_urls: z
+    .array(z.string().max(512))
+    .max(MAX_CARD_IMAGES - 1)
+    .default([])
+    .describe("More background image URLs. With any set, each card uses the next image instead of always the first."),
+  background_rotation: z
+    .enum(["cycle", "shuffle"])
+    .default("cycle")
+    .describe("cycle = go through the images in order, shuffle = random order with every image shown once per round."),
   background_asset_id: z
     .string()
     .max(128)

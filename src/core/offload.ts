@@ -24,7 +24,9 @@ const TASK_TIMEOUT_MS = 60_000;
 const ext = import.meta.url.endsWith(".ts") ? "ts" : "js";
 
 type Slot = { worker: Worker; pending: Map<number, Pending>; busy: number };
-const slots: Slot[] = [];
+type Pool = { size: number; idleMs: number; slots: Slot[]; idleTimer: NodeJS.Timeout | null };
+/** "queries" is the default pool. Heavy jobs that hold memory (image checks) name their own. */
+const pools = new Map<string, Pool>([["queries", { size: POOL_SIZE, idleMs: 0, slots: [], idleTimer: null }]]);
 let nextId = 1;
 let disabled = false;
 const counters = { onWorker: 0, fellBack: 0 };
@@ -34,7 +36,19 @@ export function offloadStats(): { onWorker: number; fellBack: number } {
   return { ...counters };
 }
 
-function spawn(): Slot | null {
+/** Stops a pool's workers once they've had nothing to do for a while, freeing what they hold. */
+function scheduleIdleStop(pool: Pool): void {
+  if (!pool.idleMs) return;
+  if (pool.idleTimer) clearTimeout(pool.idleTimer);
+  pool.idleTimer = setTimeout(() => {
+    pool.idleTimer = null;
+    if (pool.slots.some((slot) => slot.busy > 0)) return;
+    for (const slot of pool.slots.splice(0)) void slot.worker.terminate();
+  }, pool.idleMs);
+  pool.idleTimer.unref();
+}
+
+function spawn(pool: Pool): Slot | null {
   try {
     const worker = new Worker(new URL(`./offloadWorker.${ext}`, import.meta.url));
     const slot: Slot = { worker, pending: new Map(), busy: 0 };
@@ -50,8 +64,8 @@ function spawn(): Slot | null {
       for (const entry of slot.pending.values()) entry.reject(error);
       slot.pending.clear();
       slot.busy = 0;
-      const index = slots.indexOf(slot);
-      if (index !== -1) slots.splice(index, 1);
+      const index = pool.slots.indexOf(slot);
+      if (index !== -1) pool.slots.splice(index, 1);
     };
     worker.on("error", (error) => {
       log.warn(`worker error: ${error.message}`);
@@ -67,21 +81,33 @@ function spawn(): Slot | null {
   }
 }
 
-function pickSlot(): Slot | null {
+function pickSlot(pool: Pool): Slot | null {
   if (disabled) return null;
-  if (slots.length < POOL_SIZE) {
-    const created = spawn();
+  if (pool.slots.length < pool.size) {
+    const created = spawn(pool);
     if (created) {
-      slots.push(created);
+      pool.slots.push(created);
       return created;
     }
     return null;
   }
-  return slots.reduce((best, slot) => (slot.busy < best.busy ? slot : best));
+  return pool.slots.reduce((best, slot) => (slot.busy < best.busy ? slot : best));
 }
 
-function callWorker(modulePath: string, name: string, args: unknown[], timeoutMs = TASK_TIMEOUT_MS): Promise<unknown> {
-  const slot = pickSlot();
+function poolFor(options: OffloadOptions["pool"]): Pool {
+  const name = options?.name ?? "queries";
+  let pool = pools.get(name);
+  if (!pool) {
+    pool = { size: options?.size ?? 1, idleMs: options?.idleMs ?? 0, slots: [], idleTimer: null };
+    pools.set(name, pool);
+  }
+  return pool;
+}
+
+function callWorker(modulePath: string, name: string, args: unknown[], options: OffloadOptions = {}): Promise<unknown> {
+  const { timeoutMs = TASK_TIMEOUT_MS } = options;
+  const pool = poolFor(options.pool);
+  const slot = pickSlot(pool);
   if (!slot) return Promise.reject(new Error("no worker available"));
   const id = nextId++;
   return new Promise((resolve, reject) => {
@@ -89,15 +115,20 @@ function callWorker(modulePath: string, name: string, args: unknown[], timeoutMs
       if (slot.pending.delete(id)) {
         slot.busy--;
         reject(new Error(`${name} timed out on the worker`));
+        scheduleIdleStop(pool);
+        // A job that never ends would hold up everything behind it: start afresh for the next one.
+        if (options.stopOnTimeout) void slot.worker.terminate();
       }
     }, timeoutMs);
     slot.pending.set(id, {
       resolve: (value) => {
         clearTimeout(timer);
+        scheduleIdleStop(pool);
         resolve(value);
       },
       reject: (error) => {
         clearTimeout(timer);
+        scheduleIdleStop(pool);
         reject(error);
       },
     });
@@ -115,6 +146,10 @@ export type OffloadOptions = {
    * that would block the bot). Default true.
    */
   mainThreadFallback?: boolean;
+  /** Run on a separate set of workers, so slow jobs don't hold up database queries. */
+  pool?: { name: string; size: number; /** Stop the workers after this long without work (0 = keep). */ idleMs?: number };
+  /** Replace the worker when a call times out, in case it's stuck. */
+  stopOnTimeout?: boolean;
 };
 
 /**
@@ -131,7 +166,7 @@ export function offloaded<F extends (...args: any[]) => Promise<any>>(modulePath
       if (fallback) return impl(...args) as ReturnType<F>;
       return Promise.reject(new Error(`${name} needs a worker thread`)) as ReturnType<F>;
     }
-    return callWorker(modulePath, name, args, options.timeoutMs)
+    return callWorker(modulePath, name, args, options)
       .then((value) => {
         counters.onWorker++;
         return value;
@@ -149,6 +184,6 @@ export function offloaded<F extends (...args: any[]) => Promise<any>>(modulePath
 
 /** For shutdown and tests. */
 export async function stopOffloadWorkers(): Promise<void> {
-  const all = slots.splice(0);
+  const all = [...pools.values()].flatMap((pool) => pool.slots.splice(0));
   await Promise.all(all.map((slot) => slot.worker.terminate()));
 }

@@ -142,6 +142,9 @@ export function bucketFor(method: string, pathname: string): Bucket {
   if (method !== "GET" && /\/giveaways\/\d+\/(?:end|reroll)$/.test(pathname)) return "send";
   // First-run setup: "Create one for me" makes a channel or role in Discord.
   if (method === "POST" && /\/onboarding\/create$/.test(pathname)) return "send";
+  // Automod image checks: removing a listed image is a small write; adding or testing one decodes a picture.
+  if (method === "DELETE" && /\/automod\/images\/[\w-]+$/.test(pathname)) return "write";
+  if (method !== "GET" && /\/automod\/image-test$/.test(pathname)) return "upload";
   if (method !== "GET" && /\/(?:assets|images|evidence|uploads?|files|avatar|banner|brand-art)(?:\/|$)/.test(pathname)) return "upload";
   // Notifications: a test send posts in Discord; a source preview only reads (it has its own
   // per-user limiter in feeds.ts on top, since it fetches other sites).

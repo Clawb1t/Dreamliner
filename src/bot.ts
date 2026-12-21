@@ -40,6 +40,7 @@ import { handleHelpButton, handleHelpSelect, HELP_BUTTON_PREFIX } from "./plugin
 import { handleStatsInteraction, STATS_PREFIX } from "./plugins/stats/functions/ui/index.js";
 import { handleSearchInteraction, SEARCH_PREFIX } from "./plugins/utility/functions/searchUi.js";
 import { handleRoleButtonInteraction, ROLE_BUTTON_PREFIX } from "./plugins/role_buttons/index.js";
+import { IMAGE_ALERT_PREFIX, handleImageAlertButton } from "./plugins/automod/functions/images/alerts.js";
 import { GIVE_ALL_PREFIX, handleGiveAllButton } from "./plugins/roles/functions/giveAll.js";
 import { handleRolePanelButtonInteraction, ROLE_PANEL_PREFIX } from "./plugins/role_panels/index.js";
 import {
@@ -575,6 +576,10 @@ export async function createBot(configManager: ConfigManager, shardCount = 1): P
       }
       if (isHangarComponent(interaction.customId)) {
         const handled = await safeHandle(interaction, "Hangar button", () => handleHangarButton(interaction));
+        if (handled) return;
+      }
+      if (interaction.customId.startsWith(IMAGE_ALERT_PREFIX)) {
+        const handled = await safeHandle(interaction, "Image alert button", () => handleImageAlertButton(interaction));
         if (handled) return;
       }
       if (interaction.customId.startsWith(GIVE_ALL_PREFIX)) {

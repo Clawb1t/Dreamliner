@@ -5,6 +5,8 @@ export type AutomodHit = {
   ruleId: AutomodRuleId;
   reason: string;
   detail?: string;
+  /** The picture an image rule matched, for the staff alert. */
+  image?: { phash: string | null; source: import("../images/sources.js").ImageSource };
 };
 
 export type AutomodMessageContext = {
@@ -18,7 +20,10 @@ export type AutomodMessageContext = {
   cache?: {
     wordInput?: import("./wordMatch.js").WordMatchInput;
     packHits?: Map<readonly string[], string[]>;
+    images?: Promise<import("../images/scan.js").ScannedImage[]>;
   };
+  /** Uploads and stickers were already checked when the message was sent: only look at link previews. */
+  onlyLinkPreviews?: boolean;
 };
 
 export type AutomodJoinContext = {

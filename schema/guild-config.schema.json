@@ -2885,6 +2885,118 @@
                   "description": "Dehoisting: remove characters like ! and . from the start of names so nobody can hoist.",
                   "title": "Dehoist"
                 },
+                "dezalgo": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "Turn names covered in stacked marks (zalgo text) back into the normal letters underneath. Real accents and other languages are left alone. Turning it on also fixes members already in the server, a few at a time.",
+                      "title": "Enabled"
+                    },
+                    "plain_fonts": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "Also turn fancy letters into plain ones, e.g. 𝓑𝓸𝓫, Ⓑⓞⓑ or ʙᴏʙ become Bob.",
+                      "title": "Plain Fonts"
+                    },
+                    "fallback_name": {
+                      "type": "string",
+                      "maxLength": 32,
+                      "default": "Member",
+                      "description": "Name to use when nothing is left of a name (and their username doesn't work either).",
+                      "title": "Fallback Name"
+                    },
+                    "include_bots": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "Also rename bots.",
+                      "title": "Include Bots"
+                    },
+                    "ignored_roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "default": [],
+                      "description": "Roles that keep their names as they are (Automod's own ignored roles are skipped too).",
+                      "title": "Ignored Roles",
+                      "x-dreamliner": {
+                        "kind": "role",
+                        "setup": "Enable Developer Mode in Discord, then right-click the role → Copy Role ID."
+                      }
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": {},
+                  "description": "Dezalgo: turn zalgo names back into normal text.",
+                  "title": "Dezalgo"
+                },
+                "image_scanning": {
+                  "type": "object",
+                  "properties": {
+                    "scan_stickers": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "Also check stickers.",
+                      "title": "Scan Stickers"
+                    },
+                    "scan_links": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "Also check the pictures Discord shows for links (GIFs and link previews).",
+                      "title": "Scan Links"
+                    },
+                    "scan_avatars": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "Also check the profile picture of everyone who joins.",
+                      "title": "Scan Avatars"
+                    },
+                    "avatar_action": {
+                      "type": "string",
+                      "enum": [
+                        "alert",
+                        "mute",
+                        "kick",
+                        "ban"
+                      ],
+                      "default": "alert",
+                      "description": "What to do when a joining member's profile picture is caught. alert: only log it and alert staff. mute: time them out.",
+                      "title": "Avatar Action"
+                    },
+                    "avatar_timeout_minutes": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 40320,
+                      "default": 60,
+                      "description": "How long the timeout lasts when avatar_action is mute.",
+                      "title": "Avatar Timeout Minutes"
+                    },
+                    "alert_channel_id": {
+                      "type": "string",
+                      "description": "Channel for staff alerts when an image check finds something. Leave empty for no alerts (hits still go to the Automod log). Paste a Discord channel ID (Developer Mode → right-click channel → Copy Channel ID).",
+                      "title": "Alert Channel Id",
+                      "x-dreamliner": {
+                        "kind": "channel",
+                        "setup": "Enable Developer Mode in Discord (User Settings → Advanced), then right-click the channel → Copy Channel ID."
+                      }
+                    },
+                    "alert_role_id": {
+                      "type": "string",
+                      "description": "Role to ping on a staff alert.",
+                      "title": "Alert Role Id",
+                      "x-dreamliner": {
+                        "kind": "role",
+                        "setup": "Enable Developer Mode in Discord, then right-click the role → Copy Role ID."
+                      }
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": {},
+                  "description": "Settings shared by every image check: what gets looked at, and where staff are alerted.",
+                  "title": "Image Scanning"
+                },
                 "escalation_bridge": {
                   "type": "object",
                   "properties": {
@@ -2945,6 +3057,20 @@
                   "fallback_name": "Dehoisted",
                   "include_bots": false,
                   "ignored_roles": []
+                },
+                "dezalgo": {
+                  "enabled": false,
+                  "plain_fonts": false,
+                  "fallback_name": "Member",
+                  "include_bots": false,
+                  "ignored_roles": []
+                },
+                "image_scanning": {
+                  "scan_stickers": true,
+                  "scan_links": true,
+                  "scan_avatars": false,
+                  "avatar_action": "alert",
+                  "avatar_timeout_minutes": 60
                 },
                 "escalation_bridge": {
                   "feed_real_escalation": false,
@@ -6417,6 +6543,27 @@
                           "description": "Background image URL when type is url.",
                           "title": "Background Url"
                         },
+                        "background_extra_urls": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "maxItems": 9,
+                          "default": [],
+                          "description": "More background image URLs. With any set, each card uses the next image instead of always the first.",
+                          "title": "Background Extra Urls"
+                        },
+                        "background_rotation": {
+                          "type": "string",
+                          "enum": [
+                            "cycle",
+                            "shuffle"
+                          ],
+                          "default": "cycle",
+                          "description": "cycle = go through the images in order, shuffle = random order with every image shown once per round.",
+                          "title": "Background Rotation"
+                        },
                         "background_asset_id": {
                           "type": "string",
                           "maxLength": 128,
@@ -6847,6 +6994,27 @@
                           "description": "Background image URL when type is url.",
                           "title": "Background Url"
                         },
+                        "background_extra_urls": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "maxItems": 9,
+                          "default": [],
+                          "description": "More background image URLs. With any set, each card uses the next image instead of always the first.",
+                          "title": "Background Extra Urls"
+                        },
+                        "background_rotation": {
+                          "type": "string",
+                          "enum": [
+                            "cycle",
+                            "shuffle"
+                          ],
+                          "default": "cycle",
+                          "description": "cycle = go through the images in order, shuffle = random order with every image shown once per round.",
+                          "title": "Background Rotation"
+                        },
                         "background_asset_id": {
                           "type": "string",
                           "maxLength": 128,
@@ -7264,6 +7432,27 @@
                           "default": "",
                           "description": "Background image URL when type is url.",
                           "title": "Background Url"
+                        },
+                        "background_extra_urls": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "maxItems": 9,
+                          "default": [],
+                          "description": "More background image URLs. With any set, each card uses the next image instead of always the first.",
+                          "title": "Background Extra Urls"
+                        },
+                        "background_rotation": {
+                          "type": "string",
+                          "enum": [
+                            "cycle",
+                            "shuffle"
+                          ],
+                          "default": "cycle",
+                          "description": "cycle = go through the images in order, shuffle = random order with every image shown once per round.",
+                          "title": "Background Rotation"
                         },
                         "background_asset_id": {
                           "type": "string",
@@ -7749,6 +7938,27 @@
                               "description": "Background image URL when type is url.",
                               "title": "Background Url"
                             },
+                            "background_extra_urls": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 512
+                              },
+                              "maxItems": 9,
+                              "default": [],
+                              "description": "More background image URLs. With any set, each card uses the next image instead of always the first.",
+                              "title": "Background Extra Urls"
+                            },
+                            "background_rotation": {
+                              "type": "string",
+                              "enum": [
+                                "cycle",
+                                "shuffle"
+                              ],
+                              "default": "cycle",
+                              "description": "cycle = go through the images in order, shuffle = random order with every image shown once per round.",
+                              "title": "Background Rotation"
+                            },
                             "background_asset_id": {
                               "type": "string",
                               "maxLength": 128,
@@ -8192,6 +8402,27 @@
                           "default": "",
                           "description": "Background image URL when type is url.",
                           "title": "Background Url"
+                        },
+                        "background_extra_urls": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "maxItems": 9,
+                          "default": [],
+                          "description": "More background image URLs. With any set, each card uses the next image instead of always the first.",
+                          "title": "Background Extra Urls"
+                        },
+                        "background_rotation": {
+                          "type": "string",
+                          "enum": [
+                            "cycle",
+                            "shuffle"
+                          ],
+                          "default": "cycle",
+                          "description": "cycle = go through the images in order, shuffle = random order with every image shown once per round.",
+                          "title": "Background Rotation"
                         },
                         "background_asset_id": {
                           "type": "string",
@@ -8647,6 +8878,27 @@
                                     "description": "Background image URL when type is url.",
                                     "title": "Background Url"
                                   },
+                                  "background_extra_urls": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 512
+                                    },
+                                    "maxItems": 9,
+                                    "default": [],
+                                    "description": "More background image URLs. With any set, each card uses the next image instead of always the first.",
+                                    "title": "Background Extra Urls"
+                                  },
+                                  "background_rotation": {
+                                    "type": "string",
+                                    "enum": [
+                                      "cycle",
+                                      "shuffle"
+                                    ],
+                                    "default": "cycle",
+                                    "description": "cycle = go through the images in order, shuffle = random order with every image shown once per round.",
+                                    "title": "Background Rotation"
+                                  },
                                   "background_asset_id": {
                                     "type": "string",
                                     "maxLength": 128,
@@ -8889,6 +9141,8 @@
                     "background_type": "color",
                     "background_color": 1974050,
                     "background_url": "",
+                    "background_extra_urls": [],
+                    "background_rotation": "cycle",
                     "background_asset_id": "",
                     "avatar_layout": "left",
                     "text_layout": "beside",
@@ -8938,6 +9192,8 @@
                     "background_type": "color",
                     "background_color": 1974050,
                     "background_url": "",
+                    "background_extra_urls": [],
+                    "background_rotation": "cycle",
                     "background_asset_id": "",
                     "avatar_layout": "left",
                     "text_layout": "beside",
@@ -8987,6 +9243,8 @@
                     "background_type": "color",
                     "background_color": 1974050,
                     "background_url": "",
+                    "background_extra_urls": [],
+                    "background_rotation": "cycle",
                     "background_asset_id": "",
                     "avatar_layout": "left",
                     "text_layout": "beside",
@@ -9047,6 +9305,8 @@
                       "background_type": "color",
                       "background_color": 1974050,
                       "background_url": "",
+                      "background_extra_urls": [],
+                      "background_rotation": "cycle",
                       "background_asset_id": "",
                       "avatar_layout": "left",
                       "text_layout": "beside",
@@ -9098,6 +9358,8 @@
                     "background_type": "color",
                     "background_color": 1974050,
                     "background_url": "",
+                    "background_extra_urls": [],
+                    "background_rotation": "cycle",
                     "background_asset_id": "",
                     "avatar_layout": "left",
                     "text_layout": "beside",
@@ -15157,6 +15419,27 @@
                                 "description": "Background image URL when type is url.",
                                 "title": "Background Url"
                               },
+                              "background_extra_urls": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 512
+                                },
+                                "maxItems": 9,
+                                "default": [],
+                                "description": "More background image URLs. With any set, each card uses the next image instead of always the first.",
+                                "title": "Background Extra Urls"
+                              },
+                              "background_rotation": {
+                                "type": "string",
+                                "enum": [
+                                  "cycle",
+                                  "shuffle"
+                                ],
+                                "default": "cycle",
+                                "description": "cycle = go through the images in order, shuffle = random order with every image shown once per round.",
+                                "title": "Background Rotation"
+                              },
                               "background_asset_id": {
                                 "type": "string",
                                 "maxLength": 128,
@@ -15607,6 +15890,27 @@
                           "description": "Background image URL when type is url.",
                           "title": "Background Url"
                         },
+                        "background_extra_urls": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "maxItems": 9,
+                          "default": [],
+                          "description": "More background image URLs. With any set, each card uses the next image instead of always the first.",
+                          "title": "Background Extra Urls"
+                        },
+                        "background_rotation": {
+                          "type": "string",
+                          "enum": [
+                            "cycle",
+                            "shuffle"
+                          ],
+                          "default": "cycle",
+                          "description": "cycle = go through the images in order, shuffle = random order with every image shown once per round.",
+                          "title": "Background Rotation"
+                        },
                         "background_asset_id": {
                           "type": "string",
                           "maxLength": 128,
@@ -15932,6 +16236,8 @@
                     "background_type": "color",
                     "background_color": 1974050,
                     "background_url": "",
+                    "background_extra_urls": [],
+                    "background_rotation": "cycle",
                     "background_asset_id": "",
                     "avatar_layout": "left",
                     "text_layout": "beside",
@@ -16340,6 +16646,27 @@
                               "default": "",
                               "description": "Background image URL when type is url.",
                               "title": "Background Url"
+                            },
+                            "background_extra_urls": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 512
+                              },
+                              "maxItems": 9,
+                              "default": [],
+                              "description": "More background image URLs. With any set, each card uses the next image instead of always the first.",
+                              "title": "Background Extra Urls"
+                            },
+                            "background_rotation": {
+                              "type": "string",
+                              "enum": [
+                                "cycle",
+                                "shuffle"
+                              ],
+                              "default": "cycle",
+                              "description": "cycle = go through the images in order, shuffle = random order with every image shown once per round.",
+                              "title": "Background Rotation"
                             },
                             "background_asset_id": {
                               "type": "string",
@@ -16755,6 +17082,27 @@
                               "default": "",
                               "description": "Background image URL when type is url.",
                               "title": "Background Url"
+                            },
+                            "background_extra_urls": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 512
+                              },
+                              "maxItems": 9,
+                              "default": [],
+                              "description": "More background image URLs. With any set, each card uses the next image instead of always the first.",
+                              "title": "Background Extra Urls"
+                            },
+                            "background_rotation": {
+                              "type": "string",
+                              "enum": [
+                                "cycle",
+                                "shuffle"
+                              ],
+                              "default": "cycle",
+                              "description": "cycle = go through the images in order, shuffle = random order with every image shown once per round.",
+                              "title": "Background Rotation"
                             },
                             "background_asset_id": {
                               "type": "string",
@@ -17198,6 +17546,27 @@
                               "description": "Background image URL when type is url.",
                               "title": "Background Url"
                             },
+                            "background_extra_urls": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 512
+                              },
+                              "maxItems": 9,
+                              "default": [],
+                              "description": "More background image URLs. With any set, each card uses the next image instead of always the first.",
+                              "title": "Background Extra Urls"
+                            },
+                            "background_rotation": {
+                              "type": "string",
+                              "enum": [
+                                "cycle",
+                                "shuffle"
+                              ],
+                              "default": "cycle",
+                              "description": "cycle = go through the images in order, shuffle = random order with every image shown once per round.",
+                              "title": "Background Rotation"
+                            },
                             "background_asset_id": {
                               "type": "string",
                               "maxLength": 128,
@@ -17594,6 +17963,8 @@
                       "background_type": "color",
                       "background_color": 1974050,
                       "background_url": "",
+                      "background_extra_urls": [],
+                      "background_rotation": "cycle",
                       "background_asset_id": "",
                       "avatar_layout": "left",
                       "text_layout": "beside",
@@ -17642,6 +18013,8 @@
                       "background_type": "color",
                       "background_color": 1974050,
                       "background_url": "",
+                      "background_extra_urls": [],
+                      "background_rotation": "cycle",
                       "background_asset_id": "",
                       "avatar_layout": "left",
                       "text_layout": "beside",
@@ -17694,6 +18067,8 @@
                       "background_type": "color",
                       "background_color": 1974050,
                       "background_url": "",
+                      "background_extra_urls": [],
+                      "background_rotation": "cycle",
                       "background_asset_id": "",
                       "avatar_layout": "left",
                       "text_layout": "beside",
@@ -19283,6 +19658,27 @@
                           "description": "Background image URL when type is url.",
                           "title": "Background Url"
                         },
+                        "background_extra_urls": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "maxItems": 9,
+                          "default": [],
+                          "description": "More background image URLs. With any set, each card uses the next image instead of always the first.",
+                          "title": "Background Extra Urls"
+                        },
+                        "background_rotation": {
+                          "type": "string",
+                          "enum": [
+                            "cycle",
+                            "shuffle"
+                          ],
+                          "default": "cycle",
+                          "description": "cycle = go through the images in order, shuffle = random order with every image shown once per round.",
+                          "title": "Background Rotation"
+                        },
                         "background_asset_id": {
                           "type": "string",
                           "maxLength": 128,
@@ -19852,6 +20248,27 @@
                           "description": "Background image URL when type is url.",
                           "title": "Background Url"
                         },
+                        "background_extra_urls": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "maxItems": 9,
+                          "default": [],
+                          "description": "More background image URLs. With any set, each card uses the next image instead of always the first.",
+                          "title": "Background Extra Urls"
+                        },
+                        "background_rotation": {
+                          "type": "string",
+                          "enum": [
+                            "cycle",
+                            "shuffle"
+                          ],
+                          "default": "cycle",
+                          "description": "cycle = go through the images in order, shuffle = random order with every image shown once per round.",
+                          "title": "Background Rotation"
+                        },
                         "background_asset_id": {
                           "type": "string",
                           "maxLength": 128,
@@ -20214,6 +20631,8 @@
                     "background_type": "color",
                     "background_color": 1974050,
                     "background_url": "",
+                    "background_extra_urls": [],
+                    "background_rotation": "cycle",
                     "background_asset_id": "",
                     "avatar_layout": "left",
                     "text_layout": "beside",
@@ -20279,6 +20698,8 @@
                     "background_type": "color",
                     "background_color": 1974050,
                     "background_url": "",
+                    "background_extra_urls": [],
+                    "background_rotation": "cycle",
                     "background_asset_id": "",
                     "avatar_layout": "left",
                     "text_layout": "beside",

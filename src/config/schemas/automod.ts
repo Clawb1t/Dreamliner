@@ -24,8 +24,14 @@ export const AUTOMOD_RULE_IDS = [
   "zalgo",
   "ai_text",
   "image_scan",
+  "image_nudity",
+  "image_qr",
+  "image_blocked",
   "raid",
 ] as const;
+
+/** Rules that look at pictures, in the order they run. The shared look is in functions/images/. */
+export const IMAGE_RULE_IDS = ["image_blocked", "image_scan", "image_qr", "image_nudity"] as const;
 
 export type AutomodRuleId = (typeof AUTOMOD_RULE_IDS)[number];
 
@@ -206,6 +212,40 @@ export const zAutomodDehoistConfig = z.strictObject({
     .describe("Roles that keep their names as they are (Automod's own ignored roles are skipped too)."),
 });
 
+export const zAutomodDezalgoConfig = z.strictObject({
+  enabled: z
+    .boolean()
+    .default(false)
+    .describe("Turn names covered in stacked marks (zalgo text) back into the normal letters underneath. Real accents and other languages are left alone. Turning it on also fixes members already in the server, a few at a time."),
+  plain_fonts: z
+    .boolean()
+    .default(false)
+    .describe("Also turn fancy letters into plain ones, e.g. 𝓑𝓸𝓫, Ⓑⓞⓑ or ʙᴏʙ become Bob."),
+  fallback_name: z
+    .string()
+    .max(32)
+    .default("Member")
+    .describe("Name to use when nothing is left of a name (and their username doesn't work either)."),
+  include_bots: z.boolean().default(false).describe("Also rename bots."),
+  ignored_roles: z
+    .array(z.string())
+    .default([])
+    .describe("Roles that keep their names as they are (Automod's own ignored roles are skipped too)."),
+});
+
+export const zAutomodImageScanningConfig = z.strictObject({
+  scan_stickers: z.boolean().default(true).describe("Also check stickers."),
+  scan_links: z.boolean().default(true).describe("Also check the pictures Discord shows for links (GIFs and link previews)."),
+  scan_avatars: z.boolean().default(false).describe("Also check the profile picture of everyone who joins."),
+  avatar_action: z
+    .enum(["alert", "mute", "kick", "ban"])
+    .default("alert")
+    .describe("What to do when a joining member's profile picture is caught. alert: only log it and alert staff. mute: time them out."),
+  avatar_timeout_minutes: z.number().int().min(1).max(40_320).default(60).describe("How long the timeout lasts when avatar_action is mute."),
+  alert_channel_id: channelId("Channel for staff alerts when an image check finds something. Leave empty for no alerts (hits still go to the Automod log)."),
+  alert_role_id: z.string().optional().describe("Role to ping on a staff alert."),
+});
+
 export const zAutomodConfig = z.strictObject({
   presets_applied: z
     .enum(AUTOMOD_PRESETS)
@@ -232,6 +272,8 @@ export const zAutomodConfig = z.strictObject({
   migrations: zAutomodMigrations.default({}).describe("Internal one-time migration flags."),
   native: zAutomodNativeConfig.default({}).describe("Discord native AutoMod sync settings."),
   dehoist: zAutomodDehoistConfig.default({}).describe("Dehoisting: remove characters like ! and . from the start of names so nobody can hoist."),
+  dezalgo: zAutomodDezalgoConfig.default({}).describe("Dezalgo: turn zalgo names back into normal text."),
+  image_scanning: zAutomodImageScanningConfig.default({}).describe("Settings shared by every image check: what gets looked at, and where staff are alerted."),
   escalation_bridge: z
     .strictObject({
       feed_real_escalation: z
@@ -265,4 +307,6 @@ export type AutomodFilterEntry = z.infer<typeof zAutomodFilterEntry>;
 export type AutomodRuleConfig = z.infer<typeof zAutomodRuleConfig>;
 export type AutomodNativeConfig = z.infer<typeof zAutomodNativeConfig>;
 export type AutomodDehoistConfig = z.infer<typeof zAutomodDehoistConfig>;
+export type AutomodDezalgoConfig = z.infer<typeof zAutomodDezalgoConfig>;
+export type AutomodImageScanningConfig = z.infer<typeof zAutomodImageScanningConfig>;
 export type AutomodConfig = z.infer<typeof zAutomodConfig>;

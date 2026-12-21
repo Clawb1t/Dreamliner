@@ -1,5 +1,6 @@
 import {
   AUTOMOD_RULE_IDS,
+  IMAGE_RULE_IDS,
   type AutomodConfig,
   type AutomodPresetName,
   type AutomodRuleConfig,
@@ -158,6 +159,8 @@ export function applyPresetToConfig(config: AutomodConfig, preset: AutomodPreset
             : [],
         },
       },
+      // Presets don't cover image scanning, so whatever is set up there stays.
+      ...Object.fromEntries(IMAGE_RULE_IDS.flatMap((id) => (config.rules[id] ? [[id, config.rules[id]]] : []))),
     },
   };
 }

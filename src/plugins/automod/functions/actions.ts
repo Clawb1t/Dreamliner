@@ -81,11 +81,15 @@ export async function applyAutomodHit(options: {
   member?: GuildMember | null;
   user: User;
   guildId: string;
-}): Promise<void> {
+}): Promise<{ action: string; deleted: boolean } | null> {
   const { client, guildConfig, config, hit, hitCount, rule, message, user, guildId } = options;
   const member = options.member ?? message?.member ?? null;
   const guild = message?.guild ?? member?.guild ?? null;
-  if (!guild) return;
+  if (!guild) return null;
+
+  // Logs and cases normally show the member's profile picture. Not when that picture is what was caught.
+  const shownUser: User =
+    hit.image?.source === "avatar" ? Object.create(user, { displayAvatarURL: { value: () => user.defaultAvatarURL } }) : user;
 
   const pointsPerHit = Math.max(1, rule.points ?? 1);
   let score = hitCount * pointsPerHit;
@@ -123,8 +127,12 @@ export async function applyAutomodHit(options: {
     Boolean(message) &&
     (rule.delete_message || ladderActions.some((a) => a.type === "delete"));
 
+  let deleted = false;
   if (shouldDelete && message?.deletable) {
-    await message.delete().catch(() => null);
+    deleted = await message.delete().then(
+      () => true,
+      () => false,
+    );
   }
 
   const infractionConfig = getPluginSettings(guildConfig, "infractions") as InfractionConfig;
@@ -167,7 +175,7 @@ export async function applyAutomodHit(options: {
         active: false,
         metadata,
       });
-      await postCaseLog(client, guildConfig, infractionConfig, record, user, client.user).catch(() => null);
+      await postCaseLog(client, guildConfig, infractionConfig, record, shownUser, client.user).catch(() => null);
       hadRealCase = true;
       createdTypes.push(record.type);
       actionLabels.push(`note #${record.id}`);
@@ -184,7 +192,7 @@ export async function applyAutomodHit(options: {
         active: true,
         metadata,
       });
-      await postCaseLog(client, guildConfig, infractionConfig, record, user, client.user).catch(() => null);
+      await postCaseLog(client, guildConfig, infractionConfig, record, shownUser, client.user).catch(() => null);
       if (notify) {
         await user
           .send(
@@ -216,7 +224,7 @@ export async function applyAutomodHit(options: {
         expiresAt: durationMs > 0 ? new Date(Date.now() + durationMs) : null,
         metadata,
       });
-      await postCaseLog(client, guildConfig, infractionConfig, record, user, client.user, {
+      await postCaseLog(client, guildConfig, infractionConfig, record, shownUser, client.user, {
         durationLabel: `${Math.round(durationMs / 60_000)}m`,
       }).catch(() => null);
       if (notify) {
@@ -246,7 +254,7 @@ export async function applyAutomodHit(options: {
         active: false,
         metadata,
       });
-      await postCaseLog(client, guildConfig, infractionConfig, record, user, client.user).catch(() => null);
+      await postCaseLog(client, guildConfig, infractionConfig, record, shownUser, client.user).catch(() => null);
       if (notify) {
         await user
           .send(
@@ -278,7 +286,7 @@ export async function applyAutomodHit(options: {
         active: false,
         metadata,
       });
-      await postCaseLog(client, guildConfig, infractionConfig, record, user, client.user).catch(() => null);
+      await postCaseLog(client, guildConfig, infractionConfig, record, shownUser, client.user).catch(() => null);
       hadRealCase = true;
       createdTypes.push(record.type);
       actionLabels.push(`softban #${record.id}`);
@@ -311,7 +319,7 @@ export async function applyAutomodHit(options: {
         expiresAt: durationMs > 0 ? new Date(Date.now() + durationMs) : null,
         metadata,
       });
-      await postCaseLog(client, guildConfig, infractionConfig, record, user, client.user, {
+      await postCaseLog(client, guildConfig, infractionConfig, record, shownUser, client.user, {
         durationLabel: durationMs > 0 ? `${Math.round(durationMs / 3_600_000)}h` : null,
       }).catch(() => null);
       hadRealCase = true;
@@ -331,7 +339,7 @@ export async function applyAutomodHit(options: {
       active: false,
       metadata: silentMetadata,
     });
-    await postCaseLog(client, guildConfig, infractionConfig, record, user, client.user).catch(() => null);
+    await postCaseLog(client, guildConfig, infractionConfig, record, shownUser, client.user).catch(() => null);
     createdTypes.push(record.type);
     actionLabels.push(`note #${record.id}`);
   }
@@ -357,7 +365,7 @@ export async function applyAutomodHit(options: {
       user: {
         id: user.id,
         name: user.username,
-        avatarUrl: user.displayAvatarURL({ size: 128 }),
+        avatarUrl: shownUser.displayAvatarURL({ size: 128 }),
       },
       channel: message ? channelRef(message) : { id: guild.id, name: guild.name },
       reason: `${reason} → ${actionSummary}`,
@@ -373,4 +381,9 @@ export async function applyAutomodHit(options: {
       caseLogOverride: config.log_channel_id,
     },
   );
+
+  // In plain words, for staff alerts.
+  const done = [...(deleted ? ["deleted the message"] : []), ...actionLabels.filter((label) => label !== "log")];
+  const nothing = shouldDelete ? "tried to delete the message, but couldn't" : "nothing, just reported it";
+  return { action: done.length ? done.join(", ") : nothing, deleted };
 }

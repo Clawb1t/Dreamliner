@@ -4,11 +4,11 @@ import {
   listScamImageHashes,
   rankScamImageHashDistances,
   removeScamImageHash,
+  scamImagePrints,
   ScamImageHashError,
   type ScamImageHashEntry,
   type ScamImageHashMatch,
 } from "../plugins/automod/functions/scamImageHashes.js";
-import { computeDHash } from "../plugins/automod/functions/imageHash.js";
 
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 
@@ -79,14 +79,9 @@ export async function testWebScamImageHash(input: {
   imageUrl?: string;
 }): Promise<ScamImageHashTestResult> {
   const buffer = await resolveImageBuffer(input);
-  let phash: string;
-  try {
-    phash = await computeDHash(buffer);
-  } catch {
-    throw new ScamImageHashError("Could not read that as an image.");
-  }
-  const matches = await rankScamImageHashDistances(phash);
-  return { phash, matches };
+  const prints = await scamImagePrints(buffer);
+  const matches = await rankScamImageHashDistances(prints);
+  return { phash: prints.dhash ?? "", matches };
 }
 
 export { ScamImageHashError };

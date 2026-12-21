@@ -4181,7 +4181,9 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         const aviaDiagnosticsMatch = req.method === "GET" ? /^\/bridge\/guilds\/(\d+)\/avia\/diagnostics$/.exec(url.pathname) : null;
         const automodNativeSyncMatch = /^\/bridge\/guilds\/(\d+)\/automod\/native-sync$/.exec(url.pathname);
         const automodMatch = /^\/bridge\/guilds\/(\d+)\/automod$/.exec(url.pathname);
-        const automodDehoistMatch = /^\/bridge\/guilds\/(\d+)\/automod\/dehoist$/.exec(url.pathname);
+        // /dehoist is what the site called it before Name Protection.
+        const automodNamesMatch = /^\/bridge\/guilds\/(\d+)\/automod\/(?:names|dehoist)$/.exec(url.pathname);
+        const automodImagesMatch = /^\/bridge\/guilds\/(\d+)\/automod\/(?:images(?:\/([\w-]+))?|(image-test))$/.exec(url.pathname);
         const impersonationTestMatch = /^\/bridge\/guilds\/(\d+)\/impersonation\/test$/.exec(url.pathname);
         const impersonationHistoryMatch = /^\/bridge\/guilds\/(\d+)\/impersonation\/history\/(\d+)$/.exec(
           url.pathname,
@@ -4330,7 +4332,8 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           !aviaDiagnosticsMatch &&
           !automodNativeSyncMatch &&
           !automodMatch &&
-          !automodDehoistMatch &&
+          !automodNamesMatch &&
+          !automodImagesMatch &&
           !impersonationTestMatch &&
           !impersonationHistoryMatch &&
           !impersonationAlertsMatch &&
@@ -4474,7 +4477,8 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           aviaDiagnosticsMatch?.[1] ??
           automodNativeSyncMatch?.[1] ??
           automodMatch?.[1] ??
-          automodDehoistMatch?.[1] ??
+          automodNamesMatch?.[1] ??
+          automodImagesMatch?.[1] ??
           impersonationTestMatch?.[1] ??
           impersonationHistoryMatch?.[1] ??
           impersonationAlertsMatch?.[1] ??
@@ -4576,8 +4580,8 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
-        if (automodDehoistMatch) {
-          // GET: the latest scan's progress. POST: start dehoisting everyone already in the server.
+        if (automodNamesMatch) {
+          // GET: the latest scan's progress. POST: start renaming everyone already in the server.
           let userId = url.searchParams.get("userId")?.trim();
           if (req.method === "POST") {
             try {
@@ -4598,23 +4602,76 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             sendJson(res, 403, { error: "Missing Manage Server permission." });
             return;
           }
-          const { getDehoistScanStatus, startDehoistScan } = await import("../plugins/automod/functions/dehoist.js");
+          const { getNameScanStatus, startNameScan } = await import("../plugins/automod/functions/nameCleanup.js");
           if (req.method === "GET") {
-            sendJson(res, 200, { status: getDehoistScanStatus(guildId) });
+            sendJson(res, 200, { status: getNameScanStatus(guildId) });
             return;
           }
-          const started = await startDehoistScan(guild);
+          const started = await startNameScan(guild);
           if (!started.ok) {
             sendJson(res, 409, { error: started.error });
             return;
           }
           trackDashboardAction(client, guildId, userId, {
             eventType: "dashboard_automod",
-            title: "Dehoist started",
-            summary: "Dreamliner started renaming members whose names hoist them.",
+            title: "Name Protection run started",
+            summary: "Dreamliner started fixing the names of current members.",
             details: [],
           });
           sendJson(res, 200, { status: started.status });
+          return;
+        }
+
+        if (automodImagesMatch) {
+          // /images: this server's blocked and allowed pictures. /image-test: what each check makes of a picture.
+          const [, , imageId, isTest] = automodImagesMatch;
+          let body: { userId?: unknown; imageBase64?: unknown; label?: unknown; kind?: unknown } = {};
+          if (req.method === "POST") {
+            try {
+              body = JSON.parse(await readBody(req)) as typeof body;
+            } catch {
+              sendJson(res, 400, { error: "Invalid JSON body" });
+              return;
+            }
+          }
+          const userId = (typeof body.userId === "string" ? body.userId : url.searchParams.get("userId"))?.trim();
+          if (!userId) {
+            sendJson(res, 400, { error: "userId is required" });
+            return;
+          }
+          if (!(await memberCanManage(guild, userId))) {
+            sendJson(res, 403, { error: "Missing Manage Server permission." });
+            return;
+          }
+          const images = await import("./webAutomodImages.js");
+          const track = (title: string, summary: string) =>
+            trackDashboardAction(client, guildId, userId, { eventType: "dashboard_automod", title, summary, details: [] });
+          try {
+            if (isTest && req.method === "POST") {
+              sendJson(res, 200, await images.testWebAutomodImage(guildId, body.imageBase64));
+              return;
+            }
+            if (!isTest && !imageId && (req.method === "GET" || req.method === "POST")) {
+              if (req.method === "POST") {
+                const added = await images.addWebAutomodImage(guildId, userId, body);
+                const list = added.kind === "block" ? "blocked" : "allowed";
+                track(added.kind === "block" ? "Image blocked" : "Image allowed", `${added.label || "An image"} was added to this server's ${list} images.`);
+              }
+              sendJson(res, 200, images.listWebAutomodImages(guildId));
+              return;
+            }
+            if (imageId && req.method === "DELETE") {
+              if (images.removeWebAutomodImage(guildId, imageId)) {
+                track("Image removed from a list", "An image was removed from this server's blocked and allowed images.");
+              }
+              sendJson(res, 200, images.listWebAutomodImages(guildId));
+              return;
+            }
+            sendJson(res, 405, { error: "Method not allowed" });
+          } catch (error) {
+            if (!(error instanceof images.GuildImageError)) throw error;
+            sendJson(res, 400, { error: error.message });
+          }
           return;
         }
 

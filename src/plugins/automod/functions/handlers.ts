@@ -1,5 +1,5 @@
 import type { GuildMember, Message } from "discord.js";
-import type { AutomodConfig, AutomodRuleConfig } from "../../../config/schemas/automod.js";
+import { IMAGE_RULE_IDS, type AutomodConfig, type AutomodLadderAction, type AutomodRuleId } from "../../../config/schemas/automod.js";
 import { configManager } from "../../../config/manager.js";
 import { getPluginSettings } from "../../../core/permissionRoles.js";
 import { buildRaidDetectedLog } from "../../../core/logging/format.js";
@@ -15,28 +15,21 @@ import { mergeCensorDbRulesIntoConfig, parseAutomodConfig } from "./migrate.js";
 import { countAutomodHits, recordAutomodHit } from "./strikes.js";
 import { RAID_SIGNAL_WEIGHT, weightForAutomodRule } from "../../incident_response/functions/weights.js";
 import { getLogger } from "../../../core/logger.js";
-import { channelInList, type ChannelScopeSource } from "../../../core/channelMatch.js";
+import { isIgnored, isRuleIgnored } from "./ignores.js";
+import { sendImageAlert } from "./images/alerts.js";
+import { detectAvatar } from "./detectors/images.js";
 const log = getLogger("automod");
 
-/** Ignored channels may hold category ids too: a channel in an ignored category is ignored. */
-export function isIgnored(
-  member: GuildMember | null,
-  config: Pick<AutomodConfig, "ignored_channels" | "ignored_roles">,
-  channel?: ChannelScopeSource | null,
-): boolean {
-  if (channel && channelInList(config.ignored_channels, channel)) return true;
-  if (!member) return false;
-  return config.ignored_roles.some((roleId) => member.roles.cache.has(roleId));
-}
+const isImageRule = (ruleId: AutomodRuleId) => (IMAGE_RULE_IDS as readonly string[]).includes(ruleId);
 
-export function isRuleIgnored(
-  member: GuildMember | null,
-  rule: Pick<AutomodRuleConfig, "ignored_channels" | "ignored_roles">,
-  channel?: ChannelScopeSource | null,
-): boolean {
-  if (channel && channelInList(rule.ignored_channels, channel)) return true;
-  if (!member) return false;
-  return (rule.ignored_roles ?? []).some((roleId) => member.roles.cache.has(roleId));
+/** Image rules already acted on per message, so an edit or a late link preview doesn't count the same picture twice. */
+const actedOnImages = new Set<string>();
+function firstImageHit(messageId: string, ruleId: AutomodRuleId): boolean {
+  const key = `${messageId}:${ruleId}`;
+  if (actedOnImages.has(key)) return false;
+  actedOnImages.add(key);
+  if (actedOnImages.size > 2000) actedOnImages.delete(actedOnImages.values().next().value!);
+  return true;
 }
 
 type EffectiveGuildConfig = Awaited<ReturnType<typeof configManager.getEffectiveConfig>>;
@@ -75,7 +68,14 @@ async function loadAutomodConfig(
   return { guildConfig, config };
 }
 
-export async function handleAutomodMessage(message: Message): Promise<void> {
+export type MessageCheckOptions = {
+  /** Only run the image rules (nothing else about the message changed). */
+  imagesOnly?: boolean;
+  /** Only look at link previews: the uploads were checked when the message was sent. */
+  onlyLinkPreviews?: boolean;
+};
+
+export async function handleAutomodMessage(message: Message, options: MessageCheckOptions = {}): Promise<void> {
   if (!message.guild || message.author.bot) return;
 
   const loaded = await loadAutomodConfig(message.guild.id);
@@ -85,12 +85,13 @@ export async function handleAutomodMessage(message: Message): Promise<void> {
   if (isIgnored(message.member, config, message.channel)) return;
 
   const ctx = buildMessageContext(message, config);
-  const hit = await runMessageDetectors(ctx);
+  ctx.onlyLinkPreviews = options.onlyLinkPreviews;
+  const hit = await runMessageDetectors(ctx, options.imagesOnly ? IMAGE_RULE_IDS : undefined);
   if (!hit) return;
 
   const rule = config.rules[hit.ruleId];
   if (!rule) return;
-  if (isRuleIgnored(message.member, rule, message.channel)) return;
+  if (isImageRule(hit.ruleId) && !firstImageHit(message.id, hit.ruleId)) return;
 
   await recordAutomodHit({
     guildId: message.guild.id,
@@ -106,7 +107,7 @@ export async function handleAutomodMessage(message: Message): Promise<void> {
     windowMs: rule.strike_window_ms,
   });
 
-  await applyAutomodHit({
+  const outcome = await applyAutomodHit({
     client: message.client,
     guildConfig,
     config,
@@ -118,6 +119,9 @@ export async function handleAutomodMessage(message: Message): Promise<void> {
     user: message.author,
     guildId: message.guild.id,
   });
+  if (outcome && isImageRule(hit.ruleId)) {
+    await sendImageAlert({ guild: message.guild, user: message.author, message, config, rule, hit, outcome }).catch((error) => log.error("Image alert failed:", error));
+  }
 
   await reportIncidentSignal(message.client, message.guild.id, {
     source: "automod",
@@ -164,20 +168,25 @@ export async function handleAutomodMessageUpdate(
 ): Promise<void> {
   if (!newMessage.guild || newMessage.author?.bot) return;
   // Discord also fires updates for link-preview embeds, pins and flags. When the old text is
-  // known and the new text is unchanged there is nothing new to scan (a partial old message
-  // with no cached content still falls through and is checked as before).
+  // known and the new text is unchanged there is nothing new to read (a partial old message with
+  // no cached content still falls through and is checked as before), but a link's picture may have
+  // just arrived for the image rules.
   if (
     !oldMessage.partial &&
     typeof oldMessage.content === "string" &&
     typeof newMessage.content === "string" &&
     oldMessage.content === newMessage.content
   ) {
+    if (!newMessage.partial && (newMessage.embeds?.length ?? 0) > (oldMessage.embeds?.length ?? 0)) {
+      await handleAutomodMessage(newMessage, { imagesOnly: true, onlyLinkPreviews: true });
+    }
     return;
   }
   // Re-run content rules on edits (partial Message may need fetch)
   const message = newMessage.partial ? await newMessage.fetch().catch(() => null) : newMessage;
   if (!message || message.author.bot) return;
-  await handleAutomodMessage(message);
+  // An edit can't add uploads, so only a message Dreamliner hadn't seen has all its pictures checked.
+  await handleAutomodMessage(message, { onlyLinkPreviews: !oldMessage.partial });
 }
 
 export async function handleAutomodMemberAdd(member: GuildMember): Promise<void> {
@@ -267,6 +276,52 @@ export async function handleAutomodMemberAdd(member: GuildMember): Promise<void>
   });
 }
 
+/** What happens to someone whose profile picture was caught. There's no message to delete, so this has its own setting. */
+function avatarAction({ avatar_action, avatar_timeout_minutes }: AutomodConfig["image_scanning"]): AutomodLadderAction {
+  if (avatar_action === "mute") return { type: "mute", duration_ms: avatar_timeout_minutes * 60_000 };
+  return { type: avatar_action === "alert" ? "none" : avatar_action };
+}
+
+/** Image scanning's profile picture check, for people joining. */
+export async function handleAutomodAvatar(member: GuildMember): Promise<void> {
+  if (!member.guild || member.user.bot) return;
+  const loaded = await loadAutomodConfig(member.guild.id);
+  if (!loaded || isIgnored(member, loaded.config)) return;
+  const { guildConfig, config } = loaded;
+  const found = await detectAvatar(member, config);
+  const rule = found && config.rules[found.ruleId];
+  if (!found || !rule) return;
+  const hit = { ...found, reason: `Profile picture: ${found.reason}` };
+
+  const guildId = member.guild.id;
+  await recordAutomodHit({ guildId, userId: member.id, ruleId: hit.ruleId });
+  const outcome = await applyAutomodHit({
+    client: member.client,
+    guildConfig,
+    config,
+    hit,
+    hitCount: 1,
+    // The check decides what counts; the profile picture setting decides what happens, whatever their points.
+    rule: { ...rule, delete_message: false, ladder: [{ after: 0, actions: [avatarAction(config.image_scanning)] }] },
+    member,
+    user: member.user,
+    guildId,
+  });
+  if (outcome) {
+    await sendImageAlert({ guild: member.guild, user: member.user, config, rule, hit, outcome }).catch((error) => log.error("Image alert failed:", error));
+  }
+  await reportIncidentSignal(member.client, guildId, {
+    source: "automod",
+    signalType: `automod:${hit.ruleId}`,
+    weight: weightForAutomodRule(hit.ruleId),
+    entityType: "user",
+    entityId: member.id,
+    entityLabel: `<@${member.id}>`,
+    reason: hit.reason,
+    detail: hit.detail,
+  });
+}
+
 export async function testAutomodRules(sample: string, config: AutomodConfig): Promise<string[]> {
   const fakeMessage = {
     content: sample,
@@ -289,7 +344,8 @@ export async function testAutomodRules(sample: string, config: AutomodConfig): P
     if (!rule?.enabled) continue;
     // Skip pure rate detectors in dry-run unless content-based
     if (
-      ["spam", "duplicate", "copypasta", "sticker_gif_spam", "attachment_spam", "image_scan"].includes(ruleId)
+      ["spam", "duplicate", "copypasta", "sticker_gif_spam", "attachment_spam"].includes(ruleId) ||
+      isImageRule(ruleId)
     ) {
       continue;
     }

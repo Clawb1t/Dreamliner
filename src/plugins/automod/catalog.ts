@@ -170,9 +170,32 @@ export const AUTOMOD_RULE_META: AutomodRuleMeta[] = [
   },
   {
     id: "image_scan",
-    name: "Image scanning",
+    name: "Known scam images",
     description:
-      "Checks image attachments against a shared blocklist of known scam-image fingerprints (fake giveaways, gift-card/crypto scam templates, etc.). Catches reposts of the same picture, even lightly cropped or recompressed.",
+      "Catches pictures on Dreamliner's shared list of scams, like fake giveaways and gift card templates, even when they've been resized or recompressed.",
+    group: "images",
+    event: "message",
+  },
+  {
+    id: "image_nudity",
+    name: "Nudity",
+    description:
+      "Spots nudity and sexual images, including drawings and GIFs, and tells you how sure it is. Checked on the bot, so images are never sent to anyone else.",
+    group: "images",
+    event: "message",
+  },
+  {
+    id: "image_qr",
+    name: "QR codes",
+    description:
+      "Reads QR codes in images and stops Discord login codes, which steal accounts, as well as invites and scam links hidden in a picture.",
+    group: "images",
+    event: "message",
+  },
+  {
+    id: "image_blocked",
+    name: "Blocked images",
+    description: "Your own list of pictures that aren't welcome here. Reposts are caught even when they've been resized or recompressed.",
     group: "images",
     event: "message",
   },

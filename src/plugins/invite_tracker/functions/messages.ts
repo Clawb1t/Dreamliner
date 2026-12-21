@@ -81,6 +81,7 @@ export function messageFor(config: InviteTrackerConfig, kind: InviteMessageKind)
 async function sendInviteMessage(
   guild: Guild,
   channelId: string | null,
+  kind: InviteMessageKind,
   message: WelcomeRichMessage,
   member: GuildMember | null,
   user: User | null,
@@ -99,7 +100,7 @@ async function sendInviteMessage(
     event.card.subtitle_text,
   );
   const extra = { ...(member ? await buildDynamicExtras(member, dynamicKeys) : {}), ...vars };
-  const built = await buildWelcomePayload(event, { guildId: guild.id, member, user, guild, extra });
+  const built = await buildWelcomePayload(event, { guildId: guild.id, member, user, guild, extra, cardSlot: `invites_${kind}` });
   if (built.empty) return;
   // Only the member who joined is ever pinged, never the inviter named in {inviter}.
   await channel.send({ ...built.payload, allowedMentions: { users: user ? [user.id] : [] } }).catch((error) => {
@@ -110,7 +111,7 @@ async function sendInviteMessage(
 export async function sendJoinMessage(member: GuildMember, config: InviteTrackerConfig, facts: InviteMessageFacts): Promise<void> {
   if (!config.join_message.enabled || !config.join_message.channel_id) return;
   const kind: InviteMessageKind = facts.inviterId ? "join" : "unknown";
-  await sendInviteMessage(member.guild, config.join_message.channel_id, messageFor(config, kind), member, member.user, inviteTemplateVars(facts));
+  await sendInviteMessage(member.guild, config.join_message.channel_id, kind, messageFor(config, kind), member, member.user, inviteTemplateVars(facts));
 }
 
 export async function sendLeaveMessage(
@@ -120,7 +121,7 @@ export async function sendLeaveMessage(
 ): Promise<void> {
   if (!config.leave_message.enabled || !config.leave_message.channel_id) return;
   const full = member.partial ? null : (member as GuildMember);
-  await sendInviteMessage(member.guild, config.leave_message.channel_id, config.leave_message.message, full, member.user, inviteTemplateVars(facts));
+  await sendInviteMessage(member.guild, config.leave_message.channel_id, "leave", config.leave_message.message, full, member.user, inviteTemplateVars(facts));
 }
 
 /** A plain log entry (or raid alert) in the log channel. `pingRoleId` actually pings that role. */

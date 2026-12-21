@@ -10,6 +10,9 @@ import type { IncidentSeverity } from "../../../config/schemas/incidentResponse.
 export const AUTOMOD_RULE_WEIGHTS: Partial<Record<AutomodRuleId, number>> = {
   slurs: 6,
   image_scan: 6,
+  image_qr: 6,
+  image_nudity: 4,
+  image_blocked: 3,
   domain_intel: 7,
   invites: 5,
   custom_filter: 3,

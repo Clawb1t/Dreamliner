@@ -67,7 +67,8 @@ async function deliverWelcome(
     returning?: boolean;
   },
 ): Promise<{ ok: boolean; detail: string; messageId?: string; channelId?: string }> {
-  const event = applyWelcomeBack(getWelcomeEventConfig(options.config, target), target, options.config, options.returning);
+  const base = getWelcomeEventConfig(options.config, target);
+  const event = applyWelcomeBack(base, target, options.config, options.returning);
   if (!event.enabled) {
     return { ok: false, detail: `${target} messages are disabled.` };
   }
@@ -88,6 +89,7 @@ async function deliverWelcome(
       user: options.user ?? options.member?.user ?? null,
       guild: options.guild,
       extra,
+      cardSlot: event === base ? target : "welcome_back",
     },
     { waveButton },
   );

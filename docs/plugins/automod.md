@@ -160,33 +160,58 @@ Off by default. Enable it explicitly per rule the same as any other.
 
 ### Image scanning
 
-| Rule | Description |
-| --- | --- |
-| Image scanning | Checks image attachments against a shared blocklist of known scam-image fingerprints |
+Its own page on the dashboard: **Automod → Image scanning**. Four rules, each with its own actions,
+ladder and exceptions. They share one download and one look at each image.
 
-**What it checks, for each image attachment (max 3 per message, 8MB each):** a 64-bit
-perceptual fingerprint (pHash) of the image is compared against a shared, platform-wide
-blocklist of known scam images (fake celebrity/streamer giveaways, Nitro/gift-card generator
-templates, etc.). This is image *similarity*, not the text in it, so it catches the same picture
-reposted even after it's been recompressed, lightly cropped, or re-watermarked. The **pHash
-max distance** setting controls how close a match needs to be (0 = exact fingerprint only;
-higher = more lenient, more false positives).
+| Rule | Id | Catches |
+| --- | --- | --- |
+| Known scam images | `image_scan` | Matches on the shared, platform-wide scam list (below) |
+| Nudity | `image_nudity` | Nudity and sexual images, drawings and GIFs. `min_score` (50 to 99, default 80) is how sure it must be. Skips age-restricted channels unless `skip_age_restricted` is off |
+| QR codes | `image_qr` | Discord login codes always, plus dangerous links and (`invites`) Discord invites. `mode: any` catches every QR code |
+| Blocked images | `image_blocked` | The server's own list, up to 200 blocked and allowed images |
 
-This only runs on messages that actually have image attachments, so it costs nothing on
-ordinary text messages. It only looks at uploaded attachments, not link previews/embeds.
+**What gets looked at:** uploads (up to 10 per message, 20 MB each), stickers, link previews (only
+through Discord's own image proxy) and the same in forwarded messages. Up to four frames of an
+animation are checked. Videos aren't. `image_scanning.scan_stickers` and `scan_links` turn those off.
 
-**The pHash blocklist is global, not per-guild.** It's one shared list every server's Image
-Scanning rule matches against, managed only from the platform dashboard by a superuser. See
-[Managing the scam-image blocklist](#managing-the-scam-image-blocklist) below, which also
-covers the **Test an image** tool for checking a match without posting in Discord.
+**Profile pictures:** `image_scanning.scan_avatars` (off by default) runs the same checks on the
+picture of everyone who joins. There's no message to delete, so `avatar_action` decides what happens:
+`alert` (default), `mute` for `avatar_timeout_minutes`, `kick` or `ban`. Pictures changed after joining
+aren't checked.
 
-Off by default. Enable it explicitly per rule the same as any other.
+**Staff alerts:** `image_scanning.alert_channel_id` gets a post per hit saying who, where, what was
+found and what Automod did, with buttons to delete the message (Manage Messages there), block the
+image or allow it (Manage Server). The image is never reposted. `alert_role_id` is pinged, and each
+rule's `alert_staff` can be turned off.
+
+**Matching** uses a 64-bit frequency fingerprint, so resized and recompressed copies still match.
+`phash_max_distance` (0 to 20, default 5) is how different a copy may be. An image on the allowed list
+is skipped by every check. Pictures too plain to recognise can't be added.
+
+**Nudity** runs a small model inside the bot (`assets/models/nsfw-image-detection`), in a worker
+thread that stops after ten idle minutes. No image leaves the bot or is saved. The model gives an
+estimate, not proof: below about 65, plain graphics such as QR codes can be caught too.
+
+**Test an image** on the page shows what every check makes of an upload, using the settings on screen.
 
 ### Join protection
 
 | Rule | Description |
 | --- | --- |
 | Raid detection | Burst of member joins |
+
+## Name Protection
+
+**Automod → Name Protection** renames members with a server nickname. Both features are off by default,
+work together in one rename, and never touch the owner or anyone whose top role is above Dreamliner's.
+
+- **Dehoisting** (`dehoist`) removes `characters` (default `!.`) from the start of a name, or from
+  anywhere in it.
+- **Dezalgo** (`dezalgo`) turns names covered in stacked marks back into the letters underneath. Real
+  accents and other scripts are left alone. `plain_fonts` also turns fancy letters into plain ones.
+
+Names are checked on join, when they change, and for everyone when the settings change. The **Fix names**
+button does the same on demand, with progress. Needs Manage Nicknames.
 
 ## Presets
 
@@ -196,7 +221,7 @@ Off by default. Enable it explicitly per rule the same as any other.
 | **Standard** | Balanced coverage for most servers |
 | **Strict** | More rules, stricter thresholds, faster escalation |
 
-Custom filter entries are preserved when you re-apply a preset.
+Custom filter entries, image scanning and Name Protection are kept when you apply a preset.
 
 ## Discord commands
 
@@ -209,13 +234,12 @@ Custom filter entries are preserved when you re-apply a preset.
 - `/automod native status` — show which rules are synced into Discord's own native AutoMod
 - `/automod native sync` — force a resync now (also happens automatically on Save and at boot)
 
-Dashboard **Test a message** also uses the last saved bot config. Image Scanning is skipped by
-**Test a message** and `/automod test`: both work on sample text, and Image Scanning matches
-on the image itself. Use the **Test an image** tool on the Scam Images page instead (see below).
+Dashboard **Test a message** also uses the last saved bot config. Both it and `/automod test` work on
+sample text, so they skip the image checks: use **Test an image** on the Image scanning page.
 
 ## Managing the scam-image blocklist
 
-The Image Scanning rule's pHash blocklist is shared across every server and can only be
+The Known scam images check's list is shared across every server and can only be
 managed by a platform superuser, from **the dashboard → Scam Images** (`/dashboard/scam-images`,
 not part of any per-guild dashboard). There is no Discord command for it. The page has its
 own instructions, summarized here:
@@ -228,13 +252,14 @@ own instructions, summarized here:
    Add a short **label** (e.g. "Fake MrBeast $500 giveaway template") so the automod hit log
    is readable later.
 3. The server computes (or accepts) the perceptual hash and adds it to the shared list.
-   Every guild with Image Scanning enabled starts matching against it immediately (subject
+   Every guild with Known scam images enabled starts matching against it immediately (subject
    to the ~2 minute in-memory cache each bot process keeps).
 4. **Remove** an entry from the same page once it's stale or was added by mistake.
 
 Add the *original* scam image, not a screenshot-of-a-screenshot. Extra recompression/cropping
 widens the fingerprint's distance from future reposts and can push real matches past the
-configured **pHash max distance** threshold.
+configured **Difference allowed** threshold. Adding the image itself (rather than a raw hash) also
+stores a second, sturdier fingerprint, so prefer that.
 
 ### Test an image
 

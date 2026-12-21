@@ -2,7 +2,7 @@
  * Autopilot "automod_setup" wizard, upgraded to cover every user-facing Automod setting
  * (zAutomodConfig in config/schemas/automod.ts): an optional preset, the global ignore lists,
  * log channel and DM toggle, native Discord AutoMod sync, the escalation bridge, and per-rule
- * overrides for any of the 22 rules (toggle, sensitivity, strike window, points, notify, case
+ * overrides for any rule (toggle, sensitivity, strike window, points, notify, case
  * reason, per-rule ignore lists, the punishment ladder, and each rule's detector settings such as
  * custom word filters, blocked link domains, caps %, mention and spam limits).
  *
@@ -51,7 +51,7 @@ const GROUP_LABELS: Record<(typeof AUTOMOD_WIZARD_GROUPS)[number], string> = {
   mentions_links: "Mentions and links (mass mentions, @everyone/@here, invite links, link spam, scam domain checks)",
   presentation: "Presentation (excessive caps, zalgo text)",
   ai_detection: "AI detection (messages that read like ChatGPT or another AI wrote them)",
-  images: "Image scanning (known scam-image reposts)",
+  images: "Image scanning (known scam images, nudity, QR codes, the server's own blocked images)",
   raid: "Join protection (raid-like bursts of new members)",
 };
 
@@ -81,6 +81,8 @@ export const RULE_NUMERIC_SETTINGS: Partial<Record<AutomodRuleId, Record<string,
   raid: { join_count: { min: 3, max: 100 }, join_window_ms: { min: 5_000, max: 600_000 } },
   ai_text: { min_score: { min: 50, max: 99 }, min_words: { min: 25, max: 300 } },
   image_scan: { phash_max_distance: { min: 0, max: 20 } },
+  image_blocked: { phash_max_distance: { min: 0, max: 20 } },
+  image_nudity: { min_score: { min: 50, max: 99 } },
 };
 
 const NUMERIC_SETTING_KEYS = [
@@ -122,6 +124,10 @@ const RULE_HELP: Record<AutomodRuleId, string> = {
   ai_text:
     "messages that read as AI-written (Dreamliner's own style model); settings.min_score (confidence percent needed, higher is safer, default 85) and settings.min_words (shorter messages are skipped, default 40). Best as log-only or delete, since it is a likelihood, not proof",
   image_scan: "images matching known scam-image fingerprints; settings.phash_max_distance",
+  image_nudity:
+    "nudity and sexual images, GIFs and drawings; settings.min_score (how sure it must be in percent, higher flags less, default 80). Age-restricted channels are skipped",
+  image_qr: "QR codes in images: Discord login codes, invites and scam links",
+  image_blocked: "pictures on the server's own blocked list (added on the dashboard); settings.phash_max_distance",
   raid: "bursts of new members joining; settings.join_count within settings.join_window_ms",
 };
 
