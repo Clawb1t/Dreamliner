@@ -5,6 +5,8 @@ import type { GuildConfig } from "../config/schemas/guild.js";
 import { getLogger } from "../core/logger.js";
 import { pluginEnabled } from "../core/pluginCommand.js";
 import { getDb } from "../db/client.js";
+import { isQuarantineEnabled, STATUS_LABELS } from "../plugins/quarantine/functions/config.js";
+import { listUserQuarantines } from "../plugins/quarantine/functions/store.js";
 import { appeals, applications, caseEvidenceFiles, evidenceMessages, modCases } from "../db/schema.js";
 import { fetchUserCached } from "./people.js";
 import { buildIdentityCard, currentGuildMember, type IdentityCardPayload } from "./webMemberIdentity.js";
@@ -68,6 +70,10 @@ export type MemberHubPayload = {
   appeals: {
     enabled: boolean;
     recent: Array<{ id: number; status: string; caseId: number | null; infractionType: string | null; reversed: boolean; createdAt: string; decidedAt: string | null }>;
+  };
+  quarantines: {
+    enabled: boolean;
+    recent: Array<{ id: number; status: string; statusLabel: string; reason: string; caseId: number | null; createdAt: string; decidedAt: string | null }>;
   };
   /** Forms (the `applications` plugin): this member's own responses. Anonymous ones are never included. */
   forms: {
@@ -256,6 +262,21 @@ function readAppeals(guildConfig: GuildConfig, guildId: string, userId: string):
   };
 }
 
+function readQuarantines(guildConfig: GuildConfig, guildId: string, userId: string): MemberHubPayload["quarantines"] {
+  return {
+    enabled: isQuarantineEnabled(guildConfig),
+    recent: listUserQuarantines(guildId, userId, 10).map((q) => ({
+      id: q.id,
+      status: q.status,
+      statusLabel: STATUS_LABELS[q.status],
+      reason: q.reason,
+      caseId: q.caseId,
+      createdAt: q.createdAt.toISOString(),
+      decidedAt: iso(q.decidedAt),
+    })),
+  };
+}
+
 const BUILT_IN_FORM_STATUS: Record<string, { label: string; tone: MemberHubPayload["forms"]["recent"][number]["tone"]; closes: boolean }> = {
   pending: { label: "Pending", tone: "caution", closes: false },
   accepted: { label: "Accepted", tone: "ok", closes: true },
@@ -414,13 +435,14 @@ export async function buildMemberHub(client: Client, guild: Guild, userId: strin
   if (!user) return null;
 
   const emptyCases: MemberHubPayload["cases"] = { total: 0, active: 0, overturned: 0, notes: 0, evidence: 0, recent: [] };
-  const [identity, cases, tickets, appealRows, forms, passport, names, inviter, team, activity, watchdog] = await Promise.all([
+  const [identity, cases, tickets, appealRows, quarantineRows, forms, passport, names, inviter, team, activity, watchdog] = await Promise.all([
     part("identity", null as IdentityCardPayload | null, () => buildIdentityCard(client, guild, userId, viewerId)),
     part("cases", emptyCases, () => readCases(guild.id, userId)),
     part("tickets", { enabled: pluginEnabled(guildConfig, "tickets"), total: 0, open: 0, recent: [] }, () =>
       readTickets(guildConfig, guild.id, userId),
     ),
     part("appeals", { enabled: false, recent: [] }, () => readAppeals(guildConfig, guild.id, userId)),
+    part("quarantines", { enabled: false, recent: [] }, () => readQuarantines(guildConfig, guild.id, userId)),
     part("forms", { enabled: pluginEnabled(guildConfig, "applications"), total: 0, open: 0, recent: [] }, () =>
       readForms(guildConfig, guild.id, userId),
     ),
@@ -465,6 +487,7 @@ export async function buildMemberHub(client: Client, guild: Guild, userId: strin
     cases,
     tickets,
     appeals: appealRows,
+    quarantines: quarantineRows,
     forms,
     passport,
     names,

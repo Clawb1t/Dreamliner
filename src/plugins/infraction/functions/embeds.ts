@@ -27,6 +27,8 @@ function typeLabel(type: string, t: Translator): string {
       return t("infraction.typeLabelUnban", "Unban");
     case "softban":
       return t("infraction.typeLabelSoftban", "Softban");
+    case "quarantine":
+      return t("infraction.typeLabelQuarantine", "Quarantine");
     case "clean":
       return t("infraction.typeLabelClean", "Clean");
     default:
@@ -122,6 +124,8 @@ function actionVerb(type: string, t: Translator): string {
       return t("infraction.verbUnbanned", "Unbanned");
     case "softban":
       return t("infraction.verbSoftbanned", "Softbanned");
+    case "quarantine":
+      return t("infraction.verbQuarantined", "Quarantined");
     case "clean":
       return t("infraction.verbCleaned", "Cleaned");
     default:

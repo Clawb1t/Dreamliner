@@ -114,6 +114,20 @@ async function runAction(
     return `timeout #${record.id}`;
   }
 
+  if (action.type === "quarantine") {
+    const { autoQuarantine } = await import("../../quarantine/functions/service.js");
+    const outcome = await autoQuarantine({
+      guild,
+      user,
+      member,
+      source: "incident_response",
+      reason: "Unusual activity on your account",
+      detail: reason,
+      metadata,
+    });
+    return outcome.label;
+  }
+
   if (action.type === "kick") {
     const record = await createInfraction({ guildId: guild.id, userId, modId, type: "kick", reason, active: false, metadata });
     await notify(record);

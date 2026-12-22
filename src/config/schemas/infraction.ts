@@ -11,10 +11,10 @@ const notifyActionSchema = z.strictObject({
 export const REASON_REQUIRABLE_TYPES = ["warn", "mute", "kick", "ban", "tempban", "softban"] as const;
 
 /** Infraction types that can feed the auto-escalation strike count. */
-export const ESCALATION_COUNT_TYPES = ["warn", "note", "mute", "tempmute", "kick", "softban", "tempban", "ban"] as const;
+export const ESCALATION_COUNT_TYPES = ["warn", "note", "mute", "tempmute", "kick", "softban", "tempban", "ban", "quarantine"] as const;
 
 /** Punishments an escalation step can apply automatically. */
-export const ESCALATION_STEP_TYPES = ["mute", "kick", "softban", "tempban", "ban"] as const;
+export const ESCALATION_STEP_TYPES = ["mute", "quarantine", "kick", "softban", "tempban", "ban"] as const;
 
 export type ReasonRequirableType = (typeof REASON_REQUIRABLE_TYPES)[number];
 export type EscalationCountType = (typeof ESCALATION_COUNT_TYPES)[number];
@@ -157,6 +157,7 @@ export const INFRACTION_TYPES = [
   "tempban",
   "unban",
   "softban",
+  "quarantine",
 ] as const;
 
 export type InfractionType = (typeof INFRACTION_TYPES)[number];

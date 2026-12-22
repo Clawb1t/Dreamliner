@@ -1,4 +1,4 @@
-import { and, eq, gte, like, sql } from "drizzle-orm";
+import { and, eq, gte, like, sql, inArray } from "drizzle-orm";
 import { getDb } from "../../../db/client.js";
 import { modCases } from "../../../db/schema.js";
 
@@ -7,7 +7,10 @@ export type ScamProtectDayCount = {
   count: number;
 };
 
-/** Softbans recorded by Scam Protect for this guild. */
+/** What a catch is recorded as, depending on the server's chosen action. */
+const CATCH_TYPES = ["softban", "quarantine"];
+
+/** Members caught by Scam Protect in this guild. */
 export async function countScamProtectCatches(guildId: string): Promise<number> {
   const db = getDb();
   const row = await db
@@ -16,7 +19,7 @@ export async function countScamProtectCatches(guildId: string): Promise<number> 
     .where(
       and(
         eq(modCases.guildId, guildId),
-        eq(modCases.type, "softban"),
+        inArray(modCases.type, CATCH_TYPES),
         like(modCases.metadata, "%scam_protect%"),
       ),
     )
@@ -47,7 +50,7 @@ export async function listScamProtectCatchesByDay(
     .where(
       and(
         eq(modCases.guildId, guildId),
-        eq(modCases.type, "softban"),
+        inArray(modCases.type, CATCH_TYPES),
         like(modCases.metadata, "%scam_protect%"),
         gte(modCases.createdAt, since),
       ),

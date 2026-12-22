@@ -1625,7 +1625,8 @@
                           "kick",
                           "softban",
                           "tempban",
-                          "ban"
+                          "ban",
+                          "quarantine"
                         ]
                       },
                       "default": [
@@ -1660,6 +1661,7 @@
                             "type": "string",
                             "enum": [
                               "mute",
+                              "quarantine",
                               "kick",
                               "softban",
                               "tempban",
@@ -2679,6 +2681,7 @@
                                       "warn",
                                       "mute",
                                       "kick",
+                                      "quarantine",
                                       "softban",
                                       "ban",
                                       "tempban",
@@ -2961,11 +2964,12 @@
                       "enum": [
                         "alert",
                         "mute",
+                        "quarantine",
                         "kick",
                         "ban"
                       ],
                       "default": "alert",
-                      "description": "What to do when a joining member's profile picture is caught. alert: only log it and alert staff. mute: time them out.",
+                      "description": "What to do when a joining member's profile picture is caught. alert: only log it and alert staff. mute: time them out. quarantine: hide the server from them until staff decide (needs the Quarantine plugin).",
                       "title": "Avatar Action"
                     },
                     "avatar_timeout_minutes": {
@@ -3215,6 +3219,7 @@
                   "enum": [
                     "none",
                     "timeout",
+                    "quarantine",
                     "kick",
                     "ban"
                   ],
@@ -3492,6 +3497,7 @@
                             "type": "string",
                             "enum": [
                               "timeout",
+                              "quarantine",
                               "kick",
                               "softban",
                               "ban",
@@ -3574,6 +3580,7 @@
                             "type": "string",
                             "enum": [
                               "timeout",
+                              "quarantine",
                               "kick",
                               "softban",
                               "ban",
@@ -3656,6 +3663,7 @@
                             "type": "string",
                             "enum": [
                               "timeout",
+                              "quarantine",
                               "kick",
                               "softban",
                               "ban",
@@ -3738,6 +3746,7 @@
                             "type": "string",
                             "enum": [
                               "timeout",
+                              "quarantine",
                               "kick",
                               "softban",
                               "ban",
@@ -3916,6 +3925,16 @@
                       "default": 24,
                       "description": "How long accounts from an incoming alert stay on the watchlist (1 to 168 hours).",
                       "title": "Hours"
+                    },
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "alert",
+                        "quarantine"
+                      ],
+                      "default": "alert",
+                      "description": "What to do when someone on the watchlist joins. quarantine: also hide the server from them until staff decide (needs the Quarantine plugin).",
+                      "title": "Action"
                     }
                   },
                   "additionalProperties": false,
@@ -3927,7 +3946,8 @@
               "default": {
                 "watchlist": {
                   "enabled": true,
-                  "hours": 24
+                  "hours": 24,
+                  "action": "alert"
                 }
               },
               "title": "Config"
@@ -3974,6 +3994,16 @@
                   "description": "Full name for the honeypot channel. Empty uses an auto-generated name built to look ordinary and evade naive scam-bot channel-name filters. If you set your own, avoid anything that signals 'trap' or 'moderation' (e.g. containing 'scam', 'verify', 'mod'); an obvious name makes it easier for scam/raid bots to recognize and simply avoid this channel.",
                   "title": "Channel Name"
                 },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "softban",
+                    "quarantine"
+                  ],
+                  "default": "softban",
+                  "description": "What happens to someone who posts in the channel. quarantine: hide the server from them until staff decide (needs the Quarantine plugin).",
+                  "title": "Action"
+                },
                 "ignored_roles": {
                   "type": "array",
                   "items": {
@@ -3991,6 +4021,7 @@
               "additionalProperties": false,
               "default": {
                 "channel_name": "",
+                "action": "softban",
                 "ignored_roles": []
               },
               "title": "Config"
@@ -4709,6 +4740,16 @@
                   "description": "With alt detection on, alert staff when a newly verified member is linked to an account with an active ban in this server.",
                   "title": "Alt Ban Evasion Alerts"
                 },
+                "alt_ban_evasion_action": {
+                  "type": "string",
+                  "enum": [
+                    "alert",
+                    "quarantine"
+                  ],
+                  "default": "alert",
+                  "description": "What to do with someone linked to a banned account. alert: only tell staff. quarantine: also hide the server from them until staff decide, when the match is on the same network (needs the Quarantine plugin).",
+                  "title": "Alt Ban Evasion Action"
+                },
                 "min_account_age_seconds": {
                   "type": "integer",
                   "minimum": 0,
@@ -4879,6 +4920,7 @@
                 "remember_verifications": true,
                 "alt_detection": false,
                 "alt_ban_evasion_alerts": true,
+                "alt_ban_evasion_action": "alert",
                 "min_account_age_seconds": 0,
                 "bypass_role_ids": [],
                 "timeout_action": "none",
@@ -22820,6 +22862,1100 @@
           "additionalProperties": false,
           "default": {},
           "title": "Appeals"
+        },
+        "quarantine": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "Turn this plugin on or off for the server.",
+              "title": "Enabled"
+            },
+            "config": {
+              "type": "object",
+              "properties": {
+                "channel": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "Make a private channel for each quarantined member. Off: they see nothing in the server at all, and are only told by DM.",
+                      "title": "Enabled"
+                    },
+                    "category_id": {
+                      "type": "string",
+                      "description": "Category the private channels are made in. Empty: Dreamliner makes its own Quarantine category. Paste a Discord channel ID (Developer Mode → right-click channel → Copy Channel ID).",
+                      "title": "Category Id",
+                      "x-dreamliner": {
+                        "kind": "category",
+                        "setup": "Enable Developer Mode in Discord, then right-click the category → Copy Channel ID."
+                      }
+                    },
+                    "name": {
+                      "type": "string",
+                      "maxLength": 80,
+                      "default": "under-review-{username}",
+                      "description": "Name of each private channel. Supports {username}, {id} (the quarantine's number) and {user_id}.",
+                      "title": "Name"
+                    },
+                    "can_talk": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "Let the member write in their channel, e.g. to explain themselves.",
+                      "title": "Talk",
+                      "x-dreamliner": {
+                        "kind": "permission",
+                        "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
+                      }
+                    },
+                    "can_attach": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "Let the member send files and pictures in their channel.",
+                      "title": "Attach",
+                      "x-dreamliner": {
+                        "kind": "permission",
+                        "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
+                      }
+                    },
+                    "slowmode_seconds": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 21600,
+                      "default": 5,
+                      "description": "Slowmode in the private channel, in seconds. 0 turns it off.",
+                      "title": "Slowmode Seconds",
+                      "x-dreamliner": {
+                        "kind": "seconds",
+                        "setup": "Enter seconds. 60 = 1 minute · 3,600 = 1 hour."
+                      }
+                    },
+                    "staff_roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "maxItems": 25,
+                      "default": [],
+                      "description": "Roles that can see and write in the private channels. Empty: whichever roles are allowed into the review channel.",
+                      "title": "Staff Roles",
+                      "x-dreamliner": {
+                        "kind": "role",
+                        "setup": "Enable Developer Mode in Discord, then right-click the role → Copy Role ID."
+                      }
+                    },
+                    "ping_member": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "Mention the member in their channel so they find it.",
+                      "title": "Ping Member"
+                    },
+                    "max_open": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 50,
+                      "default": 25,
+                      "description": "Most private channels open at once. Past this (e.g. in a raid) members are still quarantined, but told by DM only.",
+                      "title": "Max Open"
+                    },
+                    "on_close": {
+                      "type": "string",
+                      "enum": [
+                        "delete",
+                        "keep"
+                      ],
+                      "default": "delete",
+                      "description": "What happens to the private channel after a decision. The conversation stays on the dashboard either way.",
+                      "title": "On Close"
+                    },
+                    "delete_delay_minutes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1440,
+                      "default": 0,
+                      "description": "Minutes to wait before deleting the channel after a decision.",
+                      "title": "Delete Delay Minutes"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": {},
+                  "title": "Channel"
+                },
+                "message": {
+                  "type": "object",
+                  "properties": {
+                    "content": {
+                      "type": "string",
+                      "maxLength": 2000,
+                      "default": "",
+                      "description": "Optional message content above the embed/card. Supports placeholders.",
+                      "title": "Content"
+                    },
+                    "embed": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean",
+                          "default": false,
+                          "description": "Include a Discord embed in the message.",
+                          "title": "Enabled"
+                        },
+                        "title": {
+                          "type": "string",
+                          "maxLength": 256,
+                          "default": "",
+                          "description": "Embed title. Supports placeholders.",
+                          "title": "Title"
+                        },
+                        "description": {
+                          "type": "string",
+                          "maxLength": 4096,
+                          "default": "",
+                          "description": "Embed description. Supports placeholders.",
+                          "title": "Description"
+                        },
+                        "color": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 16777215,
+                          "description": "Embed accent color as a decimal integer (0–16777215).",
+                          "default": 5661429,
+                          "title": "Color",
+                          "x-dreamliner": {
+                            "kind": "color",
+                            "setup": "Pick a color for embeds. Stored as a decimal integer (0–16777215)."
+                          }
+                        },
+                        "author_name": {
+                          "type": "string",
+                          "maxLength": 256,
+                          "default": "",
+                          "description": "Optional embed author name.",
+                          "title": "Author Name"
+                        },
+                        "author_icon": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "avatar",
+                            "guild",
+                            "url"
+                          ],
+                          "default": "none",
+                          "description": "Author icon source.",
+                          "title": "Author Icon"
+                        },
+                        "author_icon_url": {
+                          "type": "string",
+                          "maxLength": 512,
+                          "default": "",
+                          "description": "Author icon URL when mode is url.",
+                          "title": "Author Icon Url"
+                        },
+                        "thumbnail": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "avatar",
+                            "guild",
+                            "url"
+                          ],
+                          "default": "avatar",
+                          "description": "Thumbnail image source.",
+                          "title": "Thumbnail"
+                        },
+                        "thumbnail_url": {
+                          "type": "string",
+                          "maxLength": 512,
+                          "default": "",
+                          "description": "Thumbnail URL when mode is url.",
+                          "title": "Thumbnail Url"
+                        },
+                        "image": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "url"
+                          ],
+                          "default": "none",
+                          "description": "Large embed image. Image cards attach as files, not embed images.",
+                          "title": "Image"
+                        },
+                        "image_url": {
+                          "type": "string",
+                          "maxLength": 512,
+                          "default": "",
+                          "description": "Image URL when mode is url.",
+                          "title": "Image Url"
+                        },
+                        "footer_text": {
+                          "type": "string",
+                          "maxLength": 2048,
+                          "default": "",
+                          "description": "Footer text. Supports placeholders.",
+                          "title": "Footer Text"
+                        },
+                        "footer_icon": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "avatar",
+                            "guild",
+                            "url"
+                          ],
+                          "default": "none",
+                          "description": "Footer icon source.",
+                          "title": "Footer Icon"
+                        },
+                        "footer_icon_url": {
+                          "type": "string",
+                          "maxLength": 512,
+                          "default": "",
+                          "description": "Footer icon URL when mode is url.",
+                          "title": "Footer Icon Url"
+                        },
+                        "timestamp": {
+                          "type": "boolean",
+                          "default": false,
+                          "description": "Show the current time in the embed footer.",
+                          "title": "Timestamp"
+                        },
+                        "fields": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "maxLength": 256,
+                                "default": "",
+                                "description": "Embed field name.",
+                                "title": "Name"
+                              },
+                              "value": {
+                                "type": "string",
+                                "maxLength": 1024,
+                                "default": "",
+                                "description": "Embed field value. Supports placeholders.",
+                                "title": "Value"
+                              },
+                              "inline": {
+                                "type": "boolean",
+                                "default": false,
+                                "description": "Display the field inline.",
+                                "title": "Inline"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "maxItems": 25,
+                          "default": [],
+                          "description": "Optional embed fields.",
+                          "title": "Fields"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "default": {},
+                      "title": "Embed"
+                    },
+                    "card": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean",
+                          "default": false,
+                          "description": "Generate and attach a welcome/leave image card.",
+                          "title": "Enabled"
+                        },
+                        "background_type": {
+                          "type": "string",
+                          "enum": [
+                            "color",
+                            "url",
+                            "asset"
+                          ],
+                          "default": "color",
+                          "description": "Card background source.",
+                          "title": "Background Type"
+                        },
+                        "background_color": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 16777215,
+                          "description": "Solid background color when type is color.",
+                          "default": 1974050,
+                          "title": "Background Color",
+                          "x-dreamliner": {
+                            "kind": "color",
+                            "setup": "Pick a color for embeds. Stored as a decimal integer (0–16777215)."
+                          }
+                        },
+                        "background_url": {
+                          "type": "string",
+                          "maxLength": 512,
+                          "default": "",
+                          "description": "Background image URL when type is url.",
+                          "title": "Background Url"
+                        },
+                        "background_extra_urls": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "maxItems": 9,
+                          "default": [],
+                          "description": "More background image URLs. With any set, each card uses the next image instead of always the first.",
+                          "title": "Background Extra Urls"
+                        },
+                        "background_rotation": {
+                          "type": "string",
+                          "enum": [
+                            "cycle",
+                            "shuffle"
+                          ],
+                          "default": "cycle",
+                          "description": "cycle = go through the images in order, shuffle = random order with every image shown once per round.",
+                          "title": "Background Rotation"
+                        },
+                        "background_asset_id": {
+                          "type": "string",
+                          "maxLength": 128,
+                          "default": "",
+                          "description": "Uploaded background asset id when type is asset.",
+                          "title": "Background Asset Id",
+                          "x-dreamliner": {
+                            "kind": "snowflake",
+                            "setup": "Use a Discord snowflake ID. Enable Developer Mode, then right-click the channel, role, or user → Copy ID."
+                          }
+                        },
+                        "avatar_layout": {
+                          "type": "string",
+                          "enum": [
+                            "left",
+                            "center",
+                            "right"
+                          ],
+                          "default": "left",
+                          "description": "Preset position for the member avatar.",
+                          "title": "Avatar Layout"
+                        },
+                        "text_layout": {
+                          "type": "string",
+                          "enum": [
+                            "beside",
+                            "below",
+                            "overlay_center",
+                            "overlay_bottom"
+                          ],
+                          "default": "beside",
+                          "description": "Preset position for greeting and subtitle text.",
+                          "title": "Text Layout"
+                        },
+                        "avatar_style": {
+                          "type": "string",
+                          "enum": [
+                            "circle",
+                            "rounded_square"
+                          ],
+                          "default": "circle",
+                          "description": "Avatar shape.",
+                          "title": "Avatar Style"
+                        },
+                        "show_avatar": {
+                          "type": "boolean",
+                          "default": true,
+                          "description": "Draw the member avatar on the card.",
+                          "title": "Show Avatar"
+                        },
+                        "show_accent_bar": {
+                          "type": "boolean",
+                          "default": true,
+                          "description": "Draw the left accent bar.",
+                          "title": "Show Accent Bar"
+                        },
+                        "greeting_text": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "default": "Welcome {user_display}!",
+                          "description": "Primary card text. Supports placeholders.",
+                          "title": "Greeting Text"
+                        },
+                        "subtitle_text": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "default": "Member #{guild_member_count}",
+                          "description": "Secondary card text. Supports placeholders.",
+                          "title": "Subtitle Text"
+                        },
+                        "text_color": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 16777215,
+                          "description": "Card text color.",
+                          "default": 16777215,
+                          "title": "Text Color",
+                          "x-dreamliner": {
+                            "kind": "color",
+                            "setup": "Pick a color for embeds. Stored as a decimal integer (0–16777215)."
+                          }
+                        },
+                        "accent_color": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 16777215,
+                          "description": "Accent bar / avatar ring color.",
+                          "default": 5661429,
+                          "title": "Accent Color",
+                          "x-dreamliner": {
+                            "kind": "color",
+                            "setup": "Pick a color for embeds. Stored as a decimal integer (0–16777215)."
+                          }
+                        },
+                        "border_color": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 16777215,
+                          "description": "Card border color.",
+                          "default": 5661429,
+                          "title": "Border Color",
+                          "x-dreamliner": {
+                            "kind": "color",
+                            "setup": "Pick a color for embeds. Stored as a decimal integer (0–16777215)."
+                          }
+                        },
+                        "border_width": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 32,
+                          "default": 0,
+                          "description": "Card border thickness in pixels.",
+                          "title": "Border Width"
+                        },
+                        "border_radius": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 80,
+                          "default": 24,
+                          "description": "Card corner radius in pixels.",
+                          "title": "Border Radius"
+                        },
+                        "avatar_size": {
+                          "type": "integer",
+                          "minimum": 64,
+                          "maximum": 240,
+                          "default": 180,
+                          "description": "Avatar size in pixels.",
+                          "title": "Avatar Size"
+                        },
+                        "avatar_offset_x": {
+                          "type": "integer",
+                          "minimum": -400,
+                          "maximum": 400,
+                          "default": 0,
+                          "description": "Horizontal avatar nudge in pixels.",
+                          "title": "Avatar Offset X"
+                        },
+                        "avatar_offset_y": {
+                          "type": "integer",
+                          "minimum": -200,
+                          "maximum": 200,
+                          "default": 0,
+                          "description": "Vertical avatar nudge in pixels.",
+                          "title": "Avatar Offset Y"
+                        },
+                        "text_offset_x": {
+                          "type": "integer",
+                          "minimum": -400,
+                          "maximum": 400,
+                          "default": 0,
+                          "description": "Horizontal text nudge in pixels.",
+                          "title": "Text Offset X"
+                        },
+                        "text_offset_y": {
+                          "type": "integer",
+                          "minimum": -200,
+                          "maximum": 200,
+                          "default": 0,
+                          "description": "Vertical text nudge in pixels.",
+                          "title": "Text Offset Y"
+                        },
+                        "greeting_size": {
+                          "type": "integer",
+                          "minimum": 18,
+                          "maximum": 72,
+                          "default": 44,
+                          "description": "Greeting font size in pixels.",
+                          "title": "Greeting Size"
+                        },
+                        "subtitle_size": {
+                          "type": "integer",
+                          "minimum": 12,
+                          "maximum": 48,
+                          "default": 24,
+                          "description": "Subtitle font size in pixels.",
+                          "title": "Subtitle Size"
+                        },
+                        "avatar_ring_width": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 16,
+                          "default": 6,
+                          "description": "Avatar ring thickness in pixels.",
+                          "title": "Avatar Ring Width"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "default": {},
+                      "title": "Card"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": {
+                    "content": "",
+                    "embed": {
+                      "enabled": true,
+                      "title": "Your account is under review",
+                      "description": "You've been moved out of the rest of **{guild}** while the staff team takes a look.\n\n**Why:** {reason}\n\nYou can't see other channels for now. If you think this is a mistake, explain it here and staff will read it.",
+                      "color": 15774258,
+                      "thumbnail": "guild",
+                      "footer_text": "Quarantine {quarantine_id}"
+                    }
+                  },
+                  "description": "The message posted in the member's private channel. Supports the usual placeholders plus {reason}, {quarantine_id}, {case}, {started} and {auto_action}.",
+                  "title": "Message"
+                },
+                "dm": {
+                  "type": "object",
+                  "properties": {
+                    "on_quarantine": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "DM the member when they're quarantined.",
+                      "title": "On Quarantine"
+                    },
+                    "quarantine_message": {
+                      "type": "string",
+                      "maxLength": 1500,
+                      "default": "Your account is under review in **{guild}**, so you can't see the rest of the server for now. {channel}",
+                      "description": "DM on quarantine. Supports {user}, {guild}, {reason}, {channel} (where to go), {quarantine_id} and {case}.",
+                      "title": "Quarantine Message"
+                    },
+                    "on_release": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "DM the member when they're released.",
+                      "title": "On Release"
+                    },
+                    "release_message": {
+                      "type": "string",
+                      "maxLength": 1500,
+                      "default": "The review of your account in **{guild}** is finished and you have full access again.",
+                      "description": "DM on release. Supports {user}, {guild}, {reason} (the reviewer's note) and {quarantine_id}.",
+                      "title": "Release Message"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": {},
+                  "title": "Dm"
+                },
+                "review": {
+                  "type": "object",
+                  "properties": {
+                    "channel_id": {
+                      "type": "string",
+                      "description": "Where each quarantine is posted for staff to decide. Paste a Discord channel ID (Developer Mode → right-click channel → Copy Channel ID).",
+                      "title": "Channel Id",
+                      "x-dreamliner": {
+                        "kind": "channel",
+                        "setup": "Enable Developer Mode in Discord (User Settings → Advanced), then right-click the channel → Copy Channel ID."
+                      }
+                    },
+                    "ping_roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "maxItems": 10,
+                      "default": [],
+                      "description": "Roles pinged when someone is quarantined.",
+                      "title": "Ping Roles",
+                      "x-dreamliner": {
+                        "kind": "role",
+                        "setup": "Enable Developer Mode in Discord, then right-click the role → Copy Role ID."
+                      }
+                    },
+                    "thread": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "Start a thread on each review post so staff can discuss it.",
+                      "title": "Thread"
+                    },
+                    "decisions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "release",
+                          "timeout",
+                          "kick",
+                          "softban",
+                          "ban"
+                        ]
+                      },
+                      "minItems": 1,
+                      "default": [
+                        "release",
+                        "timeout",
+                        "kick",
+                        "softban",
+                        "ban"
+                      ],
+                      "description": "Which decisions staff can pick. Everyone still needs the matching Discord permission themselves (e.g. Ban Members to ban).",
+                      "title": "Decisions"
+                    },
+                    "require_reason": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "Staff must give a reason when they kick, softban or ban.",
+                      "title": "Require Reason"
+                    },
+                    "recent_messages": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10,
+                      "default": 5,
+                      "description": "How many of the member's latest messages to show on the review post.",
+                      "title": "Recent Messages"
+                    },
+                    "show_history": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "Show the member's past infractions and quarantines on the review post.",
+                      "title": "Show History"
+                    },
+                    "notify_replies": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "Tell staff in the review thread when the member writes in their channel.",
+                      "title": "Notify Replies"
+                    },
+                    "remind_after": {
+                      "type": "string",
+                      "pattern": "^([1-9]\\d{0,3}[mhdw])?$",
+                      "default": "",
+                      "description": "Ping the review roles again when nobody has decided after this long, e.g. 12h. Empty for no reminder.",
+                      "title": "Remind After"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": {},
+                  "title": "Review"
+                },
+                "roles": {
+                  "type": "object",
+                  "properties": {
+                    "role_id": {
+                      "type": "string",
+                      "description": "Role given to quarantined members. Empty: Dreamliner makes and looks after its own. Paste a Discord role ID (Developer Mode → right-click role → Copy Role ID).",
+                      "title": "Role Id",
+                      "x-dreamliner": {
+                        "kind": "snowflake",
+                        "setup": "Use a Discord snowflake ID. Enable Developer Mode, then right-click the channel, role, or user → Copy ID."
+                      }
+                    },
+                    "role_name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100,
+                      "default": "Quarantined",
+                      "description": "Name of the role Dreamliner makes when role_id is empty.",
+                      "title": "Role Name"
+                    },
+                    "keep_roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "maxItems": 25,
+                      "default": [],
+                      "description": "Roles members keep while quarantined. Channels those roles open up are still hidden.",
+                      "title": "Keep Roles",
+                      "x-dreamliner": {
+                        "kind": "role",
+                        "setup": "Enable Developer Mode in Discord, then right-click the role → Copy Role ID."
+                      }
+                    },
+                    "restore": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "Give members their old roles back when they're released.",
+                      "title": "Restore"
+                    },
+                    "release_roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "maxItems": 10,
+                      "default": [],
+                      "description": "Extra roles given on release.",
+                      "title": "Release Roles",
+                      "x-dreamliner": {
+                        "kind": "role",
+                        "setup": "Enable Developer Mode in Discord, then right-click the role → Copy Role ID."
+                      }
+                    },
+                    "visible_channels": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "maxItems": 10,
+                      "default": [],
+                      "description": "Channels quarantined members can still read, e.g. the rules. They can't write in them.",
+                      "title": "Visible Channels",
+                      "x-dreamliner": {
+                        "kind": "channel",
+                        "setup": "Enable Developer Mode in Discord (User Settings → Advanced), then right-click the channel → Copy Channel ID."
+                      }
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": {},
+                  "title": "Roles",
+                  "x-dreamliner": {
+                    "kind": "role",
+                    "setup": "Enable Developer Mode in Discord, then right-click the role → Copy Role ID."
+                  }
+                },
+                "deadline": {
+                  "type": "object",
+                  "properties": {
+                    "after": {
+                      "type": "string",
+                      "pattern": "^([1-9]\\d{0,3}[mhdw])?$",
+                      "default": "",
+                      "description": "Decide automatically when staff haven't after this long, e.g. 3d. Empty waits for staff.",
+                      "title": "After"
+                    },
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "release",
+                        "kick",
+                        "ban"
+                      ],
+                      "default": "kick",
+                      "description": "What happens when the time runs out.",
+                      "title": "Action"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": {},
+                  "title": "Deadline"
+                },
+                "on_leave": {
+                  "type": "string",
+                  "enum": [
+                    "keep",
+                    "close",
+                    "ban"
+                  ],
+                  "default": "keep",
+                  "description": "When a quarantined member leaves. keep: they go straight back into quarantine if they rejoin. close: the review ends. ban: ban them.",
+                  "title": "On Leave"
+                },
+                "cleanup_minutes": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1440,
+                  "default": 60,
+                  "description": "When someone is quarantined automatically, delete the messages they sent in the last this many minutes. 0 leaves them.",
+                  "title": "Cleanup Minutes"
+                },
+                "exempt_staff": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Never quarantine staff automatically (anyone who can manage the server, roles, channels or messages, or time out, kick or ban). Incident Response still can, since it watches for hacked staff accounts.",
+                  "title": "Exempt Staff"
+                },
+                "exempt_roles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 25,
+                  "default": [],
+                  "description": "Roles that are never quarantined automatically.",
+                  "title": "Exempt Roles",
+                  "x-dreamliner": {
+                    "kind": "role",
+                    "setup": "Enable Developer Mode in Discord, then right-click the role → Copy Role ID."
+                  }
+                },
+                "fallback": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "timeout"
+                  ],
+                  "default": "timeout",
+                  "description": "When an automatic quarantine can't go through (e.g. a missing permission): time them out for an hour instead, or do nothing.",
+                  "title": "Fallback"
+                },
+                "safety": {
+                  "type": "object",
+                  "properties": {
+                    "trial": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "Trial mode: automatic quarantines only post what would have happened in the review channel. Nobody is touched.",
+                      "title": "Trial"
+                    },
+                    "auto_limit": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100,
+                      "default": 10,
+                      "description": "Stop automatic quarantines and tell staff once this many happen within auto_window_minutes. 0 for no limit.",
+                      "title": "Auto Limit"
+                    },
+                    "auto_window_minutes": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1440,
+                      "default": 10,
+                      "description": "The time auto_limit counts over.",
+                      "title": "Auto Window Minutes"
+                    },
+                    "staff_limit": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100,
+                      "default": 10,
+                      "description": "How many people one staff member can quarantine by hand in an hour, in case their account is hacked. The owner has no limit. 0 for no limit.",
+                      "title": "Staff Limit"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": {},
+                  "description": "Limits that stop a mistake or a hacked account from locking out the server.",
+                  "title": "Safety"
+                },
+                "joins": {
+                  "type": "object",
+                  "properties": {
+                    "new_accounts": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean",
+                          "default": false,
+                          "description": "Quarantine people who join with a brand new Discord account.",
+                          "title": "Enabled"
+                        },
+                        "max_age": {
+                          "type": "string",
+                          "pattern": "^([1-9]\\d{0,3}[mhdw])?$",
+                          "default": "1d",
+                          "description": "Accounts younger than this are quarantined, e.g. 1d.",
+                          "title": "Max Age"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "default": {},
+                      "title": "New Accounts"
+                    },
+                    "risk_score": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean",
+                          "default": false,
+                          "description": "Quarantine people whose Watchdog risk score is high when they join.",
+                          "title": "Enabled"
+                        },
+                        "min_score": {
+                          "type": "integer",
+                          "minimum": 20,
+                          "maximum": 100,
+                          "default": 70,
+                          "description": "Risk score (out of 100) that sends someone to quarantine.",
+                          "title": "Min Score"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "default": {},
+                      "title": "Risk Score"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": {},
+                  "description": "Checks run on everyone who joins.",
+                  "title": "Joins"
+                },
+                "can_quarantine": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Allow members to quarantine members by hand.",
+                  "title": "Quarantine",
+                  "x-dreamliner": {
+                    "kind": "permission",
+                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
+                  }
+                },
+                "can_review": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Allow members to decide quarantines, message the member and add notes.",
+                  "title": "Review",
+                  "x-dreamliner": {
+                    "kind": "permission",
+                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
+                  }
+                },
+                "can_view": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Allow members to see quarantines on the dashboard and with /quarantine.",
+                  "title": "View",
+                  "x-dreamliner": {
+                    "kind": "permission",
+                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "default": {
+                "channel": {
+                  "enabled": true,
+                  "name": "under-review-{username}",
+                  "can_talk": true,
+                  "can_attach": false,
+                  "slowmode_seconds": 5,
+                  "staff_roles": [],
+                  "ping_member": true,
+                  "max_open": 25,
+                  "on_close": "delete",
+                  "delete_delay_minutes": 0
+                },
+                "message": {
+                  "content": "",
+                  "embed": {
+                    "enabled": true,
+                    "title": "Your account is under review",
+                    "description": "You've been moved out of the rest of **{guild}** while the staff team takes a look.\n\n**Why:** {reason}\n\nYou can't see other channels for now. If you think this is a mistake, explain it here and staff will read it.",
+                    "color": 15774258,
+                    "author_name": "",
+                    "author_icon": "none",
+                    "author_icon_url": "",
+                    "thumbnail": "guild",
+                    "thumbnail_url": "",
+                    "image": "none",
+                    "image_url": "",
+                    "footer_text": "Quarantine {quarantine_id}",
+                    "footer_icon": "none",
+                    "footer_icon_url": "",
+                    "timestamp": false,
+                    "fields": []
+                  },
+                  "card": {
+                    "enabled": false,
+                    "background_type": "color",
+                    "background_color": 1974050,
+                    "background_url": "",
+                    "background_extra_urls": [],
+                    "background_rotation": "cycle",
+                    "background_asset_id": "",
+                    "avatar_layout": "left",
+                    "text_layout": "beside",
+                    "avatar_style": "circle",
+                    "show_avatar": true,
+                    "show_accent_bar": true,
+                    "greeting_text": "Welcome {user_display}!",
+                    "subtitle_text": "Member #{guild_member_count}",
+                    "text_color": 16777215,
+                    "accent_color": 5661429,
+                    "border_color": 5661429,
+                    "border_width": 0,
+                    "border_radius": 24,
+                    "avatar_size": 180,
+                    "avatar_offset_x": 0,
+                    "avatar_offset_y": 0,
+                    "text_offset_x": 0,
+                    "text_offset_y": 0,
+                    "greeting_size": 44,
+                    "subtitle_size": 24,
+                    "avatar_ring_width": 6
+                  }
+                },
+                "dm": {
+                  "on_quarantine": true,
+                  "quarantine_message": "Your account is under review in **{guild}**, so you can't see the rest of the server for now. {channel}",
+                  "on_release": true,
+                  "release_message": "The review of your account in **{guild}** is finished and you have full access again."
+                },
+                "review": {
+                  "ping_roles": [],
+                  "thread": true,
+                  "decisions": [
+                    "release",
+                    "timeout",
+                    "kick",
+                    "softban",
+                    "ban"
+                  ],
+                  "require_reason": false,
+                  "recent_messages": 5,
+                  "show_history": true,
+                  "notify_replies": true,
+                  "remind_after": ""
+                },
+                "roles": {
+                  "role_name": "Quarantined",
+                  "keep_roles": [],
+                  "restore": true,
+                  "release_roles": [],
+                  "visible_channels": []
+                },
+                "deadline": {
+                  "after": "",
+                  "action": "kick"
+                },
+                "on_leave": "keep",
+                "cleanup_minutes": 60,
+                "exempt_staff": true,
+                "exempt_roles": [],
+                "fallback": "timeout",
+                "safety": {
+                  "trial": false,
+                  "auto_limit": 10,
+                  "auto_window_minutes": 10,
+                  "staff_limit": 10
+                },
+                "joins": {
+                  "new_accounts": {
+                    "enabled": false,
+                    "max_age": "1d"
+                  },
+                  "risk_score": {
+                    "enabled": false,
+                    "min_score": 70
+                  }
+                },
+                "can_quarantine": false,
+                "can_review": false,
+                "can_view": false
+              },
+              "title": "Config"
+            }
+          },
+          "additionalProperties": false,
+          "default": {},
+          "title": "Quarantine"
         },
         "characters": {
           "type": "object",

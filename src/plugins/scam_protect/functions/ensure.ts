@@ -118,7 +118,7 @@ async function createHoneypotChannel(guild: Guild, desiredName: string, isDefaul
     name: desiredName,
     type: ChannelType.GuildText,
     reason: "Scam Protect honeypot channel",
-    topic: "Do not post here. Messages in this channel trigger an automatic softban.",
+    topic: "Do not post here. Messages in this channel get you removed or locked out automatically.",
     permissionOverwrites: [
       {
         id: guild.id,

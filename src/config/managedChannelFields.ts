@@ -20,6 +20,9 @@ export const MANAGED_CHANNEL_FIELDS = [
   "tickets.panels.*.categories.*.category_channel_id",
   // tickets/functions/channels.ts creates private ticket threads in this channel (thread mode)
   "tickets.panels.*.categories.*.thread_channel_id",
+  // quarantine makes private channels in the category, and opens these channels to quarantined members
+  "quarantine.channel.category_id",
+  "quarantine.roles.visible_channels.*",
 ] as const;
 
 const SNOWFLAKE = /^\d{15,25}$/;

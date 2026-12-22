@@ -22,7 +22,7 @@ export function buildScamProtectWarningPayload(caughtCount = 0): MessageCreateOp
           {
             type: ComponentType.TextDisplay,
             content:
-              "This channel is used to catch spam bots. Any messages sent here will result in a softban.",
+              "This channel is used to catch spam bots. Any messages sent here will get you removed or locked out of the server.",
           },
           {
             type: ComponentType.ActionRow,

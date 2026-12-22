@@ -48,6 +48,8 @@ export const CHILD_TABLES: Array<{ table: string; column: string; parent: string
   { table: "giveaway_draws", column: "giveaway_id", parent: "giveaways", parentColumn: "id" },
   { table: "giveaway_events", column: "giveaway_id", parent: "giveaways", parentColumn: "id" },
   { table: "appeal_events", column: "appeal_id", parent: "appeals", parentColumn: "id" },
+  { table: "quarantine_events", column: "quarantine_id", parent: "quarantines", parentColumn: "id" },
+  { table: "quarantine_messages", column: "quarantine_id", parent: "quarantines", parentColumn: "id" },
   { table: "message_kit_versions", column: "kit_id", parent: "message_kits", parentColumn: "id" },
   { table: "quiz_live_players", column: "game_id", parent: "quiz_live_games", parentColumn: "id" },
   { table: "quiz_live_answers", column: "game_id", parent: "quiz_live_games", parentColumn: "id" },

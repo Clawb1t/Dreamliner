@@ -67,6 +67,20 @@ export async function applyAutoAction(options: {
     return `timeout #${record.id}`;
   }
 
+  if (config.auto_action === "quarantine") {
+    const { autoQuarantine } = await import("../../quarantine/functions/service.js");
+    const outcome = await autoQuarantine({
+      guild,
+      user,
+      member,
+      source: "impersonation",
+      reason: "Your profile looks like someone else's in this server",
+      detail: reason,
+      metadata,
+    });
+    return outcome.label;
+  }
+
   if (config.auto_action === "kick") {
     const record = await createInfraction({
       guildId: guild.id,

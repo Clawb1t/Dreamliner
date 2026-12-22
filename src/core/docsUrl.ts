@@ -268,3 +268,9 @@ export function statsDashboardLinkRow(guildId: string): ActionRowBuilder<ButtonB
   if (publicLb) buttons.splice(1, 0, { label: "Public leaderboard", url: publicLb });
   return siteLinkRow(...buttons.slice(0, 5));
 }
+
+/** The dashboard's quarantine list, optionally opened on one quarantine. */
+export function getGuildQuarantineDashboardUrl(guildId: string, quarantineId?: number | string | null): string {
+  const id = positiveId(quarantineId);
+  return `${getGuildDashboardUrl(guildId)}?section=quarantine${id ? `&quarantine=${id}` : ""}`;
+}

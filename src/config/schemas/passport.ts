@@ -153,6 +153,12 @@ export const zPassportConfig = z.strictObject({
     .describe(
       "With alt detection on, alert staff when a newly verified member is linked to an account with an active ban in this server.",
     ),
+  alt_ban_evasion_action: z
+    .enum(["alert", "quarantine"])
+    .default("alert")
+    .describe(
+      "What to do with someone linked to a banned account. alert: only tell staff. quarantine: also hide the server from them until staff decide, when the match is on the same network (needs the Quarantine plugin).",
+    ),
   min_account_age_seconds: z
     .number()
     .int()

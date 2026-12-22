@@ -1,3 +1,4 @@
+import { getGuildQuarantineDashboardUrl } from "../docsUrl.js";
 import type { InfractionRecord } from "../../plugins/infraction/functions/embeds.js";
 import { formatDurationShort } from "../../plugins/infraction/functions/duration.js";
 import { trimLines } from "../embeds.js";
@@ -116,6 +117,7 @@ const CASE_META: Record<string, { category: LogEmojiCategory; label: string }> =
   tempban: { category: "modSevere", label: "Temp Ban" },
   unban: { category: "unban", label: "Unban" },
   softban: { category: "modSevere", label: "Softban" },
+  quarantine: { category: "modSevere", label: "Quarantine" },
   clean: { category: "delete", label: "Clean" },
 };
 
@@ -1194,6 +1196,33 @@ export function buildAppealLog(input: {
       avatarUrl: input.user.avatarUrl,
       emojiCategory: "modDefault",
       buttons: input.url ? [{ label: "View appeal", url: input.url, style: "link" }] : undefined,
+    },
+  );
+}
+
+/** A quarantine that ended, however it ended. Its start is logged as a case. */
+export function buildQuarantineLog(input: {
+  title: string;
+  quarantineId: number;
+  guildId: string;
+  user: LogRef;
+  /** The reviewer, null when it ended on its own. */
+  actor?: LogRef | null;
+  reason?: string | null;
+}): LogCard {
+  return card(
+    input.title,
+    [
+      `Time: ${logTimestamp()}`,
+      `Quarantine: ${bold(`#${input.quarantineId}`)}`,
+      ...userLines(input.user, "User"),
+      input.actor ? userLine(input.actor, "Staff") : "Decided automatically",
+      input.reason ? `Reason: ${escapeInline(input.reason.slice(0, 500))}` : "",
+    ],
+    {
+      avatarUrl: input.user.avatarUrl,
+      emojiCategory: "modDefault",
+      buttons: [{ label: "View quarantine", url: getGuildQuarantineDashboardUrl(input.guildId, input.quarantineId), style: "link" }],
     },
   );
 }

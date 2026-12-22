@@ -107,6 +107,20 @@ export async function checkBanEvasion(options: {
       },
     ).catch(() => null);
 
+    // Only a same-network match: a nearby network alone is too weak to lock someone out over.
+    if (config.alt_ban_evasion_action === "quarantine" && top.tier === "high") {
+      const { autoQuarantine } = await import("../../quarantine/functions/service.js");
+      await autoQuarantine({
+        guild: member.guild,
+        user: member.user,
+        member,
+        source: "ban_evasion",
+        reason: "Your account needs a quick check",
+        detail: `Passport linked them to a banned account (case #${top.caseId})`,
+        metadata: { relatedCaseId: top.caseId },
+      }).catch((error: unknown) => log.error("Quarantine (ban evasion) failed:", error));
+    }
+
     try {
       const { reportSignal } = await import("../../incident_response/functions/signalBus.js");
       await reportSignal(client, {

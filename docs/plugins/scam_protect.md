@@ -8,7 +8,7 @@ Honeypot channel that softbans anyone who posts in it. Scam bots that spam every
 2. Dreamliner creates a text channel whose name looks like `scamprotect`, using Cyrillic lookalikes (with a fullwidth fallback if Discord collapses them). You can prepend a prefix (emoji allowed) from the dashboard.
 3. The channel is moved to the **top** of the channel list.
 4. A Components v2 warning (colorless container, no image) with a **Caught** button that shows how many accounts have been softbanned.
-5. When a non-ignored member (or bot) sends anything in that channel, Dreamliner softbans them (ban + unban) using your Infractions `softban_delete_message_days` setting (default 7 days of message deletion).
+5. When a non-ignored member (or bot) sends anything in that channel, Dreamliner softbans them (ban + unban) using your Infractions `softban_delete_message_days` setting (default 7 days of message deletion). With `action: quarantine` they go to [Quarantine](./quarantine.md) instead, as long as that plugin is on.
 
 ## Configuration
 
@@ -30,6 +30,7 @@ plugins:
 | `channel_id` | Honeypot channel ID (set by setup / auto-create) |
 | `warning_message_id` | Warning message ID |
 | `channel_prefix` | Optional prefix prepended to the channel name (emoji allowed, e.g. `🚨`) |
+| `action` | `softban` (default) or `quarantine` |
 | `ignored_roles` | Members with any of these roles are ignored, in addition to Ban Members, Administrators, and the owner |
 
 ## Commands

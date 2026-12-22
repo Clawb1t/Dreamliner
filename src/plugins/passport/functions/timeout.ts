@@ -1,3 +1,4 @@
+import { isQuarantined } from "../../../core/quarantineState.js";
 import type { Client } from "discord.js";
 import { configManager } from "../../../config/manager.js";
 import { emitLog } from "../../../core/logging/send.js";
@@ -28,6 +29,9 @@ export async function processExpiredPassports(client: Client): Promise<void> {
       await deletePassportPending(row.guildId, row.userId);
       continue;
     }
+
+    // They can't reach the verify button from quarantine. Staff decide what happens to them.
+    if (isQuarantined(row.guildId, row.userId)) continue;
 
     const dm = config.timeout_dm.trim();
     if (dm) {

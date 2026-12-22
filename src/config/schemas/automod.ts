@@ -40,6 +40,7 @@ export const AUTOMOD_ACTION_TYPES = [
   "warn",
   "mute",
   "kick",
+  "quarantine",
   "softban",
   "ban",
   "tempban",
@@ -238,9 +239,9 @@ export const zAutomodImageScanningConfig = z.strictObject({
   scan_links: z.boolean().default(true).describe("Also check the pictures Discord shows for links (GIFs and link previews)."),
   scan_avatars: z.boolean().default(false).describe("Also check the profile picture of everyone who joins."),
   avatar_action: z
-    .enum(["alert", "mute", "kick", "ban"])
+    .enum(["alert", "mute", "quarantine", "kick", "ban"])
     .default("alert")
-    .describe("What to do when a joining member's profile picture is caught. alert: only log it and alert staff. mute: time them out."),
+    .describe("What to do when a joining member's profile picture is caught. alert: only log it and alert staff. mute: time them out. quarantine: hide the server from them until staff decide (needs the Quarantine plugin)."),
   avatar_timeout_minutes: z.number().int().min(1).max(40_320).default(60).describe("How long the timeout lasts when avatar_action is mute."),
   alert_channel_id: channelId("Channel for staff alerts when an image check finds something. Leave empty for no alerts (hits still go to the Automod log)."),
   alert_role_id: z.string().optional().describe("Role to ping on a staff alert."),

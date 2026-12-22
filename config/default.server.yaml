@@ -333,10 +333,12 @@ plugins:
       watchlist:
         enabled: true
         hours: 24
+        action: alert
   scam_protect:
     enabled: false
     config:
       channel_name: ""
+      action: softban
       ignored_roles: []
   passport:
     enabled: false
@@ -426,6 +428,7 @@ plugins:
       remember_verifications: true
       alt_detection: false
       alt_ban_evasion_alerts: true
+      alt_ban_evasion_action: alert
       min_account_age_seconds: 0
       bypass_role_ids: []
       timeout_action: none
@@ -1742,6 +1745,126 @@ plugins:
       dm_button:
         enabled: true
         label: Appeal
+      can_review: false
+      can_view: false
+  quarantine:
+    enabled: false
+    config:
+      channel:
+        enabled: true
+        name: under-review-{username}
+        can_talk: true
+        can_attach: false
+        slowmode_seconds: 5
+        staff_roles: []
+        ping_member: true
+        max_open: 25
+        on_close: delete
+        delete_delay_minutes: 0
+      message:
+        content: ""
+        embed:
+          enabled: true
+          title: Your account is under review
+          description: >-
+            You've been moved out of the rest of **{guild}** while the staff
+            team takes a look.
+
+
+            **Why:** {reason}
+
+
+            You can't see other channels for now. If you think this is a
+            mistake, explain it here and staff will read it.
+          color: 15774258
+          author_name: ""
+          author_icon: none
+          author_icon_url: ""
+          thumbnail: guild
+          thumbnail_url: ""
+          image: none
+          image_url: ""
+          footer_text: Quarantine {quarantine_id}
+          footer_icon: none
+          footer_icon_url: ""
+          timestamp: false
+          fields: []
+        card:
+          enabled: false
+          background_type: color
+          background_color: 1974050
+          background_url: ""
+          background_extra_urls: []
+          background_rotation: cycle
+          background_asset_id: ""
+          avatar_layout: left
+          text_layout: beside
+          avatar_style: circle
+          show_avatar: true
+          show_accent_bar: true
+          greeting_text: Welcome {user_display}!
+          subtitle_text: "Member #{guild_member_count}"
+          text_color: 16777215
+          accent_color: 5661429
+          border_color: 5661429
+          border_width: 0
+          border_radius: 24
+          avatar_size: 180
+          avatar_offset_x: 0
+          avatar_offset_y: 0
+          text_offset_x: 0
+          text_offset_y: 0
+          greeting_size: 44
+          subtitle_size: 24
+          avatar_ring_width: 6
+      dm:
+        on_quarantine: true
+        quarantine_message: Your account is under review in **{guild}**, so you can't
+          see the rest of the server for now. {channel}
+        on_release: true
+        release_message: The review of your account in **{guild}** is finished and you
+          have full access again.
+      review:
+        ping_roles: []
+        thread: true
+        decisions:
+          - release
+          - timeout
+          - kick
+          - softban
+          - ban
+        require_reason: false
+        recent_messages: 5
+        show_history: true
+        notify_replies: true
+        remind_after: ""
+      roles:
+        role_name: Quarantined
+        keep_roles: []
+        restore: true
+        release_roles: []
+        visible_channels: []
+      deadline:
+        after: ""
+        action: kick
+      on_leave: keep
+      cleanup_minutes: 60
+      exempt_staff: true
+      exempt_roles: []
+      fallback: timeout
+      safety:
+        trial: false
+        auto_limit: 10
+        auto_window_minutes: 10
+        staff_limit: 10
+      joins:
+        new_accounts:
+          enabled: false
+          max_age: 1d
+        risk_score:
+          enabled: false
+          min_score: 70
+      can_quarantine: false
       can_review: false
       can_view: false
   characters:

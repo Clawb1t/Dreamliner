@@ -16,6 +16,7 @@ const LOG_EVENT_LEGACY_FALLBACK: Partial<Record<LogEventType, LogEventType>> = {
   case_tempban: "case_create",
   case_unban: "case_create",
   case_softban: "case_create",
+  case_quarantine: "case_create",
 };
 
 /** Missing keys default to enabled so existing configs stay fully logged. */

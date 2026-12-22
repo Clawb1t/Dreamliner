@@ -81,6 +81,20 @@ export async function maybeEscalate(options: {
     return;
   }
 
+  if (step.type === "quarantine") {
+    const { autoQuarantine } = await import("../../quarantine/functions/service.js");
+    await autoQuarantine({
+      guild,
+      user,
+      member,
+      source: "escalation",
+      reason: `You've reached ${count} infraction${count === 1 ? "" : "s"}`,
+      detail: reason,
+      metadata,
+    });
+    return;
+  }
+
   if (step.type === "kick") {
     if (member?.kickable) await member.kick(reason).catch(() => null);
     const record = await createInfraction({

@@ -4,6 +4,7 @@ import { resolveLogChannelId } from "./channels.js";
 import { LOG_EVENT_META, LOG_EVENT_TYPES, type LogEventType } from "./events.js";
 import {
   buildAppealLog,
+  buildQuarantineLog,
   buildAutomodLog,
   buildCaseCreateLog,
   buildCaseDeleteLog,
@@ -186,6 +187,9 @@ const BUILDERS: Record<LogEventType, (ctx: TestCtx) => LogCard> = {
   case_tempban: caseTestBuilder("tempban"),
   case_unban: caseTestBuilder("unban"),
   case_softban: caseTestBuilder("softban"),
+  case_quarantine: caseTestBuilder("quarantine"),
+  quarantine_closed: (ctx) =>
+    buildQuarantineLog({ title: "Quarantine Ended: Released", quarantineId: 12, guildId: ctx.guild.id, user: ctx.target, actor: ctx.actor, reason: TEST_REASON }),
   automod: (ctx) => buildAutomodLog({ user: ctx.target, channel: ctx.channel, reason: "Spam detected", action: "Delete + Warn", content: "buy cheap discord nitro at bit.ly/totally-real" }),
   impersonation: (ctx) =>
     buildImpersonationLog({

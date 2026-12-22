@@ -7,6 +7,7 @@ import {
   isScamProtectEnabled,
 } from "./ensure.js";
 import { softbanForScamProtect } from "./softban.js";
+import { isQuarantineEnabled } from "../../quarantine/functions/config.js";
 import { SCAM_PROTECT_SIGNAL_WEIGHT } from "../../incident_response/functions/weights.js";
 import { getLogger } from "../../../core/logger.js";
 
@@ -36,13 +37,11 @@ export async function handleScamProtectMessage(message: Message): Promise<void> 
   inFlight.add(key);
 
   try {
-    const result = await softbanForScamProtect({
-      client: message.client,
-      guild: message.guild,
-      guildConfig,
-      user: message.author,
-    });
-    if (result.ok) {
+    const caught =
+      config.action === "quarantine" && isQuarantineEnabled(guildConfig)
+        ? await quarantineForScamProtect(message)
+        : (await softbanForScamProtect({ client: message.client, guild: message.guild, guildConfig, user: message.author })).ok;
+    if (caught) {
       const { refreshScamProtectWarning } = await import("./ensure.js");
       await refreshScamProtectWarning(message.guild).catch(() => null);
 
@@ -66,6 +65,21 @@ export async function handleScamProtectMessage(message: Message): Promise<void> 
   } finally {
     inFlight.delete(key);
   }
+}
+
+/** Quarantine instead of a softban. Their message is removed either way, so the trap stays clean. */
+async function quarantineForScamProtect(message: Message<boolean>): Promise<boolean> {
+  const { autoQuarantine } = await import("../../quarantine/functions/service.js");
+  const outcome = await autoQuarantine({
+    guild: message.guild!,
+    user: message.author,
+    member: message.member,
+    source: "scam_protect",
+    reason: "You posted in a channel that's only there to catch scam accounts",
+    quote: message.content ? { channelId: message.channelId, messageId: message.id, content: message.content } : null,
+  });
+  await message.delete().catch(() => null);
+  return outcome.caseType !== null;
 }
 
 export async function handleScamProtectReady(client: Client): Promise<void> {

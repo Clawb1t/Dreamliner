@@ -27,7 +27,7 @@ import { appealDmComponents } from "../../appeals/functions/links.js";
 const log = getLogger("automod");
 
 /** Real (non-note) infraction types that count as moderation history for the escalation bridge. */
-const REAL_INFRACTION_TYPES = ["warn", "mute", "tempmute", "kick", "softban", "tempban", "ban"] as const;
+const REAL_INFRACTION_TYPES = ["warn", "mute", "tempmute", "kick", "softban", "tempban", "ban", "quarantine"] as const;
 
 function channelRef(message: Message) {
   const name = "name" in message.channel ? (message.channel.name ?? message.channel.id) : message.channel.id;
@@ -268,6 +268,27 @@ export async function applyAutomodHit(options: {
       hadRealCase = true;
       createdTypes.push(record.type);
       actionLabels.push(`kick #${record.id}`);
+      continue;
+    }
+
+    if (action.type === "quarantine") {
+      const { autoQuarantine } = await import("../../quarantine/functions/service.js");
+      const outcome = await autoQuarantine({
+        guild,
+        user,
+        member,
+        source: hit.image?.source === "avatar" ? "avatar" : "automod",
+        // The member sees this one, so it leaves out rule names and points.
+        reason: action.reason?.trim() || rule.case_reason?.trim() || hit.reason,
+        detail: reason,
+        quote: message?.content ? { channelId: message.channelId, messageId: message.id, content: message.content } : null,
+        metadata,
+      });
+      if (outcome.caseType) {
+        hadRealCase = true;
+        createdTypes.push(outcome.caseType);
+      }
+      actionLabels.push(outcome.label);
       continue;
     }
 

@@ -3822,6 +3822,10 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           /^\/bridge\/guilds\/(\d+)\/appeals(?:\/(page|stats|diagnostics|assets)|\/background\/([a-zA-Z0-9_-]{1,64})|\/mine\/(\d+)(?:\/(reply|withdraw))?|\/(\d+)(?:\/(decision|info|note))?)?$/.exec(
             url.pathname,
           );
+        // Quarantine (staff only): /stats, /diagnostics, /setup, /safety; /:id[/<action>]; and the bare path
+        // (GET list, POST quarantine someone by hand).
+        const quarantineMatch =
+          /^\/bridge\/guilds\/(\d+)\/quarantine(?:\/(stats|diagnostics|setup|safety)|\/(\d{1,12})(?:\/(decision|note|message|assign|extend|channel))?)?$/.exec(url.pathname);
         const applicationsMatch =
           /^\/bridge\/guilds\/(\d+)\/applications(?:\/(\d+)(\/(?:decision|status|rsvp))?|\/openings\/([0-9a-fA-F-]{36})\/publish)?$/.exec(
             url.pathname,
@@ -4052,6 +4056,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           !formResultsMatch &&
           !applicationsMatch &&
           !appealsMatch &&
+          !quarantineMatch &&
           !suggestionActionMatch &&
           !suggestionCommentOneMatch &&
           !suggestionCommentsMatch &&
@@ -4195,6 +4200,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           formResultsMatch?.[1] ??
           applicationsMatch?.[1] ??
           appealsMatch?.[1] ??
+          quarantineMatch?.[1] ??
           suggestionActionMatch?.[1] ??
           suggestionCommentOneMatch?.[1] ??
           suggestionCommentsMatch?.[1] ??
@@ -8538,6 +8544,92 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
               });
             }
             sendJson(res, 200, { ok: true, notes: result.notes, appeal: await web.getWebAppeal(guild, appealId, staffId) });
+            return;
+          }
+          sendJson(res, 405, { error: "Method not allowed" });
+          return;
+        }
+
+        if (quarantineMatch) {
+          const web = await import("./webQuarantine.js");
+          const [, , sub, idRaw, action] = quarantineMatch;
+          let body: Record<string, unknown> = {};
+          if (req.method === "POST") {
+            try {
+              const parsed: unknown = JSON.parse((await readBody(req)) || "{}");
+              if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
+            } catch {
+              sendJson(res, 400, { error: "Invalid JSON body" });
+              return;
+            }
+          }
+          const staffId = (url.searchParams.get("userId") ?? (typeof body.userId === "string" ? body.userId : "")).trim();
+          if (!staffId) {
+            sendJson(res, 400, { error: "userId is required" });
+            return;
+          }
+          const canManage = await memberCanManage(guild, staffId);
+          const starting = req.method === "POST" && !sub && !idRaw;
+          if (sub === "setup" || sub === "safety" || sub === "diagnostics" ? !canManage : !(await web.staffCan(guild, staffId, starting ? "can_quarantine" : action ? "can_review" : "can_view", canManage))) {
+            sendJson(res, 403, { error: "You don't have permission to do that in this server." });
+            return;
+          }
+          if (req.method === "GET" && !sub && !idRaw) {
+            sendJson(res, 200, await web.listWebQuarantines(guild, web.parseQuarantineQuery(url)));
+            return;
+          }
+          if (req.method === "GET" && sub === "stats") {
+            sendJson(res, 200, web.webQuarantineStats(guild, Number(url.searchParams.get("days")) || 30));
+            return;
+          }
+          if (req.method === "GET" && sub === "diagnostics") {
+            sendJson(res, 200, await web.quarantineDiagnostics(guild));
+            return;
+          }
+          if (req.method === "POST" && sub === "setup") {
+            const undo = body.action === "undo";
+            const result = await web.runQuarantineSetup(guild, staffId, undo ? "undo" : "prepare");
+            if (result.ok) {
+              trackDashboardAction(client, guildId, staffId, {
+                eventType: "dashboard_config",
+                title: undo ? "Quarantine setup removed" : "Quarantine set up",
+                summary: undo ? "The quarantine role and category Dreamliner made were removed." : "Every channel was hidden from the quarantine role.",
+                payload: { action: undo ? "quarantine_undo" : "quarantine_prepare" },
+              });
+            }
+            sendJson(res, result.ok ? 200 : 409, result.ok ? result : { error: result.error });
+            return;
+          }
+          if (req.method === "POST" && sub === "safety") {
+            const result = await web.runQuarantineSafety(guild, staffId, body);
+            if (result.ok) {
+              trackDashboardAction(client, guildId, staffId, {
+                eventType: "dashboard_config",
+                title: body.action === "pause" ? "Automatic quarantines paused" : body.action === "resume" ? "Automatic quarantines resumed" : "Quarantined members released",
+                summary: result.message,
+                payload: { action: `quarantine_${String(body.action)}` },
+              });
+            }
+            sendJson(res, result.ok ? 200 : 409, result.ok ? result : { error: result.error });
+            return;
+          }
+          if (starting) {
+            const result = await web.startWebQuarantine(guild, staffId, body);
+            sendJson(res, result.ok ? 200 : 409, result.ok ? result : { error: result.error });
+            return;
+          }
+          if (idRaw && !action && req.method === "GET") {
+            const quarantine = await web.getWebQuarantine(guild, Number(idRaw), staffId);
+            sendJson(res, quarantine ? 200 : 404, quarantine ? { quarantine } : { error: "Quarantine not found" });
+            return;
+          }
+          if (idRaw && action && req.method === "POST") {
+            const result = await web.staffQuarantineAction(guild, Number(idRaw), staffId, action as Parameters<typeof web.staffQuarantineAction>[3], body);
+            if (!result.ok) {
+              sendJson(res, 409, { error: result.error });
+              return;
+            }
+            sendJson(res, 200, { ok: true, notes: result.notes, quarantine: await web.getWebQuarantine(guild, Number(idRaw), staffId) });
             return;
           }
           sendJson(res, 405, { error: "Method not allowed" });

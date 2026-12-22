@@ -49,6 +49,7 @@ export const manageCommands: SlashCommandDefinition[] = [
                 { name: "Temp ban", value: "tempban" },
                 { name: "Unban", value: "unban" },
                 { name: "Softban", value: "softban" },
+                { name: "Quarantine", value: "quarantine" },
               ),
           ),
       )

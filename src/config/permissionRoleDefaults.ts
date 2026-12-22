@@ -107,6 +107,10 @@ export const BUILT_IN_ROLE_GRANTS: Record<BuiltInTier, string[]> = {
     // servers need them here too, or nobody but admins can review appeals)
     "appeals.can_review",
     "appeals.can_view",
+    // quarantine (migration 0194 granted these to existing Moderator roles)
+    "quarantine.can_quarantine",
+    "quarantine.can_review",
+    "quarantine.can_view",
     // applications (Forms: review responses)
     "applications.can_review",
     // birthdays

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { boolPerm, channelId } from "../schemaHelp.js";
 
-export const IMPERSONATION_AUTO_ACTIONS = ["none", "timeout", "kick", "ban"] as const;
+export const IMPERSONATION_AUTO_ACTIONS = ["none", "timeout", "quarantine", "kick", "ban"] as const;
 export type ImpersonationAutoAction = (typeof IMPERSONATION_AUTO_ACTIONS)[number];
 
 export const IMPERSONATION_COMPARE_SCOPES = ["protected_only", "everyone"] as const;

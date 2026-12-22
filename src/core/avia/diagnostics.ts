@@ -45,7 +45,7 @@ const ROLE_KEY = /(?:^|_)role(?:_id|_ids)$|^roles?$|(?:^|_)roles$/;
 const SECRET_KEY = /token|secret|webhook|password|api_?key|url$/i;
 const MAX_REFS = 40;
 /** Plugins whose bridge already has a full health check (used instead of the generic walk). */
-const DEDICATED_CHECKS = new Set(["passport", "appeals"]);
+const DEDICATED_CHECKS = new Set(["passport", "appeals", "quarantine"]);
 const MAX_SETTINGS = 14;
 
 /**
@@ -193,6 +193,10 @@ export async function runAviaDiagnostics(guild: Guild, requested: string[]): Pro
     } else if (plugin === "appeals") {
       const { appealDiagnostics } = await import("../../bridge/webAppeals.js");
       const result = await appealDiagnostics(guild).catch(() => null);
+      for (const c of result?.checks ?? []) checks.push({ label: c.label, status: c.ok ? "ok" : "fail", detail: c.detail });
+    } else if (plugin === "quarantine") {
+      const { quarantineDiagnostics } = await import("../../bridge/webQuarantine.js");
+      const result = await quarantineDiagnostics(guild).catch(() => null);
       for (const c of result?.checks ?? []) checks.push({ label: c.label, status: c.ok ? "ok" : "fail", detail: c.detail });
     }
     plugins.push({ plugin, enabled: pluginEnabled(config, plugin), checks: checks.slice(0, 30), settings: plainSettings(pluginConfig) });

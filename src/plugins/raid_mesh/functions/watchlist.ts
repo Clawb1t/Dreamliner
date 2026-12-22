@@ -119,6 +119,20 @@ export async function handleWatchlistMemberAdd(member: GuildMember): Promise<voi
     .delete(raidMeshWatchlist)
     .where(and(eq(raidMeshWatchlist.guildId, member.guild.id), eq(raidMeshWatchlist.userId, member.id)));
 
+  let quarantined: string | null = null;
+  if (config.watchlist?.action === "quarantine") {
+    const { autoQuarantine } = await import("../../quarantine/functions/service.js");
+    const outcome = await autoQuarantine({
+      guild: member.guild,
+      user: member.user,
+      member,
+      source: "raid_mesh",
+      reason: "Your account needs a quick check",
+      detail: `Named in a Raid Defense Mesh alert from ${entry.sourceGuildName}`,
+    });
+    quarantined = `Action: ${outcome.label}`;
+  }
+
   const client: Client = member.client;
   const alertedAt = Math.floor(entry.createdAt.getTime() / 1000);
   await sendModerationLog(
@@ -129,7 +143,7 @@ export async function handleWatchlistMemberAdd(member: GuildMember): Promise<voi
       [
         `Member: ${member} \`${member.user.username}\` (\`${member.id}\`)`,
         `Named in a mesh alert from **${entry.sourceGuildName}** <t:${alertedAt}:R>.`,
-        "They just joined this server. Consider watching them closely.",
+        quarantined ?? "They just joined this server. Consider watching them closely.",
       ],
       member.user.displayAvatarURL({ size: 64 }),
       "modSevere",

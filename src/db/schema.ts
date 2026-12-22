@@ -4561,3 +4561,106 @@ export const investigations = sqliteTable(
   },
   (table) => [index("investigations_guild_created").on(table.guildId, table.createdAt)],
 );
+
+/** Quarantine (migration 0194): a member cut off from the server while staff decide. At most one
+ * active row per member per server (partial unique index). See plugins/quarantine. */
+export const quarantines = sqliteTable(
+  "quarantines",
+  {
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    guildId: text("guild_id").notNull(),
+    userId: text("user_id").notNull(),
+    username: text("username").notNull().default(""),
+    /** QUARANTINE_STATUSES: "active" until someone (or the deadline) decides. */
+    status: text("status").notNull().default("active"),
+    /** QUARANTINE_SOURCES: what sent them here. */
+    source: text("source").notNull(),
+    /** Short, fit to show the member. */
+    reason: text("reason").notNull(),
+    /** Staff-only extra, e.g. the Automod rule and points. */
+    detail: text("detail"),
+    /** JSON: the message that triggered it ({ channelId, messageId, content }). Text only, never pictures. */
+    quoteJson: text("quote_json"),
+    /** The staff member who did it by hand, null when automatic. */
+    actorId: text("actor_id"),
+    caseId: integer("case_id", { mode: "number" }),
+    /** JSON: roles taken away, given back on release. */
+    roleIdsJson: text("role_ids_json").notNull().default("[]"),
+    /** Released while out of the server: their roles come back when they rejoin. */
+    rolesPending: integer("roles_pending", { mode: "boolean" }).notNull().default(false),
+    /** JSON: channels hidden from this member by name, because a role they had to keep opened them, each with their own setting before ("id:allow" | "id:inherit" | "id:none"). */
+    hiddenChannelIdsJson: text("hidden_channel_ids_json").notNull().default("[]"),
+    channelId: text("channel_id"),
+    /** When their channel gets deleted after a decision. */
+    channelDeleteAt: integer("channel_delete_at", { mode: "timestamp_ms" }),
+    reviewChannelId: text("review_channel_id"),
+    reviewMessageId: text("review_message_id"),
+    threadId: text("thread_id"),
+    assigneeId: text("assignee_id"),
+    /** When it's decided automatically, null to wait for staff. */
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
+    remindedAt: integer("reminded_at", { mode: "timestamp_ms" }),
+    leftAt: integer("left_at", { mode: "timestamp_ms" }),
+    reviewerId: text("reviewer_id"),
+    decisionReason: text("decision_reason"),
+    decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    index("quarantines_guild_status").on(table.guildId, table.status),
+    index("quarantines_user").on(table.userId),
+  ],
+);
+
+/** A quarantine's timeline, oldest first. */
+export const quarantineEvents = sqliteTable(
+  "quarantine_events",
+  {
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    quarantineId: integer("quarantine_id", { mode: "number" }).notNull(),
+    kind: text("kind").notNull(),
+    actorId: text("actor_id"),
+    body: text("body"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("quarantine_events_quarantine").on(table.quarantineId)],
+);
+
+/** What was said in a quarantine's private channel, kept so the channel can be deleted. Removed 42
+ * days after the decision, like other evidence. */
+export const quarantineMessages = sqliteTable(
+  "quarantine_messages",
+  {
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    quarantineId: integer("quarantine_id", { mode: "number" }).notNull(),
+    messageId: text("message_id").notNull(),
+    authorId: text("author_id").notNull(),
+    authorName: text("author_name").notNull(),
+    fromMember: integer("from_member", { mode: "boolean" }).notNull().default(false),
+    content: text("content").notNull().default(""),
+    /** How many files were attached. The files themselves are never kept. */
+    attachments: integer("attachments", { mode: "number" }).notNull().default(0),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("quarantine_messages_message").on(table.messageId),
+    index("quarantine_messages_quarantine").on(table.quarantineId),
+  ],
+);
+
+/** The role and category Dreamliner made for a server's quarantines. Kept out of the config so a
+ * dashboard save can't blank them. */
+export const quarantineSetup = sqliteTable("quarantine_setup", {
+  guildId: text("guild_id").primaryKey(),
+  roleId: text("role_id"),
+  categoryId: text("category_id"),
+  /** Automatic quarantines are stopped while this is set (migration 0195). */
+  pausedAt: integer("paused_at", { mode: "timestamp_ms" }),
+  /** Who stopped them, null when Dreamliner did because too many happened at once. */
+  pausedBy: text("paused_by"),
+  pausedReason: text("paused_reason"),
+  /** When they were last switched back on: earlier ones don't count towards the limit. */
+  autoSince: integer("auto_since", { mode: "timestamp_ms" }),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});

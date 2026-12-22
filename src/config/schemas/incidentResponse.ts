@@ -22,6 +22,7 @@ export type IncidentSource = (typeof INCIDENT_SOURCES)[number];
 
 export const INCIDENT_ACTION_TYPES = [
   "timeout",
+  "quarantine",
   "kick",
   "softban",
   "ban",

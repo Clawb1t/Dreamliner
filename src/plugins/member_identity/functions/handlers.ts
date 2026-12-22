@@ -1,3 +1,4 @@
+import { isQuarantined } from "../../../core/quarantineState.js";
 import type { GuildMember, PartialGuildMember, Role } from "discord.js";
 import {
   zMemberIdentityConfig,
@@ -57,6 +58,8 @@ export async function saveMemberIdentity(
 
   const config = getMemberIdentityConfig(guildConfig);
   if (config.ignore_bots && member.user.bot) return;
+  // Their roles are off while they're in quarantine; Quarantine keeps the real ones.
+  if (isQuarantined(guild.id, member.id)) return;
 
   const next = snapshotFromMember(member);
   if (options.mergeIfSparse) {
@@ -143,7 +146,7 @@ async function runRestore(member: GuildMember): Promise<boolean> {
   if (!config.restore_nickname && !config.restore_roles && !config.restore_timeout) return false;
 
   const snapshot = await getMemberIdentity(guild.id, member.id);
-  if (!snapshot) return false;
+  if (!snapshot || isQuarantined(guild.id, member.id)) return false;
 
   if (config.delay_ms > 0) {
     await new Promise((resolve) => setTimeout(resolve, config.delay_ms));

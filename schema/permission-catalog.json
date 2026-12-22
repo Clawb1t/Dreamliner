@@ -623,6 +623,34 @@
     ]
   },
   {
+    "plugin": "quarantine",
+    "pluginName": "Quarantine",
+    "pluginDescription": "Hides the server from a member while staff review them: they get a private channel, staff get a review post, and Automod and other protection can send people there on their own.",
+    "entries": [
+      {
+        "plugin": "quarantine",
+        "permission": "can_quarantine",
+        "grantKey": "quarantine.can_quarantine",
+        "title": "Quarantine",
+        "description": "Allow members to quarantine members by hand."
+      },
+      {
+        "plugin": "quarantine",
+        "permission": "can_review",
+        "grantKey": "quarantine.can_review",
+        "title": "Review",
+        "description": "Allow members to decide quarantines, message the member and add notes."
+      },
+      {
+        "plugin": "quarantine",
+        "permission": "can_view",
+        "grantKey": "quarantine.can_view",
+        "title": "View",
+        "description": "Allow members to see quarantines on the dashboard and with /quarantine."
+      }
+    ]
+  },
+  {
     "plugin": "quizzes",
     "pluginName": "Quizzes",
     "pluginDescription": "Build graded and personality quizzes on the dashboard, post them with a Start button, and members play privately with timers, streaks and instant feedback. Scores, leaderboards, role rewards, per-question analytics, and live trivia games with speed points and a podium.",

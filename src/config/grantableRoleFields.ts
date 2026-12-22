@@ -53,6 +53,9 @@ export const GRANTABLE_ROLE_FIELDS = [
   "team_control.actions.suspended_role_id",
   // companion_channels: role given while in a temporary room
   "companion_channels.join_role_id",
+  // quarantine: the role put on quarantined members, and extras given on release
+  "quarantine.roles.role_id",
+  "quarantine.roles.release_roles",
 ] as const;
 
 export type GrantableRoleField = (typeof GRANTABLE_ROLE_FIELDS)[number];

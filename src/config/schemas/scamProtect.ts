@@ -20,6 +20,10 @@ export const zScamProtectConfig = z.strictObject({
         "signals 'trap' or 'moderation' (e.g. containing 'scam', 'verify', 'mod'); an obvious name " +
         "makes it easier for scam/raid bots to recognize and simply avoid this channel.",
     ),
+  action: z
+    .enum(["softban", "quarantine"])
+    .default("softban")
+    .describe("What happens to someone who posts in the channel. quarantine: hide the server from them until staff decide (needs the Quarantine plugin)."),
   ignored_roles: z
     .array(z.string())
     .default([])

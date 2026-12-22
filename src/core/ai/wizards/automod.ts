@@ -476,7 +476,8 @@ function buildSystemPrompt(ctx: AiWizardContext, questionsAsked: number): string
     "ignored_channels and ignored_roles, the punishment ladder, and detector settings.\n" +
     "- Ladder: a list of steps; each step has after (run once the member reaches this many points " +
     "inside the strike window) and actions. Action types: delete, warn, mute (a timeout, duration_ms, " +
-    "max 28 days, default 10 minutes), kick, softban, ban, tempban (duration_ms), note (staff note), " +
+    "max 28 days, default 10 minutes), quarantine (hides the server from them until staff decide; needs the " +
+    "Quarantine plugin on), kick, softban, ban, tempban (duration_ms), note (staff note), " +
     "none (log only). Each action can also set reason, notify, delete_message_days (0 to 7, bans) and " +
     "points (0 to 100, recorded on the case). Example \"delete, warn after 3, mute 1 hour after 5, " +
     "ban after 8\": [{after 1: delete}, {after 3: warn}, {after 5: mute 3600000}, {after 8: ban}]. " +

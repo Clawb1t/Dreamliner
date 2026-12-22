@@ -25,6 +25,7 @@ export const HELP_CATEGORIES: HelpCategory[] = [
     include: [
       { plugin: "infractions" },
       { plugin: "appeals" },
+      { plugin: "quarantine" },
       { plugin: "team_control" },
       { plugin: "slowmode" },
       { plugin: "utility", roots: ["clean", "bansearch"] },
@@ -386,6 +387,12 @@ export const PLUGIN_DISPLAY: Record<string, EditorPluginMeta> = {
     description:
       "An appeals page where punished members (even banned ones) can ask for an infraction to be reviewed, with custom forms, a staff review channel, and approvals that lift the punishment.",
   },
+  quarantine: {
+    key: "quarantine",
+    name: "Quarantine",
+    description:
+      "Hides the server from a member while staff review them: they get a private channel, staff get a review post, and Automod and other protection can send people there on their own.",
+  },
   applications: {
     key: "applications",
     name: "Forms",
@@ -468,6 +475,7 @@ export const PLUGIN_DISPLAY: Record<string, EditorPluginMeta> = {
 const PLUGIN_PRIMARY_CATEGORY: Record<string, string> = {
   infractions: "mod",
   appeals: "mod",
+  quarantine: "mod",
   team_control: "mod",
   slowmode: "mod",
   automod: "protect",

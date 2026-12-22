@@ -24,6 +24,10 @@ export const zRaidMeshConfig = z.strictObject({
         .max(168)
         .default(24)
         .describe("How long accounts from an incoming alert stay on the watchlist (1 to 168 hours)."),
+      action: z
+        .enum(["alert", "quarantine"])
+        .default("alert")
+        .describe("What to do when someone on the watchlist joins. quarantine: also hide the server from them until staff decide (needs the Quarantine plugin)."),
     })
     .default({}),
 });

@@ -3,6 +3,9 @@ import { getDb } from "../db/client.js";
 import {
   appealEvents,
   appeals,
+  quarantineEvents,
+  quarantineMessages,
+  quarantines,
   blueskyAccounts,
   storeCreditLedger,
   storeEntitlements,
@@ -479,6 +482,37 @@ export async function exportUserPersonalData(userId: string): Promise<UserDataEx
       label: "Appeal timeline entries",
       description: "Replies, decisions and notes you wrote on appeals.",
       rows: serializable(await db.select().from(appealEvents).where(eq(appealEvents.actorId, userId)).all()),
+    },
+    quarantines: {
+      label: "Quarantines",
+      description:
+        "Times a server hid itself from you while staff reviewed your account, and how it ended. Kept with the server's moderation history regardless of account deletion, the same as cases.",
+      rows: serializable(
+        await db
+          .select({
+            id: quarantines.id,
+            guildId: quarantines.guildId,
+            status: quarantines.status,
+            source: quarantines.source,
+            reason: quarantines.reason,
+            caseId: quarantines.caseId,
+            createdAt: quarantines.createdAt,
+            decidedAt: quarantines.decidedAt,
+          })
+          .from(quarantines)
+          .where(eq(quarantines.userId, userId))
+          .all(),
+      ),
+    },
+    quarantine_messages: {
+      label: "Quarantine messages",
+      description: "Messages you wrote in a private quarantine channel. Deleted 42 days after the quarantine is decided.",
+      rows: serializable(await db.select().from(quarantineMessages).where(eq(quarantineMessages.authorId, userId)).all()),
+    },
+    quarantine_events: {
+      label: "Quarantine timeline entries",
+      description: "Decisions, notes and messages you made while reviewing quarantines as staff.",
+      rows: serializable(await db.select().from(quarantineEvents).where(eq(quarantineEvents.actorId, userId)).all()),
     },
     ticket_ai_knowledge: {
       label: "AI Responder knowledge you wrote",

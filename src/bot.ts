@@ -65,6 +65,8 @@ import { handleSuggestionButtonInteraction } from "./plugins/suggestions/functio
 import { TICKET_PREFIX } from "./plugins/tickets/constants.js";
 import { APPLICATION_PREFIX } from "./plugins/applications/constants.js";
 import { APPEAL_PREFIX } from "./plugins/appeals/constants.js";
+import { QUARANTINE_PREFIX } from "./plugins/quarantine/constants.js";
+import { handleQuarantineButton, handleQuarantineModal } from "./plugins/quarantine/functions/interactions.js";
 import { handleCharacterAutocomplete } from "./plugins/characters/commands.js";
 import { handleAppealButtonInteraction, handleAppealModalSubmit } from "./plugins/appeals/functions/interactions.js";
 import { BLUESKY_PREFIX } from "./plugins/bluesky/constants.js";
@@ -510,6 +512,10 @@ export async function createBot(configManager: ConfigManager, shardCount = 1): P
         const handled = await safeHandle(interaction, "Form button", () => handleApplicationButtonInteraction(interaction));
         if (handled) return;
       }
+      if (interaction.customId.startsWith(QUARANTINE_PREFIX)) {
+        const handled = await safeHandle(interaction, "Quarantine button", () => handleQuarantineButton(interaction));
+        if (handled) return;
+      }
       if (interaction.customId.startsWith(APPEAL_PREFIX)) {
         const handled = await safeHandle(interaction, "Appeal button", () => handleAppealButtonInteraction(interaction));
         if (handled) return;
@@ -666,6 +672,10 @@ export async function createBot(configManager: ConfigManager, shardCount = 1): P
       }
       if (interaction.customId.startsWith(APPLICATION_PREFIX)) {
         const handled = await safeHandle(interaction, "Form modal", () => handleApplicationModalSubmit(interaction));
+        if (handled) return;
+      }
+      if (interaction.customId.startsWith(QUARANTINE_PREFIX)) {
+        const handled = await safeHandle(interaction, "Quarantine modal", () => handleQuarantineModal(interaction));
         if (handled) return;
       }
       if (interaction.customId.startsWith(APPEAL_PREFIX)) {
