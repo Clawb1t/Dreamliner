@@ -95,7 +95,6 @@ const PLUGIN_DOCS: Record<string, string> = {
   reviews: "plugins/reviews",
   suggestions: "plugins/suggestions",
   passport: "plugins/passport",
-  economy: "plugins/economy",
   config: "configuration",
   starboard: "plugins/starboard",
   autorole: "plugins/autorole",

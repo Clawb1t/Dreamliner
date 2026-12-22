@@ -27,7 +27,6 @@ import {
 } from "./store.js";
 import { defaultTranslator, type Translator } from "../../../i18n/index.js";
 import { fetchGuildChannel } from "../../../core/guildChannel.js";
-import { pluginEnabled } from "../../../core/pluginCommand.js";
 import { channelInList } from "../../../core/channelMatch.js";
 
 const processingLocks = new Map<string, Promise<void>>();
@@ -348,27 +347,6 @@ async function processBoard(
       void import("../../activity_rewards/functions/contributions.js")
         .then(({ onContributionChanged }) => onContributionChanged(message.guild!, authorId))
         .catch(() => null);
-    }
-
-    if (!existing && board.economy_bonus > 0 && message.author && !message.author.bot) {
-      try {
-        // No reward while Economy is off (checked before claiming, so it can still pay out later).
-        const guildConfig = await configManager.getEffectiveConfig(message.guild!.id);
-        if (!pluginEnabled(guildConfig, "economy")) return;
-        // Once per message, ever: the claim row survives the post being removed and re-added.
-        const { getDb } = await import("../../../db/client.js");
-        const { starboardBonusPaid } = await import("../../../db/schema.js");
-        const claimed = getDb()
-          .insert(starboardBonusPaid)
-          .values({ guildId: message.guild!.id, boardName, sourceMessageId: message.id, paidAt: new Date() })
-          .onConflictDoNothing()
-          .run().changes;
-        if (claimed === 0) return;
-        const { creditServer } = await import("../../economy/functions/money.js");
-        creditServer(message.guild!.id, message.author.id, board.economy_bonus);
-      } catch {
-        // Economy unavailable, disabled, or errored - never block the starboard post on it.
-      }
     }
   });
 }

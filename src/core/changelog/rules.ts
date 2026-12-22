@@ -345,8 +345,7 @@ export function dropLeakyLines(content: ChangelogContent): ChangelogContent {
 // --- Commit preparation --------------------------------------------------------------------
 
 const AREA_ALIASES: Record<string, string> = {
-  hangar: "The Hangar",
-  plane_cards: "The Hangar",
+  cards: "Trading cards",
   ghost_mode: "Ghost Mode",
   leaderboards: "Leaderboards",
   leaderboard_cache: "Leaderboards",

@@ -1,7 +1,5 @@
 import type { Guild, GuildMember } from "discord.js";
 import { isBoosting } from "../../../core/boosterStatus.js";
-import { loadEconomyConfig } from "../../economy/functions/config.js";
-import { formatServer } from "../../economy/functions/format.js";
 import { checkPassportRequirement } from "../../../core/verifiedOnly.js";
 import { getGuildMessageCount } from "../../utility/functions/messageCounts.js";
 import { defaultTranslator, translatorFor, type Translator } from "../../../i18n/index.js";
@@ -135,14 +133,13 @@ export async function checkEligibility(member: GuildMember, giveaway: Giveaway, 
 }
 
 export type EnterResult =
-  | { ok: true; action: "entered"; weight: number; paid: number }
-  | { ok: true; action: "left"; refunded: number }
+  | { ok: true; action: "entered"; weight: number }
+  | { ok: true; action: "left" }
   | { ok: true; action: "already" }
   | { ok: false; reason: string; progress?: MessageProgress };
 
 /**
- * Enters a member, or (with `toggle`) takes them out again when they're already in. Leaving
- * refunds whatever they paid to enter.
+ * Enters a member, or (with `toggle`) takes them out again when they're already in.
  */
 export async function enterGiveaway(guild: Guild, giveaway: Giveaway, userId: string, options: { toggle?: boolean } = {}): Promise<EnterResult> {
   const { t } = await translatorFor(userId);
@@ -159,8 +156,8 @@ export async function enterGiveaway(guild: Guild, giveaway: Giveaway, userId: st
   const existing = await store.getEntry(giveaway.id, userId);
   if (existing) {
     if (!options.toggle) return { ok: true, action: "already" };
-    const refunded = await leaveGiveaway(giveaway, userId);
-    return { ok: true, action: "left", refunded };
+    await store.removeEntry(giveaway.id, userId);
+    return { ok: true, action: "left" };
   }
 
   const member = await guild.members.fetch(userId).catch(() => null);
@@ -169,40 +166,7 @@ export async function enterGiveaway(guild: Guild, giveaway: Giveaway, userId: st
   const check = await checkEligibility(member, giveaway, t);
   if (!check.ok) return check;
 
-  // The entry cost only applies while Economy is on.
-  let paid = 0;
-  const economy = giveaway.entryCost > 0 ? await loadEconomyConfig(guild.id).catch(() => null) : null;
-  if (economy) {
-    try {
-      const { spendServer, InsufficientFundsError } = await import("../../economy/functions/money.js");
-      try {
-        spendServer(guild.id, userId, giveaway.entryCost);
-        paid = giveaway.entryCost;
-      } catch (error) {
-        if (error instanceof InsufficientFundsError) {
-          return { ok: false, reason: t("giveaways.enter.cost", "You need {cost} to enter this giveaway.", { cost: formatServer(giveaway.entryCost, economy.server) }) };
-        }
-        throw error;
-      }
-    } catch {
-      // Economy unavailable or errored for an unrelated reason: never block entry on it.
-    }
-  }
-
   const weight = computeEntryWeight(member, giveaway);
-  await store.addEntry({ giveawayId: giveaway.id, userId, weight, paid });
-  return { ok: true, action: "entered", weight, paid };
-}
-
-/** Takes a member out of a giveaway, refunding their entry cost. Returns the amount refunded. */
-export async function leaveGiveaway(giveaway: Giveaway, userId: string): Promise<number> {
-  const removed = await store.removeEntry(giveaway.id, userId);
-  if (!removed || removed.paid <= 0) return 0;
-  try {
-    const { creditServer } = await import("../../economy/functions/money.js");
-    creditServer(giveaway.guildId, userId, removed.paid);
-    return removed.paid;
-  } catch {
-    return 0;
-  }
+  await store.addEntry({ giveawayId: giveaway.id, userId, weight });
+  return { ok: true, action: "entered", weight };
 }

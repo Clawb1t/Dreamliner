@@ -44,21 +44,6 @@ export const BUILT_IN_ROLE_GRANTS: Record<BuiltInTier, string[]> = {
     "counting.can_stats",
     // dream_commands
     "dream_commands.can_list",
-    // economy
-    "economy.can_balance",
-    "economy.can_buy_pack",
-    "economy.can_daily",
-    "economy.can_exchange",
-    "economy.can_give",
-    "economy.can_view",
-    "economy.can_boarding",
-    "economy.can_salvage",
-    "economy.can_craft",
-    "economy.can_repaint",
-    "economy.can_upgrade",
-    "economy.can_fly",
-    "economy.can_trade",
-    "economy.can_market",
     // images
     "images.can_use",
     // reminders (a member only ever sees and cancels their own)
@@ -93,6 +78,7 @@ export const BUILT_IN_ROLE_GRANTS: Record<BuiltInTier, string[]> = {
     // utility (read-only lookups; /context, /source and message info only read the current channel)
     "utility.can_about",
     "utility.can_avatar",
+    "utility.can_cards",
     "utility.can_channelinfo",
     "utility.can_context",
     "utility.can_convert_gif",

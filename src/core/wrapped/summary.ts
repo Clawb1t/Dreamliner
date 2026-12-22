@@ -158,7 +158,7 @@ export type Archetype = { key: string; label: string; line: string };
 const ARCHETYPES: Record<string, Omit<Archetype, "key">> = {
   voice: { label: "The Voice of the Server", line: "Why type it when you can say it. Your servers know your voice better than your handwriting." },
   night: { label: "The Night Shift", line: "When everyone else logs off, you settle in. The quiet hours are yours." },
-  collector: { label: "The Collector", line: "Cards, badges, a full Hangar. If it can be collected, you've probably got two." },
+  collector: { label: "The Collector", line: "Cards, badges, stickers. If it can be collected, you've probably got two." },
   dj: { label: "The Resident DJ", line: "The queue was rarely empty when you were around. Good taste, mostly." },
   socialite: { label: "The Socialite", line: "Server to server, never in one place for long, welcome in all of them." },
   regular: { label: "The Regular", line: "Day in, day out. The kind of presence a server is built around." },

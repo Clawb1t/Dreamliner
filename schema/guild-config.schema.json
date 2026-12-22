@@ -1254,6 +1254,16 @@
                     "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
                   }
                 },
+                "can_cards": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Allow members to collect and trade cards with /cards.",
+                  "title": "Cards",
+                  "x-dreamliner": {
+                    "kind": "permission",
+                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
+                  }
+                },
                 "can_one": {
                   "type": "boolean",
                   "default": false,
@@ -1354,6 +1364,7 @@
                 "can_create_emoji": false,
                 "can_snipe": false,
                 "can_discofy": false,
+                "can_cards": false,
                 "can_one": false
               },
               "title": "Config"
@@ -2456,14 +2467,6 @@
                           "kind": "color",
                           "setup": "Pick a color for embeds. Stored as a decimal integer (0–16777215)."
                         }
-                      },
-                      "economy_bonus": {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 10000,
-                        "default": 0,
-                        "description": "Server currency awarded to the message author when it first reaches the star threshold.",
-                        "title": "Economy Bonus"
                       }
                     },
                     "required": [
@@ -4893,249 +4896,6 @@
           "additionalProperties": false,
           "default": {},
           "title": "Passport"
-        },
-        "economy": {
-          "type": "object",
-          "properties": {
-            "enabled": {
-              "type": "boolean",
-              "default": false,
-              "description": "Turn this plugin on or off for the server.",
-              "title": "Enabled"
-            },
-            "config": {
-              "type": "object",
-              "properties": {
-                "server": {
-                  "type": "object",
-                  "properties": {
-                    "currency_name": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 32,
-                      "default": "Coins",
-                      "description": "Server currency display name (plural).",
-                      "title": "Currency Name"
-                    },
-                    "currency_name_singular": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 32,
-                      "default": "Coin",
-                      "description": "Server currency display name (singular).",
-                      "title": "Currency Name Singular"
-                    },
-                    "currency_denominator": {
-                      "type": "string",
-                      "maxLength": 8,
-                      "default": "$",
-                      "description": "Prefix shown in front of server currency amounts, e.g. $ in `$0.15`.",
-                      "title": "Currency Denominator"
-                    },
-                    "currency_emoji": {
-                      "type": "string",
-                      "maxLength": 64,
-                      "default": "",
-                      "description": "Optional emoji shown next to server currency amounts. A Unicode emoji or a custom emoji like <:coin:123> or <a:coin:123> for animated. Empty for none.",
-                      "title": "Currency Emoji",
-                      "x-dreamliner": {
-                        "kind": "emoji",
-                        "setup": "Use a Unicode emoji or a custom emoji like <:name:id>. The bot must be able to use custom emojis."
-                      }
-                    },
-                    "message_rewards_enabled": {
-                      "type": "boolean",
-                      "default": true,
-                      "description": "Pay server currency for sending messages.",
-                      "title": "Message Rewards Enabled"
-                    }
-                  },
-                  "additionalProperties": false,
-                  "default": {},
-                  "title": "Server"
-                },
-                "can_balance": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Allow members to view balances.",
-                  "title": "Balance",
-                  "x-dreamliner": {
-                    "kind": "permission",
-                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
-                  }
-                },
-                "can_daily": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Allow members to claim the daily reward.",
-                  "title": "Daily",
-                  "x-dreamliner": {
-                    "kind": "permission",
-                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
-                  }
-                },
-                "can_exchange": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Allow members to exchange server currency for global coins.",
-                  "title": "Exchange",
-                  "x-dreamliner": {
-                    "kind": "permission",
-                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
-                  }
-                },
-                "can_view": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Allow members to view hangars, cards, ranks, sets and leaderboards, and set their showcase.",
-                  "title": "View",
-                  "x-dreamliner": {
-                    "kind": "permission",
-                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
-                  }
-                },
-                "can_buy_pack": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Allow members to buy and open plane card packs.",
-                  "title": "Buy Pack",
-                  "x-dreamliner": {
-                    "kind": "permission",
-                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
-                  }
-                },
-                "can_give": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Allow members to give a plane card to another member.",
-                  "title": "Give",
-                  "x-dreamliner": {
-                    "kind": "permission",
-                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
-                  }
-                },
-                "can_sell": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Allow members to use the old sell button (no longer used: cards are salvaged for Parts with can_salvage instead).",
-                  "title": "Sell",
-                  "x-dreamliner": {
-                    "kind": "permission",
-                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
-                  }
-                },
-                "can_boarding": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Allow members to claim the free daily boarding pass.",
-                  "title": "Boarding",
-                  "x-dreamliner": {
-                    "kind": "permission",
-                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
-                  }
-                },
-                "can_salvage": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Allow members to salvage plane cards for Parts.",
-                  "title": "Salvage",
-                  "x-dreamliner": {
-                    "kind": "permission",
-                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
-                  }
-                },
-                "can_craft": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Allow members to craft plane cards with Parts.",
-                  "title": "Craft",
-                  "x-dreamliner": {
-                    "kind": "permission",
-                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
-                  }
-                },
-                "can_repaint": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Allow members to repaint a plane card's livery for coins.",
-                  "title": "Repaint",
-                  "x-dreamliner": {
-                    "kind": "permission",
-                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
-                  }
-                },
-                "can_upgrade": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Allow members to level plane cards up with Parts.",
-                  "title": "Upgrade",
-                  "x-dreamliner": {
-                    "kind": "permission",
-                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
-                  }
-                },
-                "can_fly": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Allow members to send plane cards on flights.",
-                  "title": "Fly",
-                  "x-dreamliner": {
-                    "kind": "permission",
-                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
-                  }
-                },
-                "can_trade": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Allow members to trade plane cards with other members.",
-                  "title": "Trade",
-                  "x-dreamliner": {
-                    "kind": "permission",
-                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
-                  }
-                },
-                "can_market": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Allow members to list and buy plane cards on the market.",
-                  "title": "Market",
-                  "x-dreamliner": {
-                    "kind": "permission",
-                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
-                  }
-                }
-              },
-              "additionalProperties": false,
-              "default": {
-                "server": {
-                  "currency_name": "Coins",
-                  "currency_name_singular": "Coin",
-                  "currency_denominator": "$",
-                  "currency_emoji": "",
-                  "message_rewards_enabled": true
-                },
-                "can_balance": false,
-                "can_daily": false,
-                "can_exchange": false,
-                "can_view": false,
-                "can_buy_pack": false,
-                "can_give": false,
-                "can_sell": false,
-                "can_boarding": false,
-                "can_salvage": false,
-                "can_craft": false,
-                "can_repaint": false,
-                "can_upgrade": false,
-                "can_fly": false,
-                "can_trade": false,
-                "can_market": false
-              },
-              "title": "Config"
-            }
-          },
-          "additionalProperties": false,
-          "default": {},
-          "title": "Economy"
         },
         "persist": {
           "type": "object",
@@ -10776,14 +10536,6 @@
                         "description": "Celebrate every Nth count (e.g. 100). 0 disables milestones.",
                         "title": "Milestone Every"
                       },
-                      "economy_milestone_bonus": {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 10000,
-                        "default": 0,
-                        "description": "Server currency awarded when a milestone is reached. 0 disables.",
-                        "title": "Economy Milestone Bonus"
-                      },
                       "announce_milestones": {
                         "type": "boolean",
                         "default": true,
@@ -14409,21 +14161,6 @@
                   "description": "Default extra entry weight granted to server boosters.",
                   "title": "Default Booster Bonus Weight"
                 },
-                "default_entry_cost": {
-                  "type": "number",
-                  "minimum": 0,
-                  "default": 0,
-                  "description": "Default server currency cost to enter a new giveaway. 0 disables.",
-                  "title": "Default Entry Cost"
-                },
-                "default_win_bonus": {
-                  "type": "number",
-                  "minimum": 0,
-                  "maximum": 10000,
-                  "default": 0,
-                  "description": "Default server currency awarded to a winner when they claim their prize. 0 disables.",
-                  "title": "Default Win Bonus"
-                },
                 "ping_role_id": {
                   "type": "string",
                   "description": "Default role pinged when a giveaway starts, if the giveaway has no override. Paste a Discord role ID (Developer Mode → right-click role → Copy Role ID).",
@@ -14579,8 +14316,6 @@
                 "default_claim_window_minutes": 0,
                 "default_require_role_mode": "any",
                 "default_booster_bonus_weight": 0,
-                "default_entry_cost": 0,
-                "default_win_bonus": 0,
                 "default_min_account_age_days": 0,
                 "default_require_passport": false,
                 "can_create_via_dashboard": false,

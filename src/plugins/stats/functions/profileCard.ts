@@ -11,7 +11,7 @@ import { canvasGlyphSupport, cleanCanvasName, firstGrapheme, stripUnsupportedGly
 import { colorMix, loadImageMaybeDataUri, roundRect, tintedImage } from "./charts.js";
 import { getUserProfile } from "../../../bridge/userProfiles.js";
 import { buildPublicProfileServers } from "../../../bridge/userPublicProfile.js";
-import { dailyActivityFor, dailyVoiceFor, firstSeenFor, globalEconomyFor, globalStatsFor, hourlyActivityFor } from "../../../core/privacy/crossServer.js";
+import { dailyActivityFor, dailyVoiceFor, firstSeenFor, globalStatsFor, hourlyActivityFor } from "../../../core/privacy/crossServer.js";
 import { canViewCrossServerData } from "../../../core/privacy/ghostMode.js";
 import { filterBadgesForAccess } from "../../../core/privacy/policy.js";
 import { getProgressionBadges, loadBadgeImage } from "../../../core/progressionBadges/index.js";
@@ -666,7 +666,6 @@ export async function renderProfileCard(source: ProfileCardData, options: Profil
       { value: count(stats.serverCount), label: stats.serverCount === 1 ? "Server" : "Servers" },
       { value: stats.globalRank ? `#${count(stats.globalRank)}` : "Unranked", label: "Global rank" },
     ];
-    if (stats.streak != null) tiles.push({ value: count(stats.streak), label: stats.streak === 1 ? "Day streak" : "Day streak" });
     const tileH = 44;
     cards.push({
       height: cardHeaderH + tileH + cardPad - 2,
@@ -1069,8 +1068,6 @@ export type ProfileStatsSummary = {
   globalRank: number | null;
   /** ISO time the numbers are from (00:00 UTC for other viewers); null or absent when live. */
   asOf?: string | null;
-  /** Their /daily streak, when known. */
-  streak?: number | null;
   /** Messages per day across every server, oldest first. Up to 2 x ACTIVITY_DAYS: the Activity
    *  card shows the last ACTIVITY_DAYS and compares them with the ones before. */
   daily?: number[];
@@ -1102,7 +1099,7 @@ export async function renderUserProfileCard(
   // Banners aren't on cached users: a forced fetch is needed to see one.
   const fetched = await withTimeout("user fetch", 4_000, client.users.fetch(user.id, { force: true }), user);
   const displayName = fetched.globalName ?? fetched.username;
-  const [profile, progression, stats, activity, economy, voice, hourly, firstSeen, servers] = await Promise.all([
+  const [profile, progression, stats, activity, voice, hourly, firstSeen, servers] = await Promise.all([
     getUserProfile(user.id),
     withTimeout(
       "progression badges",
@@ -1115,13 +1112,10 @@ export async function renderUserProfileCard(
       .then(() => globalStatsFor(viewerId, user.id))
       .catch(() => null),
     // Same gate (each asks canViewCrossServerData itself): the Activity card (60 days, so the
-    // last 30 can be compared with the 30 before), voice time, active hours, the /daily streak
-    // and the first day Dreamliner saw them.
+    // last 30 can be compared with the 30 before), voice time, active hours and
+    // the first day Dreamliner saw them.
     Promise.resolve()
       .then(() => dailyActivityFor(viewerId, user.id, ACTIVITY_DAYS * 2))
-      .catch(() => null),
-    Promise.resolve()
-      .then(() => globalEconomyFor(viewerId, user.id))
       .catch(() => null),
     Promise.resolve()
       .then(() => dailyVoiceFor(viewerId, user.id, ACTIVITY_DAYS))
@@ -1172,7 +1166,6 @@ export async function renderUserProfileCard(
           serverCount: stats?.serverCount ?? 0,
           globalRank: stats?.globalRank ?? null,
           asOf: stats?.asOf ?? null,
-          streak: economy && economy.access !== "hidden" ? economy.streak : null,
           daily: activity && activity.access !== "hidden" ? activity.daily.map((day) => day.messages) : [],
           voiceDaily: voice && voice.access !== "hidden" ? voice.daily.map((day) => day.minutes) : [],
           hours: hourly && hourly.access !== "hidden" ? hourly.hours : [],

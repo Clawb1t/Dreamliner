@@ -162,10 +162,10 @@ export function bucketFor(method: string, pathname: string): Bucket {
  */
 export function bridgeRateLimit(method: string, url: URL): number | null {
   const bucket = bucketFor(method, url.pathname);
-  // Hangar, Ghost Mode, dashboard pin and billing routes carry the signed-in user in the path (/bridge/users/:id/hangar/...),
+  // Trading cards, Ghost Mode, dashboard pin and billing routes carry the signed-in user in the path (/bridge/users/:id/cards),
   // not the query.
   const userId =
-    url.searchParams.get("userId")?.trim() || /^\/bridge\/users\/(\d{15,22})\/(?:hangar|ghost-mode|dashboard-pins|wrapped|notifications|billing|clips)(?:\/|$)/.exec(url.pathname)?.[1];
+    url.searchParams.get("userId")?.trim() || /^\/bridge\/users\/(\d{15,22})\/(?:cards|ghost-mode|dashboard-pins|wrapped|notifications|billing|clips)(?:\/|$)/.exec(url.pathname)?.[1];
   if (userId && /^\d{15,22}$/.test(userId)) {
     const result = USER_BUCKETS[bucket].take(userId);
     return result.ok ? null : Math.ceil(result.retryAfterMs / 1000);

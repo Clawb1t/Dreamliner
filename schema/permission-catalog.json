@@ -210,118 +210,6 @@
     ]
   },
   {
-    "plugin": "economy",
-    "pluginName": "Economy",
-    "pluginDescription": "A global coin economy plus a customisable per-server currency, earned by chatting and daily claims, plus collectible plane and airline trading cards: buy packs with global coins, browse your hangar, and give cards to other members.",
-    "entries": [
-      {
-        "plugin": "economy",
-        "permission": "can_balance",
-        "grantKey": "economy.can_balance",
-        "title": "Balance",
-        "description": "Allow members to view balances."
-      },
-      {
-        "plugin": "economy",
-        "permission": "can_boarding",
-        "grantKey": "economy.can_boarding",
-        "title": "Boarding",
-        "description": "Allow members to claim the free daily boarding pass."
-      },
-      {
-        "plugin": "economy",
-        "permission": "can_buy_pack",
-        "grantKey": "economy.can_buy_pack",
-        "title": "Buy Pack",
-        "description": "Allow members to buy and open plane card packs."
-      },
-      {
-        "plugin": "economy",
-        "permission": "can_craft",
-        "grantKey": "economy.can_craft",
-        "title": "Craft",
-        "description": "Allow members to craft plane cards with Parts."
-      },
-      {
-        "plugin": "economy",
-        "permission": "can_daily",
-        "grantKey": "economy.can_daily",
-        "title": "Daily",
-        "description": "Allow members to claim the daily reward."
-      },
-      {
-        "plugin": "economy",
-        "permission": "can_exchange",
-        "grantKey": "economy.can_exchange",
-        "title": "Exchange",
-        "description": "Allow members to exchange server currency for global coins."
-      },
-      {
-        "plugin": "economy",
-        "permission": "can_fly",
-        "grantKey": "economy.can_fly",
-        "title": "Fly",
-        "description": "Allow members to send plane cards on flights."
-      },
-      {
-        "plugin": "economy",
-        "permission": "can_give",
-        "grantKey": "economy.can_give",
-        "title": "Give",
-        "description": "Allow members to give a plane card to another member."
-      },
-      {
-        "plugin": "economy",
-        "permission": "can_market",
-        "grantKey": "economy.can_market",
-        "title": "Market",
-        "description": "Allow members to list and buy plane cards on the market."
-      },
-      {
-        "plugin": "economy",
-        "permission": "can_repaint",
-        "grantKey": "economy.can_repaint",
-        "title": "Repaint",
-        "description": "Allow members to repaint a plane card's livery for coins."
-      },
-      {
-        "plugin": "economy",
-        "permission": "can_salvage",
-        "grantKey": "economy.can_salvage",
-        "title": "Salvage",
-        "description": "Allow members to salvage plane cards for Parts."
-      },
-      {
-        "plugin": "economy",
-        "permission": "can_sell",
-        "grantKey": "economy.can_sell",
-        "title": "Sell",
-        "description": "Allow members to use the old sell button (no longer used: cards are salvaged for Parts with can_salvage instead)."
-      },
-      {
-        "plugin": "economy",
-        "permission": "can_trade",
-        "grantKey": "economy.can_trade",
-        "title": "Trade",
-        "description": "Allow members to trade plane cards with other members."
-      },
-      {
-        "plugin": "economy",
-        "permission": "can_upgrade",
-        "grantKey": "economy.can_upgrade",
-        "title": "Upgrade",
-        "description": "Allow members to level plane cards up with Parts."
-      },
-      {
-        "plugin": "economy",
-        "permission": "can_view",
-        "grantKey": "economy.can_view",
-        "title": "View",
-        "description": "Allow members to view hangars, cards, ranks, sets and leaderboards, and set their showcase."
-      }
-    ]
-  },
-  {
     "plugin": "applications",
     "pluginName": "Forms",
     "pluginDescription": "Build any kind of form: applications, event RSVPs, questionnaires, polls, feedback, reports and sign-ups. Members fill them in from a post in any channel, and you review responses, see results and export them in Discord or on the dashboard.",
@@ -1290,7 +1178,7 @@
   {
     "plugin": "utility",
     "pluginName": "Utility",
-    "pluginDescription": "Search, info, clean, voice tools, and more.",
+    "pluginDescription": "Search, info, clean, voice tools, trading cards, and more.",
     "entries": [
       {
         "plugin": "utility",
@@ -1305,6 +1193,13 @@
         "grantKey": "utility.can_avatar",
         "title": "Avatar",
         "description": "Allow members to use avatar commands."
+      },
+      {
+        "plugin": "utility",
+        "permission": "can_cards",
+        "grantKey": "utility.can_cards",
+        "title": "Cards",
+        "description": "Allow members to collect and trade cards with /cards."
       },
       {
         "plugin": "utility",

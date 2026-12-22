@@ -2,7 +2,7 @@
  * Ghost Mode state (per user, global) and the single gate every cross-server surface asks:
  * `canViewCrossServerData(viewerId, subjectId)`. Rules live in policy.ts.
  *
- * Ghost Mode never pauses tracking. Stats, XP, streaks, voice time and the economy carry on as
+ * Ghost Mode never pauses tracking. Stats, XP, streaks and voice time carry on as
  * normal; this only changes what other people are shown.
  *
  * Bot owner / superuser tooling: the platform-only abuse tools (Global Watchdog, superuser badge

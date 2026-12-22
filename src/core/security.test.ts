@@ -17,8 +17,6 @@ const { getDb } = await import("../db/client.js");
 const { fetchGuildChannel } = await import("./guildChannel.js");
 const { neutralizeMentions } = await import("./templates.js");
 const birthdays = await import("../plugins/birthdays/functions/store.js");
-const money = await import("../plugins/economy/functions/money.js");
-const { EXCHANGE_DAILY_GLOBAL_CAP } = await import("../plugins/economy/functions/format.js");
 const suggestionStore = await import("../plugins/suggestions/functions/store.js");
 
 after(() => {
@@ -87,18 +85,6 @@ describe("birthdays set by staff", () => {
     assert.equal(birthdays.removeGuildBirthday(GUILD_A, USER), true);
     assert.equal(birthdays.getBirthdayIn(GUILD_A, USER)?.month, 3);
     assert.ok(birthdays.getBirthday(USER));
-  });
-});
-
-describe("/exchange daily cap", () => {
-  const USER = "400000000000000001";
-
-  it("stops global coins from exchanges past the cap, across every server", () => {
-    money.creditServer(GUILD_A, USER, 1_000_000);
-    money.creditServer(GUILD_B, USER, 1_000_000);
-    const perServer = (EXCHANGE_DAILY_GLOBAL_CAP / 0.1) * 0.6;
-    money.exchangeServerForGlobal(GUILD_A, USER, perServer, 0.1);
-    assert.throws(() => money.exchangeServerForGlobal(GUILD_B, USER, perServer, 0.1), money.ExchangeLimitError);
   });
 });
 

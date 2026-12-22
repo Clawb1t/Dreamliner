@@ -1850,7 +1850,6 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             accentColor?: unknown;
             bio?: unknown;
             profileVisible?: unknown;
-            showTradingCards?: unknown;
             hideServersSection?: unknown;
             showAvatarDecoration?: unknown;
             aviaDashboard?: unknown;
@@ -1872,7 +1871,6 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             accentColor?: string | null;
             bio?: string | null;
             profileVisible?: boolean;
-            showTradingCards?: boolean;
             hideServersSection?: boolean;
             showAvatarDecoration?: boolean;
             aviaDashboard?: boolean;
@@ -1900,13 +1898,6 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
               return;
             }
             patch.profileVisible = body.profileVisible;
-          }
-          if ("showTradingCards" in body) {
-            if (typeof body.showTradingCards !== "boolean") {
-              sendJson(res, 400, { error: "showTradingCards must be a boolean." });
-              return;
-            }
-            patch.showTradingCards = body.showTradingCards;
           }
           if ("hideServersSection" in body) {
             if (typeof body.hideServersSection !== "boolean") {
@@ -2468,63 +2459,71 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
-        // Plane cards and Pilot Rank are no longer shown on profiles (the Hangar keeps them).
-
-        // The Hangar (plane cards), user-scoped: the website passes the signed-in user's id in the
-        // path. Contract: docs/hangar-bridge.md. Rate limited per user (see rateLimit.ts).
-        const userHangarMatch = /^\/bridge\/users\/(\d{15,22})\/hangar(?:\/(.*))?$/.exec(url.pathname);
-        if (userHangarMatch) {
-          const { handleUserHangar } = await import("./webHangar.js");
-          const hangarUserId = userHangarMatch[1]!;
-          let cachedBody: Record<string, unknown> | null = null;
-          const result = await handleUserHangar({
-            client,
-            userId: hangarUserId,
-            rest: (userHangarMatch[2] ?? "").replace(/\/+$/, ""),
-            method: req.method ?? "GET",
-            query: url.searchParams,
-            isSuperuser: isDashboardSuperuser(hangarUserId),
-            readJson: async () => {
-              if (cachedBody) return cachedBody;
-              const raw = await readBody(req);
-              let parsed: unknown = {};
-              try {
-                parsed = raw ? JSON.parse(raw) : {};
-              } catch {
-                parsed = null;
-              }
-              if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-                const { hangarError } = await import("../plugins/economy/hangar/errors.js");
-                throw hangarError("invalid", "Invalid JSON body");
-              }
-              cachedBody = parsed as Record<string, unknown>;
-              return cachedBody;
-            },
-          });
-          if ("binary" in result) sendBinary(res, result.status, result.binary, result.contentType);
-          else sendJson(res, result.status, result.body);
+        // Trading cards: the signed-in user's collection and weekly claim (their id is in the path).
+        const userCardsMatch = /^\/bridge\/users\/(\d{15,22})\/cards(\/claim)?$/.exec(url.pathname);
+        if (userCardsMatch && req.method === (userCardsMatch[2] ? "POST" : "GET")) {
+          const { claimUserCard, userCards } = await import("./webCards.js");
+          if (!userCardsMatch[2]) {
+            sendJson(res, 200, { ok: true, ...userCards(userCardsMatch[1]!) });
+            return;
+          }
+          const result = claimUserCard(userCardsMatch[1]!);
+          sendJson(res, result.status, result.body);
           return;
         }
 
-        // Rendered card faces (PNG): one copy with its serial, or a card type at a livery/level.
-        const hangarRenderMatch = /^\/bridge\/hangar\/render\/(copy|type)\/(\d{1,12})(?:\.png)?$/.exec(url.pathname);
-        if (hangarRenderMatch && req.method === "GET") {
-          const { handleHangarRender } = await import("./webHangar.js");
-          const result = await handleHangarRender(hangarRenderMatch[1] as "copy" | "type", Number(hangarRenderMatch[2]), url.searchParams);
-          if ("binary" in result) sendBinary(res, result.status, result.binary, result.contentType);
-          else sendJson(res, result.status, result.body);
+        // Every card that can be collected, the same for everyone.
+        if (url.pathname === "/bridge/cards" && req.method === "GET") {
+          const { publicCards } = await import("./webCards.js");
+          sendJson(res, 200, { ok: true, cards: publicCards(Number(url.searchParams.get("limit")) || undefined) });
           return;
         }
 
-        // Public card catalog (not per-user) — used for marketing pages, e.g. the homepage's
-        // decorative card stack, which just wants a handful of real card images to show off.
-        const planeCardCatalogMatch = url.pathname === "/bridge/plane-cards/catalog";
-        if (planeCardCatalogMatch && req.method === "GET") {
-          const { listPublicPlaneCardCatalog } = await import("./planeCards.js");
-          const limitRaw = Number(url.searchParams.get("limit"));
-          const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 100) : undefined;
-          const cards = listPublicPlaneCardCatalog({ limit });
-          sendJson(res, 200, { ok: true, cards });
+        const cardImageMatch = /^\/bridge\/cards\/image\/([^/]+)$/.exec(url.pathname);
+        if (cardImageMatch && req.method === "GET") {
+          const { cardImage } = await import("../plugins/utility/functions/cards/images.js");
+          const image = await cardImage(decodeURIComponent(cardImageMatch[1]!));
+          if (!image) {
+            sendJson(res, 404, { error: "Image not found." });
+            return;
+          }
+          sendBinary(res, 200, image, "image/webp");
+          return;
+        }
+
+        // The card catalogue (platform superusers only). "images" puts uploads in their own rate limit.
+        const platformCardsMatch = /^\/bridge\/platform\/cards(?:\/(\d+|images))?$/.exec(url.pathname);
+        if (platformCardsMatch) {
+          const target = platformCardsMatch[1];
+          let body: Record<string, unknown> = {};
+          if (req.method !== "GET") {
+            try {
+              body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+            } catch (error) {
+              const tooLarge = error instanceof PayloadTooLargeError;
+              sendJson(res, tooLarge ? 413 : 400, { error: tooLarge ? "That upload is too large." : "Invalid JSON body" });
+              return;
+            }
+          }
+          const actorId = String((req.method === "GET" ? url.searchParams.get("userId") : body.userId) ?? "").trim();
+          if (!isDashboardSuperuser(actorId)) {
+            sendJson(res, 403, { error: "Platform access required." });
+            return;
+          }
+          const cards = await import("./webCards.js");
+          if (!target && req.method === "GET") {
+            sendJson(res, 200, { ok: true, ...cards.adminCards() });
+            return;
+          }
+          const result =
+            target === "images" && req.method === "POST"
+              ? await cards.uploadAdminCardImage(body.imageBase64)
+              : !target && req.method === "POST"
+                ? cards.createAdminCard(body, actorId)
+                : target && target !== "images" && req.method === "PUT"
+                  ? cards.updateAdminCard(Number(target), body)
+                  : { status: 405, body: { error: "Method not allowed" } };
+          sendJson(res, result.status, result.body);
           return;
         }
 
@@ -2562,215 +2561,6 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             return;
           }
           sendBinary(res, 200, image.buffer, image.contentType);
-          return;
-        }
-
-        // Plane/airline trading card art. Not per-guild, not per-user — the same public art
-        // file (assets/planes/<imageKey>) backs every card of that type across the whole bot.
-        const planeCardImageMatch = /^\/bridge\/plane-cards\/image\/([^/]+)$/.exec(url.pathname);
-        if (planeCardImageMatch && req.method === "GET") {
-          const { isValidImageKey, planeImagePath } = await import(
-            "../plugins/economy/functions/images.js"
-          );
-          const imageKey = decodeURIComponent(planeCardImageMatch[1]!);
-          if (!isValidImageKey(imageKey)) {
-            sendJson(res, 400, { error: "Invalid image key." });
-            return;
-          }
-          const path = planeImagePath(imageKey)!;
-          let buf: Buffer;
-          try {
-            buf = await (await import("node:fs/promises")).readFile(path);
-          } catch {
-            sendJson(res, 404, { error: "Image not found." });
-            return;
-          }
-          const ext = imageKey.slice(imageKey.lastIndexOf(".") + 1).toLowerCase();
-          const contentType =
-            ext === "png" ? "image/png" : ext === "gif" ? "image/gif" : ext === "webp" ? "image/webp" : "image/jpeg";
-          sendBinary(res, 200, buf, contentType);
-          return;
-        }
-
-        // --- Plane/airline card catalog admin (platform superusers only) -------------------
-
-        if (url.pathname === "/bridge/platform/plane-cards/images") {
-          if (req.method !== "GET") {
-            sendJson(res, 405, { error: "Method not allowed" });
-            return;
-          }
-          const requesterId = url.searchParams.get("userId")?.trim();
-          if (!requesterId || !isDashboardSuperuser(requesterId)) {
-            sendJson(res, 403, { error: "Platform access required." });
-            return;
-          }
-          const { listPlaneCardImageFiles } = await import("./planeCards.js");
-          sendJson(res, 200, { ok: true, files: listPlaneCardImageFiles() });
-          return;
-        }
-
-        // Card art upload (base64 PNG/JPEG/WebP/GIF, 4MB max) into assets/planes/. "images" in the
-        // path puts it in the upload rate-limit bucket.
-        if (url.pathname === "/bridge/platform/plane-cards/images/upload") {
-          if (req.method !== "POST") {
-            sendJson(res, 405, { error: "Method not allowed" });
-            return;
-          }
-          let body: { userId?: string; imageBase64?: unknown };
-          try {
-            body = JSON.parse(await readBody(req)) as typeof body;
-          } catch (error) {
-            if (error instanceof PayloadTooLargeError) {
-              sendJson(res, 413, { error: "That upload is too large." });
-              return;
-            }
-            sendJson(res, 400, { error: "Invalid JSON body" });
-            return;
-          }
-          const actorId = body.userId?.trim();
-          if (!actorId || !isDashboardSuperuser(actorId)) {
-            sendJson(res, 403, { error: "Platform access required." });
-            return;
-          }
-          const { uploadPlaneCardArt } = await import("./planeCards.js");
-          try {
-            sendJson(res, 200, { ok: true, ...(await uploadPlaneCardArt(body.imageBase64)) });
-          } catch (error) {
-            sendJson(res, 400, { error: error instanceof Error ? error.message : "Upload failed." });
-          }
-          return;
-        }
-
-        // Hangar admin: sets, pack tiers (+ odds preview) and the economy health panel.
-        const platformHangarMatch = /^\/bridge\/platform\/plane-cards\/((?:sets|packs|health)(?:\/[a-z0-9_]{1,40}){0,2})$/.exec(url.pathname);
-        if (platformHangarMatch) {
-          let body: Record<string, unknown> = {};
-          if (req.method !== "GET") {
-            try {
-              const raw = await readBody(req);
-              const parsed = raw ? (JSON.parse(raw) as unknown) : {};
-              if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
-              body = parsed as Record<string, unknown>;
-            } catch {
-              sendJson(res, 400, { error: "Invalid JSON body" });
-              return;
-            }
-          }
-          const actorId = (req.method === "GET" ? url.searchParams.get("userId") : typeof body.userId === "string" ? body.userId : "")?.trim();
-          if (!actorId || !isDashboardSuperuser(actorId)) {
-            sendJson(res, 403, { error: "Platform access required." });
-            return;
-          }
-          const { handlePlatformHangar } = await import("./webHangar.js");
-          const { userId: _actor, ...rest } = body;
-          const result = await handlePlatformHangar({ rest: platformHangarMatch[1]!, method: req.method ?? "GET", query: url.searchParams, body: rest });
-          if ("binary" in result) sendBinary(res, result.status, result.binary, result.contentType);
-          else sendJson(res, result.status, result.body);
-          return;
-        }
-
-        if (url.pathname === "/bridge/platform/plane-cards") {
-          if (req.method === "GET") {
-            const requesterId = url.searchParams.get("userId")?.trim();
-            if (!requesterId || !isDashboardSuperuser(requesterId)) {
-              sendJson(res, 403, { error: "Platform access required." });
-              return;
-            }
-            const { listAdminPlaneCards } = await import("./planeCards.js");
-            sendJson(res, 200, { ok: true, cards: listAdminPlaneCards() });
-            return;
-          }
-          if (req.method === "POST") {
-            let body: Record<string, unknown> & { userId?: string };
-            try {
-              body = JSON.parse(await readBody(req)) as typeof body;
-            } catch {
-              sendJson(res, 400, { error: "Invalid JSON body" });
-              return;
-            }
-            const actorId = body.userId?.trim();
-            if (!actorId || !isDashboardSuperuser(actorId)) {
-              sendJson(res, 403, { error: "Platform access required." });
-              return;
-            }
-            const { createAdminPlaneCard } = await import("./planeCards.js");
-            try {
-              const card = createAdminPlaneCard({
-                key: body.key,
-                name: body.name,
-                cardType: body.cardType,
-                subtitle: body.subtitle,
-                rarity: body.rarity,
-                imageKey: body.imageKey,
-                safety: body.safety,
-                speed: body.speed,
-                agility: body.agility,
-                passengerCount: body.passengerCount,
-                reputation: body.reputation,
-                fleetSize: body.fleetSize,
-                destinations: body.destinations,
-                printRun: body.printRun,
-                createdBy: actorId,
-              });
-              sendJson(res, 200, { ok: true, card });
-            } catch (error) {
-              sendJson(res, 400, { error: error instanceof Error ? error.message : "Failed to create card." });
-            }
-            return;
-          }
-          sendJson(res, 405, { error: "Method not allowed" });
-          return;
-        }
-
-        const platformPlaneCardMatch = /^\/bridge\/platform\/plane-cards\/(\d+)$/.exec(url.pathname);
-        if (platformPlaneCardMatch && (req.method === "PUT" || req.method === "DELETE")) {
-          let body: Record<string, unknown> & { userId?: string };
-          try {
-            body = JSON.parse((await readBody(req)) || "{}") as typeof body;
-          } catch {
-            sendJson(res, 400, { error: "Invalid JSON body" });
-            return;
-          }
-          const actorId = body.userId?.trim();
-          if (!actorId || !isDashboardSuperuser(actorId)) {
-            sendJson(res, 403, { error: "Platform access required." });
-            return;
-          }
-          const cardId = Number(platformPlaneCardMatch[1]);
-
-          if (req.method === "DELETE") {
-            const { disableAdminPlaneCard } = await import("./planeCards.js");
-            try {
-              const card = disableAdminPlaneCard(cardId);
-              sendJson(res, 200, { ok: true, card });
-            } catch (error) {
-              sendJson(res, 404, { error: error instanceof Error ? error.message : "Card not found." });
-            }
-            return;
-          }
-
-          const { updateAdminPlaneCard } = await import("./planeCards.js");
-          try {
-            const card = updateAdminPlaneCard(cardId, {
-              name: body.name,
-              subtitle: body.subtitle,
-              rarity: body.rarity,
-              imageKey: body.imageKey,
-              enabled: body.enabled,
-              speed: body.speed,
-              agility: body.agility,
-              passengerCount: body.passengerCount,
-              reputation: body.reputation,
-              fleetSize: body.fleetSize,
-              destinations: body.destinations,
-              safety: body.safety,
-              printRun: body.printRun,
-              retired: body.retired,
-            });
-            sendJson(res, 200, { ok: true, card });
-          } catch (error) {
-            sendJson(res, 400, { error: error instanceof Error ? error.message : "Failed to update card." });
-          }
           return;
         }
 
@@ -3949,7 +3739,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           /^\/bridge\/guilds\/(\d+)\/stats\/public-leaderboard$/.exec(url.pathname);
         const publicVoiceLeaderboardMatch =
           /^\/bridge\/guilds\/(\d+)\/stats\/public-voice-leaderboard$/.exec(url.pathname);
-        // The server leaderboard's extra boards (streaks, fleet), public like the two above.
+        // The server leaderboard's extra boards (messages, voice), public like the two above.
         const publicBoardMatch =
           /^\/bridge\/guilds\/(\d+)\/stats\/public-leaderboard\/([a-z]+)$/.exec(url.pathname);
         const publicGuildMatch = /^\/bridge\/guilds\/(\d+)\/public$/.exec(url.pathname);
@@ -4152,7 +3942,6 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         const memberHubMatch = /^\/bridge\/guilds\/(\d+)\/members\/(\d{17,20})\/hub$/.exec(url.pathname);
         // Dashboard text fields' @ autocomplete (staff, Manage Server): members by name.
         const memberSearchMatch = /^\/bridge\/guilds\/(\d+)\/members\/search$/.exec(url.pathname);
-        const economyMatch = /^\/bridge\/guilds\/(\d+)\/economy(?:\/(.*))?$/.exec(url.pathname);
         const permissionRolesMatch =
           /^\/bridge\/guilds\/(\d+)\/permission-roles(?:\/(\d+)(?:\/(targets|grants))?)?$/.exec(url.pathname);
         const permissionCatalogMatch = /^\/bridge\/guilds\/(\d+)\/permission-catalog$/.exec(url.pathname);
@@ -4315,7 +4104,6 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           !memberIdentityStaffMatch &&
           !memberHubMatch &&
           !memberSearchMatch &&
-          !economyMatch &&
           !permissionRolesMatch &&
           !permissionCatalogMatch &&
           !snapshotsMatch &&
@@ -4460,7 +4248,6 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           memberIdentityStaffMatch?.[1] ??
           memberHubMatch?.[1] ??
           memberSearchMatch?.[1] ??
-          economyMatch?.[1] ??
           permissionRolesMatch?.[1] ??
           permissionCatalogMatch?.[1] ??
           snapshotsMatch?.[1] ??
@@ -6442,141 +6229,6 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             const result = await validateRolePanelExistingMessage(client, guild, messageLink, triggerType, selectionMode);
             sendJson(res, result.ok ? 200 : 400, result);
             return;
-          }
-
-          sendJson(res, 405, { error: "Method not allowed" });
-          return;
-        }
-
-        if (economyMatch) {
-          const rest = (economyMatch[2] ?? "").replace(/\/+$/, "");
-          const segments = rest ? rest.split("/") : [];
-          const econ = await import("./webEconomy.js");
-
-          const requireManage = async (userId: string | undefined | null): Promise<string | null> => {
-            const id = userId?.trim();
-            if (!id) {
-              sendJson(res, 400, { error: "userId is required" });
-              return null;
-            }
-            if (!(await memberCanManage(guild, id))) {
-              sendJson(res, 403, { error: "Missing Manage Server permission." });
-              return null;
-            }
-            return id;
-          };
-
-          const readJsonBody = async <T extends Record<string, unknown>>(): Promise<T | null> => {
-            try {
-              return JSON.parse(await readBody(req)) as T;
-            } catch {
-              sendJson(res, 400, { error: "Invalid JSON body" });
-              return null;
-            }
-          };
-
-          // GET /economy — overview (global currency info + this server's settings)
-          if (segments.length === 0 && req.method === "GET") {
-            const userId = await requireManage(url.searchParams.get("userId"));
-            if (!userId) return;
-            const result = await econ.getEconomyOverview(configManager, guildId);
-            if (!result.ok) {
-              sendJson(res, result.status, { error: result.error });
-              return;
-            }
-            const { ok: _ok, ...payload } = result;
-            sendJson(res, 200, {
-              guild: { id: guild.id, name: guild.name, icon: guild.icon },
-              ...payload,
-            });
-            return;
-          }
-
-          // GET /economy/plane-cards/leaderboard?board= — this server's members ranked by the Hangar
-          // (Fleet Value by default). Staff only, like the rest of the economy page; only members of
-          // this guild are ever included.
-          if (segments[0] === "plane-cards" && segments[1] === "leaderboard" && segments.length === 2 && req.method === "GET") {
-            const userId = await requireManage(url.searchParams.get("userId"));
-            if (!userId) return;
-            const { guildHangarLeaderboard } = await import("./webHangar.js");
-            const result = await guildHangarLeaderboard(client, guild, url.searchParams);
-            if ("binary" in result) sendBinary(res, result.status, result.binary, result.contentType);
-            else sendJson(res, result.status, result.body);
-            return;
-          }
-
-          // POST /economy/settings — update this server's currency name/symbol/rates
-          if (segments[0] === "settings" && segments.length === 1 && req.method === "POST") {
-            const body = await readJsonBody<Record<string, unknown> & { userId?: string }>();
-            if (!body) return;
-            const actorId = await requireManage(body.userId);
-            if (!actorId) return;
-            const { userId: _u, ...patch } = body;
-            const result = await econ.updateEconomySettings(configManager, guildId, actorId, patch);
-            if (!result.ok) {
-              sendJson(res, result.status, { error: result.error });
-              return;
-            }
-            trackDashboardAction(client, guildId, actorId, {
-              eventType: "dashboard_economy",
-              title: "Economy settings updated",
-              summary: "Updated the server economy settings from the dashboard.",
-              payload: { server: result.server },
-            });
-            sendJson(res, 200, { ok: true, server: result.server });
-            return;
-          }
-
-          // Accounts
-          if (segments[0] === "accounts" && segments[1]) {
-            const targetUserId = segments[1]!;
-            if (segments.length === 2 && req.method === "GET") {
-              const userId = await requireManage(url.searchParams.get("userId"));
-              if (!userId) return;
-              const result = await econ.getEconomyAccount(configManager, guildId, targetUserId);
-              if (!result.ok) {
-                sendJson(res, result.status, { error: result.error });
-                return;
-              }
-              const { ok: _ok, ...payload } = result;
-              sendJson(res, 200, payload);
-              return;
-            }
-            // Global balance only — server admins can no longer adjust a member's server-currency
-            // balance; it now only moves through normal play and /exchange. See webEconomy.ts.
-            if (segments.length === 3 && segments[2] === "adjust" && req.method === "POST") {
-              const body = await readJsonBody<{
-                userId?: string;
-                mode?: "add" | "take" | "set";
-                amount?: number;
-              }>();
-              if (!body) return;
-              const actorId = await requireManage(body.userId);
-              if (!actorId) return;
-              // Global coins are shared by every server, so managing one server is no authority over
-              // them: only Dreamliner staff may adjust a global balance.
-              if (!isDashboardSuperuser(actorId)) {
-                sendJson(res, 403, { error: "Global balances can only be adjusted by Dreamliner staff." });
-                return;
-              }
-              const result = await econ.adjustEconomyAccount(configManager, guildId, targetUserId, {
-                mode: body.mode ?? "add",
-                amount: Number(body.amount ?? 0),
-              });
-              if (!result.ok) {
-                sendJson(res, result.status, { error: result.error });
-                return;
-              }
-              trackDashboardAction(client, guildId, actorId, {
-                eventType: "dashboard_economy",
-                title: "Economy balance adjust",
-                summary: `Adjusted the global balance for <@${targetUserId}>.`,
-                targetId: targetUserId,
-                payload: { balance: result.balance, mode: body.mode ?? "add" },
-              });
-              sendJson(res, 200, { ok: true, balance: result.balance });
-              return;
-            }
           }
 
           sendJson(res, 405, { error: "Method not allowed" });

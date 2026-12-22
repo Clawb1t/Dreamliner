@@ -121,7 +121,6 @@ test("renders the full layout with stats, a bio, a Ghost Mode view and overflowi
           totalMessages: 123_456_789,
           serverCount: 12,
           globalRank: 3,
-          streak: 9,
           daily: Array.from({ length: 60 }, (_, i) => i),
           voiceDaily: Array.from({ length: 30 }, () => 30),
           hours: Array.from({ length: 24 }, (_, h) => h),

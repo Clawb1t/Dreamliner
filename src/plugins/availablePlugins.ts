@@ -37,7 +37,6 @@ import { reviewsPlugin } from "../plugins/reviews/index.js";
 import { suggestionsPlugin } from "../plugins/suggestions/index.js";
 import { scamProtectPlugin } from "../plugins/scam_protect/index.js";
 import { passportPlugin } from "../plugins/passport/index.js";
-import { economyPlugin } from "../plugins/economy/index.js";
 import { ticketsPlugin } from "../plugins/tickets/index.js";
 import { giveawaysPlugin } from "../plugins/giveaways/index.js";
 import { quizzesPlugin } from "../plugins/quizzes/index.js";
@@ -73,7 +72,6 @@ export const availablePlugins: DreamlinerPlugin[] = [
   raidMeshPlugin,
   scamProtectPlugin,
   passportPlugin,
-  economyPlugin,
   persistPlugin,
   slowmodePlugin,
   nameHistoryPlugin,

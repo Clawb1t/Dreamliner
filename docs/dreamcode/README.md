@@ -36,7 +36,6 @@ Guild slash commands built on the dashboard like a shortcut: a command has typed
 | Restart-safe waits (DB queue polled every 5 s) and follow-ups (DB, TTL, guild-scoped lookup, stale after edits) | `state.ts`, `functions/run.ts` |
 | Each step wrapped; Discord errors become friendly messages; a crash never escapes the handler | `interpreter.ts`, `runtime.ts` (`friendlyError`) |
 | Registration: one debounced bulk PUT per guild, reserved names, cap | `functions/guildSlash.ts` |
-| Anti-mint: no step creates coins; "Charge coins" only spends | `actions/plugins.ts`, test |
 | Dashboard: Manage Server or `dream_commands.can_manage`; per-user bridge rate limits | `bridge/dreamCommands.ts`, `bridge/rateLimit.ts` |
 
 ## Bridge

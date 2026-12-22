@@ -15,7 +15,6 @@ import { zPassportPluginSection } from "./passport.js";
 import { zAppealsPluginSection } from "./appeals.js";
 import { zCharactersPluginSection } from "./characters.js";
 import { zIncidentResponsePluginSection } from "./incidentResponse.js";
-import { zEconomyPluginSection } from "./economy.js";
 import { zMusicPluginSection } from "./music.js";
 import { zDefaultLanguage, zTranslationPluginSection } from "./translation.js";
 import { zSocialPluginSection } from "./social.js";
@@ -316,7 +315,6 @@ export const zGuildConfig = z.strictObject({
       raid_mesh: zRaidMeshPluginSection.default({}),
       scam_protect: zScamProtectPluginSection.default({}),
       passport: zPassportPluginSection.default({}),
-      economy: zEconomyPluginSection.default({}),
       persist: zPersistPluginSection.default({}),
       slowmode: zSlowmodePluginSection.default({}),
       roles: zRolesPluginSection.default({}),

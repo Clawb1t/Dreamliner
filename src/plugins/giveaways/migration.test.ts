@@ -88,11 +88,9 @@ describe("0150 giveaways migration", () => {
     assert.equal((await store.listWinners(ended.id)).length, 1);
   });
 
-  it("leaves running giveaways drawable, with entries that paid nothing", async () => {
+  it("leaves running giveaways drawable", async () => {
     const active = (await store.listGiveaways(GUILD, { status: "active" }))[0]!;
     assert.equal(await store.getInitialDraw(active.id), null);
-    const [entry] = await store.listEntries(active.id);
-    assert.equal(entry?.paid, 0);
     const result = await drawWinners(active);
     assert.deepEqual(result.winnerIds, ["300000000000000003"]);
   });

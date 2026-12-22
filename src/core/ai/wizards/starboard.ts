@@ -18,7 +18,6 @@ import {
   int,
   keepIds,
   nullable,
-  num,
   obj,
   progressInstruction,
   str,
@@ -54,7 +53,6 @@ export function starboardConfigSchema(): Record<string, unknown> {
     copy_full_embed: nullable(bool()),
     count_self_stars: nullable(bool()),
     ...sharedOptionFields(),
-    economy_bonus: nullable(num()),
     global: nullable(obj(sharedOptionFields())),
   });
 }
@@ -105,10 +103,6 @@ export const validateStarboardConfig: NonNullable<AiWizardDefinition["validateCo
   config.copy_full_embed = boolOrNull(config.copy_full_embed);
   config.count_self_stars = boolOrNull(config.count_self_stars);
   sanitizeSharedOptions(config, ctx);
-  config.economy_bonus =
-    typeof config.economy_bonus === "number" && Number.isFinite(config.economy_bonus)
-      ? Math.min(1_000_000, Math.max(0, config.economy_bonus))
-      : null;
   if (isRow(config.global)) {
     sanitizeSharedOptions(config.global, ctx);
   } else {
@@ -141,8 +135,7 @@ export const starboardWizard: AiWizardDefinition = {
     "ignored_channels are channels whose messages this board never posts, ignored_roles are roles " +
     "whose members' messages are never posted. allow_bot_messages lets bot messages be starred, " +
     "allow_nsfw allows messages from NSFW channels, and color is the board's embed color; these " +
-    "three override the server-wide default for this board only. economy_bonus is server currency " +
-    "awarded to the author when their message first reaches the threshold (0 for none). enabled " +
+    "three override the server-wide default for this board only. enabled " +
     "turns the board on or off.\n" +
     "Server-wide defaults that apply to every board go in global: ignored_channels and ignored_roles " +
     "(merged with each board's own lists), allow_bot_messages (default off), allow_nsfw (default " +

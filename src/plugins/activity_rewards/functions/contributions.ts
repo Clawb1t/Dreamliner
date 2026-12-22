@@ -12,7 +12,7 @@ import { getProgress } from "./store.js";
 
 /**
  * Contribution milestones: roles for a member's messages that made the Starboard and their
- * suggestions marked implemented. Roles only, never coins (the economy's anti-mint rule).
+ * suggestions marked implemented. Roles only.
  *
  * Counts are read straight from the Starboard and Suggestions tables, so they're backfill-safe:
  * a milestone added later is reached by members who already have enough, on their next

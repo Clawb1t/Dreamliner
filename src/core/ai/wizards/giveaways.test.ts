@@ -40,8 +40,6 @@ function base(overrides: Record<string, unknown> = {}): Record<string, unknown> 
     default_claim_window_minutes: null,
     default_require_role_mode: null,
     default_booster_bonus_weight: null,
-    default_entry_cost: null,
-    default_win_bonus: null,
     ...overrides,
   };
 }
@@ -74,7 +72,6 @@ test("resolves emoji, clamps label and numbers, blank reaction emoji keeps the c
     default_button_label: "E".repeat(100),
     default_winner_count: 0,
     default_claim_window_minutes: 999999,
-    default_entry_cost: -3,
     default_embed: { enabled: null, title: "Giveaway!", color: null, fields: [{ name: "a", value: "b", inline: true }] },
   });
   assert.equal(giveawaysWizard.validateConfig!(config, ctx), null);
@@ -83,7 +80,6 @@ test("resolves emoji, clamps label and numbers, blank reaction emoji keeps the c
   assert.equal((config.default_button_label as string).length, 80);
   assert.equal(config.default_winner_count, 1);
   assert.equal(config.default_claim_window_minutes, 10080);
-  assert.equal(config.default_entry_cost, 0);
   assert.equal((config.default_embed as Record<string, unknown>).title, "Giveaway!");
 });
 

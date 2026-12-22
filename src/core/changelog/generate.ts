@@ -29,7 +29,7 @@ const BRAND_NAMES = [
   "Autopilot (Dreamliner's AI features)",
   "Avia (the help centre and dashboard assistant)",
   "Ghost Mode",
-  "The Hangar (formerly Plane Cards)",
+  "Trading cards",
   "Premium (the paid plan, formerly Dreamliner One; always call it Premium)",
   "Server Files",
   "Server Autopilot",

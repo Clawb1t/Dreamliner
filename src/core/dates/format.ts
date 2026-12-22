@@ -1,6 +1,6 @@
 /**
  * Locale-aware dates for the bot's own text and images (profile cards, charts, birthdays, Team
- * Control periods, Hangar cooldowns). Mirrors the website's src/lib/dates/format.ts: the person's
+ * Control periods, giveaway end times). Mirrors the website's src/lib/dates/format.ts: the person's
  * saved choice (Settings > Language & region on the website), else their Discord language's
  * region ("en-US" -> 12/09, 3:05 PM; "en-GB" -> 09/12, 15:05).
  *

@@ -461,7 +461,7 @@ export const giveawaysCommands: SlashCommandDefinition[] = [
         if (!g) return;
         await ctx.interaction.deferReply({ ephemeral: ctx.ephemeral });
         const result = await cancelGiveaway(guild, g, auth.member.id);
-        await replyResult(ctx, result, t("giveaways.cancelledTitle", "Cancelled"), t("giveaways.cancelledBody", "The giveaway was cancelled. Nobody won, and any entry costs were refunded."), true);
+        await replyResult(ctx, result, t("giveaways.cancelledTitle", "Cancelled"), t("giveaways.cancelledBody", "The giveaway was cancelled. Nobody won."), true);
       }
     },
   },

@@ -72,10 +72,10 @@ export const BOARD_ROWS = 50;
 /** Spare rows stored past BOARD_ROWS, so serve-time Ghost Mode removals still leave a full board. */
 export const BOARD_SPARE_ROWS = 15;
 
-export type GlobalBoardId = "messages" | "voice" | "streaks" | "fleet";
-export type GuildBoardId = "messages" | "voice" | "streaks" | "fleet";
-export const GLOBAL_BOARD_IDS: readonly GlobalBoardId[] = ["messages", "voice", "streaks", "fleet"];
-export const GUILD_BOARD_IDS: readonly GuildBoardId[] = ["messages", "voice", "streaks", "fleet"];
+export type GlobalBoardId = "messages" | "voice";
+export type GuildBoardId = "messages" | "voice";
+export const GLOBAL_BOARD_IDS: readonly GlobalBoardId[] = ["messages", "voice"];
+export const GUILD_BOARD_IDS: readonly GuildBoardId[] = ["messages", "voice"];
 
 export const leaderboardKeys = {
   global: (board: GlobalBoardId) => `leaderboard:global:${board}`,

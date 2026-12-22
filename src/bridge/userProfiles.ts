@@ -43,7 +43,6 @@ export type UserProfile = {
   accentColor: string | null;
   bio: string | null;
   profileVisible: boolean;
-  showTradingCards: boolean;
   /** Hide the "As seen in these servers" section on the public profile page. */
   hideServersSection: boolean;
   /** Show the user's Discord avatar decoration over their avatar. On by default. */
@@ -84,7 +83,6 @@ export async function getUserProfile(userId: string): Promise<UserProfile> {
     accentColor: row?.accentColor ?? null,
     bio: row?.bio ?? null,
     profileVisible: row?.profileVisible ?? true,
-    showTradingCards: row?.showTradingCards ?? false,
     hideServersSection: row?.hideServersSection ?? false,
     showAvatarDecoration: row?.showAvatarDecoration ?? true,
     aviaDashboard: row?.aviaDashboard ?? true,
@@ -120,7 +118,6 @@ export type UpsertUserProfileInput = {
   accentColor?: string | null;
   bio?: string | null;
   profileVisible?: boolean;
-  showTradingCards?: boolean;
   hideServersSection?: boolean;
   showAvatarDecoration?: boolean;
   aviaDashboard?: boolean;
@@ -142,9 +139,6 @@ export async function upsertUserProfileFields(
   if ("bio" in fields) patch.bio = fields.bio ?? null;
   if ("profileVisible" in fields && fields.profileVisible !== undefined) {
     patch.profileVisible = fields.profileVisible;
-  }
-  if ("showTradingCards" in fields && fields.showTradingCards !== undefined) {
-    patch.showTradingCards = fields.showTradingCards;
   }
   if ("hideServersSection" in fields && fields.hideServersSection !== undefined) {
     patch.hideServersSection = fields.hideServersSection;
@@ -480,15 +474,13 @@ export async function previewUserPersonalData(userId: string): Promise<UserDataI
       ),
     },
     {
-      key: "plane_hangar",
-      label: "Plane cards Hangar",
-      description:
-        "Your plane cards, Parts, flights, trades, market listings and Pilot Rank. Open trades and listings are cancelled, and your cards leave circulation.",
-      total: (async () => {
-        const { exportUserHangarData } = await import("../plugins/economy/hangar/erase.js");
-        const data = exportUserHangarData(userId);
-        return data.copies.length + data.state.length + data.flights.length + data.trades.length + data.listings.length;
-      })(),
+      key: "trading_cards",
+      label: "Trading cards",
+      description: "The cards you've collected, your weekly claim and your open trade offers.",
+      total: import("../plugins/utility/functions/cards/store.js").then(({ exportUserCards }) => {
+        const data = exportUserCards(userId);
+        return data.cards.length + data.openTrades.length + (data.lastClaim ? 1 : 0);
+      }),
     },
     {
       key: "site_notifications",
@@ -719,8 +711,7 @@ export async function deleteUserPersonalData(userId: string): Promise<DeleteUser
   const { deleteUserCommunityHealth } = await import("../plugins/stats/functions/health/tally.js");
   deleted.community_health = deleteUserCommunityHealth(userId);
   deleted.investigations = (await import("../core/investigations/run.js")).deleteUserInvestigations(userId);
-  const { deleteUserHangarData } = await import("../plugins/economy/hangar/erase.js");
-  deleted.plane_hangar = deleteUserHangarData(userId);
+  deleted.trading_cards = (await import("../plugins/utility/functions/cards/store.js")).deleteUserCards(userId);
   // Dreamliner Wrapped: emoji counts, music play history and command counts (plus the cached recap).
   const { deleteUserWrappedData } = await import("../core/wrapped/store.js");
   const wrappedDeleted = deleteUserWrappedData(userId);

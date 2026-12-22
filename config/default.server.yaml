@@ -140,6 +140,7 @@ plugins:
       can_create_emoji: false
       can_snipe: false
       can_discofy: false
+      can_cards: false
       can_one: false
   infractions:
     enabled: false
@@ -434,30 +435,6 @@ plugins:
       deescalation:
         enabled: false
         factor: 0.5
-  economy:
-    enabled: false
-    config:
-      server:
-        currency_name: Coins
-        currency_name_singular: Coin
-        currency_denominator: $
-        currency_emoji: ""
-        message_rewards_enabled: true
-      can_balance: false
-      can_daily: false
-      can_exchange: false
-      can_view: false
-      can_buy_pack: false
-      can_give: false
-      can_sell: false
-      can_boarding: false
-      can_salvage: false
-      can_craft: false
-      can_repaint: false
-      can_upgrade: false
-      can_fly: false
-      can_trade: false
-      can_market: false
   persist:
     enabled: false
     config:
@@ -1074,8 +1051,6 @@ plugins:
       default_claim_window_minutes: 0
       default_require_role_mode: any
       default_booster_bonus_weight: 0
-      default_entry_cost: 0
-      default_win_bonus: 0
       default_min_account_age_days: 0
       default_require_passport: false
       can_create_via_dashboard: false

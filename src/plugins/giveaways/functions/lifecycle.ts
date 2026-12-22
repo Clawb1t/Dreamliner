@@ -13,7 +13,7 @@ import { emitLog } from "../../../core/logging/send.js";
 import { getLogger } from "../../../core/logger.js";
 import { fetchGuildChannel, fetchGuildTextChannel } from "../../../core/guildChannel.js";
 import { drawWinners, expireUnclaimedWinners, rerollWinners, type RerollResult } from "./draw.js";
-import { leaveGiveaway } from "./entries.js";
+import { } from "./entries.js";
 import {
   GIVEAWAY_EMOJI,
   asEdit,
@@ -272,8 +272,6 @@ export async function spawnNextOccurrence(giveaway: Giveaway, now: Date = new Da
     requirePassport: giveaway.requirePassport,
     bonusRoleWeights: giveaway.bonusRoleWeights,
     boosterBonusWeight: giveaway.boosterBonusWeight,
-    entryCost: giveaway.entryCost,
-    winBonus: giveaway.winBonus,
     pingRoleId: giveaway.pingRoleId,
     dmWinner: giveaway.dmWinner,
     dmNonWinners: giveaway.dmNonWinners,
@@ -352,27 +350,17 @@ export async function extendGiveaway(guild: Guild, giveaway: Giveaway, minutes: 
   return { ok: true, giveaway: extended };
 }
 
-async function refundAll(giveaway: Giveaway): Promise<number> {
-  let refunded = 0;
-  for (const entry of await store.listEntries(giveaway.id)) {
-    if (entry.paid > 0) refunded += await leaveGiveaway(giveaway, entry.userId);
-  }
-  return refunded;
-}
-
-/** Cancels without drawing, refunds entry costs and stops a recurring giveaway from repeating. */
+/** Cancels without drawing and stops a recurring giveaway from repeating. */
 export async function cancelGiveaway(guild: Guild, giveaway: Giveaway, actorId: string | null): Promise<ActionResult> {
   const cancelled = await store.transitionGiveaway(giveaway.id, ["scheduled", "active", "paused"], { status: "cancelled", cancelledAt: new Date(), pausedAt: null });
   if (!cancelled) return { ok: false, error: `This giveaway is already ${giveaway.status}.` };
-  const refunded = await refundAll(cancelled);
-  await store.addEvent(cancelled.id, "cancelled", actorId, refunded > 0 ? "Entry costs refunded" : null).catch(() => null);
+  await store.addEvent(cancelled.id, "cancelled", actorId, null).catch(() => null);
   if (cancelled.messageId) await editPost(guild.client, cancelled, cancelledPayload(cancelled, guild));
   return { ok: true, giveaway: cancelled };
 }
 
-/** Deletes the giveaway, its post and everything stored about it. Refunds if it never ended. */
+/** Deletes the giveaway, its post and everything stored about it. */
 export async function deleteGiveawayFully(guild: Guild, giveaway: Giveaway): Promise<void> {
-  if (giveaway.status !== "ended" && giveaway.status !== "cancelled") await refundAll(giveaway);
   for (const messageId of [giveaway.messageId, giveaway.announceMessageId]) {
     if (!messageId) continue;
     const channel = await fetchGuildTextChannel(guild.client, guild.id, giveaway.channelId);
@@ -435,7 +423,7 @@ export async function processExpiredClaims(client: Client, giveaway: Giveaway): 
   await announceReroll(client, giveaway, result, "auto_reroll", null);
 }
 
-/** Takes a member out of a giveaway (refunding them), optionally blocking them from all giveaways here. */
+/** Takes a member out of a giveaway, optionally blocking them from all giveaways here. */
 export async function removeEntrant(
   guild: Guild,
   giveaway: Giveaway,
@@ -444,7 +432,7 @@ export async function removeEntrant(
 ): Promise<ActionResult & { removed?: boolean }> {
   const entry = await store.getEntry(giveaway.id, userId);
   if (!entry && !options.blacklist) return { ok: false, error: "That member isn't entered in this giveaway." };
-  if (entry) await leaveGiveaway(giveaway, userId);
+  if (entry) await store.removeEntry(giveaway.id, userId);
   if (options.blacklist) await store.addToBlacklist({ guildId: guild.id, userId, reason: options.reason ?? null, createdBy: options.actorId });
   await store
     .addEvent(giveaway.id, "entrant_removed", options.actorId, `<@${userId}>${options.blacklist ? " (blocked from giveaways)" : ""}`)

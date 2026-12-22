@@ -33,6 +33,7 @@ The Utility plugin provides server management, search, info, message tools, voic
 | `can_jumbo` | `/jumbo` |
 | `can_stealemoji` | `/stealemoji` |
 | `can_discofy` | `/discofy` |
+| `can_cards` | `/cards claim`, `/cards collection`, `/cards view`, `/cards trade` |
 | `can_info` | `/info` |
 | `can_convert_gif` | **Convert to GIF** (message context menu) |
 | `can_create_sticker` | **Create Sticker** (message context menu) |
@@ -54,6 +55,12 @@ The Utility plugin provides server management, search, info, message tools, voic
 | `snipe_ignored_channels` | `[]` | Channels or categories whose deleted messages are never kept |
 | `gift_link_embeds` | `true` | Claim card for Premium gift links |
 | `info_on_single_result` | `true` | `/search` shows user info when exactly one match |
+
+---
+
+## Trading cards
+
+Everyone can claim one random card every seven days with `/cards claim`. A card is a picture, a name and a rarity; collections are per user, not per server. `/cards trade` offers one card for one card: the other person accepts or declines with the buttons, and an unanswered offer expires after 24 hours. Superusers manage the catalogue on the website at `/dashboard/cards`.
 
 ---
 

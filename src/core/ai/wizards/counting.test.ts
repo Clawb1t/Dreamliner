@@ -24,14 +24,12 @@ test("schema builds with $defs and strict objects", () => {
   assert.equal(schema.additionalProperties, false);
   const config = (schema.properties as Record<string, { anyOf: Record<string, unknown>[] }>).config.anyOf[1]!;
   assert.equal(config.additionalProperties, false);
-  assert.ok("economy_milestone_bonus" in (config.properties as object));
 });
 
 test("sanitizes numbers, emojis, roles and webhook url; keeps nulls", () => {
   const config = base({
     step: 5000,
     cooldown_seconds: -1,
-    economy_milestone_bonus: -10,
     success_reaction: ":yay:",
     failure_reaction: "",
     ignored_roles: ["1", "2"],
@@ -41,7 +39,6 @@ test("sanitizes numbers, emojis, roles and webhook url; keeps nulls", () => {
   assert.equal(countingWizard.validateConfig!(config, ctx), null);
   assert.equal(config.step, 1000);
   assert.equal(config.cooldown_seconds, 0);
-  assert.equal(config.economy_milestone_bonus, 0);
   assert.equal(config.success_reaction, "<:yay:555555>");
   assert.equal(config.failure_reaction, "");
   assert.equal(config.milestone_reaction, null);

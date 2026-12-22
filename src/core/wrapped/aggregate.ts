@@ -11,9 +11,9 @@
 import type { Client } from "discord.js";
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "../../db/client.js";
-import { globalEconomyFor, hourlyActivityFor } from "../privacy/crossServer.js";
+import { hourlyActivityFor } from "../privacy/crossServer.js";
 import { getProgressionBadges } from "../progressionBadges/index.js";
-import { RARITIES } from "../../plugins/economy/hangar/constants.js";
+import { RARITIES } from "../../plugins/utility/functions/cards/store.js";
 import { flushCommandUsage } from "./commands.js";
 import { flushEmojiUsage } from "./emoji.js";
 import { busiestDay, longestStreak, monthlyTotals, sharePercent, topPercent, weekdayTotals, yearHeatmap, type Streak } from "./summary.js";
@@ -65,7 +65,7 @@ export type WrappedPayload = {
   /** Messages per weekday this year, Monday first. */
   weekdays: number[] | null;
   rhythm: { months: number[]; busiestDay: { date: string; messages: number } } | null;
-  streaks: { longest: Streak | null; daily: number | null } | null;
+  streaks: { longest: Streak } | null;
   emoji: {
     total: number;
     reactions: number;
@@ -80,17 +80,11 @@ export type WrappedPayload = {
     topArtist: { name: string; plays: number } | null;
     topServer: { name: string; plays: number } | null;
   } | null;
-  hangar: {
+  cards: {
     collected: number;
-    packs: number;
-    flights: number;
-    trades: number;
-    sales: number;
-    sets: number;
     rarities: Record<string, number>;
-    rarest: { name: string; rarity: string; serial: number; livery: string } | null;
+    rarest: { name: string; rarity: string } | null;
   } | null;
-  economy: { balance: number; dailyStreak: number; spentOnPacks: number; earnedFromSales: number } | null;
   community: {
     quizzes: { taken: number; bestPercent: number | null } | null;
     liveQuizzes: { games: number; bestScore: number } | null;
@@ -257,9 +251,7 @@ export async function buildWrapped(client: Client, userId: string, year: number,
   // --- Streaks ----------------------------------------------------------------------------------
   const activeDates = [...activeMessageDays.map((row) => row.date), ...voiceDaily.filter((row) => num(row.seconds) > 0).map((row) => row.date)];
   const longest = longestStreak(activeDates);
-  const economyNow = globalEconomyFor(userId, userId, now);
-  const dailyStreak = economyNow && economyNow.streak > 0 ? economyNow.streak : null;
-  const streaks: WrappedPayload["streaks"] = (longest && longest.days >= 2) || dailyStreak ? { longest: longest && longest.days >= 2 ? longest : null, daily: dailyStreak } : null;
+  const streaks: WrappedPayload["streaks"] = longest && longest.days >= 2 ? { longest } : null;
 
   // --- Emoji ------------------------------------------------------------------------------------
   const emojiRows = all<{ key: string; id: string | null; name: string; animated: number; messages: number; reactions: number }>(sql`
@@ -324,58 +316,19 @@ export async function buildWrapped(client: Client, userId: string, year: number,
     };
   }
 
-  // --- The Hangar (timestamps in seconds) -------------------------------------------------------
-  const copies = all<{ name: string; rarity: string; serial: number; livery: string }>(sql`
-    SELECT t.name AS name, t.rarity AS rarity, c.serial AS serial, c.livery AS livery
-    FROM plane_card_copies c JOIN plane_card_types t ON t.id = c.card_type_id
-    WHERE c.owner_id = ${userId} AND c.acquired_at >= ${b.startSec} AND c.acquired_at < ${b.endSec}
+  // --- Trading cards (timestamps in seconds) ------------------------------------------------------
+  const cardRows = all<{ name: string; rarity: string }>(sql`
+    SELECT t.name AS name, t.rarity AS rarity
+    FROM trading_card_copies c JOIN trading_cards t ON t.id = c.card_id
+    WHERE c.user_id = ${userId} AND c.obtained_at >= ${b.startSec} AND c.obtained_at < ${b.endSec}
   `);
-  const packs = one<{ total: number; spent: number }>(sql`
-    SELECT COUNT(*) AS total, SUM(cost) AS spent FROM plane_card_pack_openings
-    WHERE user_id = ${userId} AND created_at >= ${b.startSec} AND created_at < ${b.endSec}
-  `);
-  const flights = num(one<{ total: number }>(sql`
-    SELECT COUNT(*) AS total FROM plane_card_flights WHERE user_id = ${userId} AND started_at >= ${b.startSec} AND started_at < ${b.endSec}
-  `)?.total);
-  const trades = num(one<{ total: number }>(sql`
-    SELECT COUNT(*) AS total FROM plane_card_trades
-    WHERE (from_user_id = ${userId} OR to_user_id = ${userId}) AND status = 'accepted' AND resolved_at >= ${b.startSec} AND resolved_at < ${b.endSec}
-  `)?.total);
-  const sales = one<{ total: number; earned: number }>(sql`
-    SELECT COUNT(*) AS total, SUM(price - COALESCE(fee, 0)) AS earned FROM plane_card_listings
-    WHERE seller_id = ${userId} AND status = 'sold' AND resolved_at >= ${b.startSec} AND resolved_at < ${b.endSec}
-  `);
-  const sets = num(one<{ total: number }>(sql`
-    SELECT COUNT(*) AS total FROM plane_card_set_completions WHERE user_id = ${userId} AND completed_at >= ${b.startSec} AND completed_at < ${b.endSec}
-  `)?.total);
-  let hangar: WrappedPayload["hangar"] = null;
-  if (copies.length + num(packs?.total) + flights + trades + sets > 0) {
+  let cards: WrappedPayload["cards"] = null;
+  if (cardRows.length) {
     const rarities: Record<string, number> = {};
-    for (const copy of copies) rarities[copy.rarity] = (rarities[copy.rarity] ?? 0) + 1;
+    for (const card of cardRows) rarities[card.rarity] = (rarities[card.rarity] ?? 0) + 1;
     const rank = (rarity: string) => (RARITIES as readonly string[]).indexOf(rarity);
-    const rarest = copies.reduce<(typeof copies)[number] | null>(
-      (top, copy) => (!top || rank(copy.rarity) > rank(top.rarity) || (rank(copy.rarity) === rank(top.rarity) && num(copy.serial) < num(top.serial)) ? copy : top),
-      null,
-    );
-    hangar = {
-      collected: copies.length,
-      packs: num(packs?.total),
-      flights,
-      trades,
-      sales: num(sales?.total),
-      sets,
-      rarities,
-      rarest: rarest ? { name: rarest.name, rarity: rarest.rarity, serial: num(rarest.serial), livery: rarest.livery } : null,
-    };
+    cards = { collected: cardRows.length, rarities, rarest: cardRows.reduce((top, card) => (rank(card.rarity) > rank(top.rarity) ? card : top)) };
   }
-
-  // --- Economy ----------------------------------------------------------------------------------
-  const balance = economyNow?.balance ?? 0;
-  const spentOnPacks = Math.round(num(packs?.spent));
-  const earnedFromSales = Math.round(num(sales?.earned));
-  const economy: WrappedPayload["economy"] = balance > 0 || spentOnPacks > 0 || earnedFromSales > 0 || (economyNow?.streak ?? 0) > 0
-    ? { balance: Math.round(balance), dailyStreak: economyNow?.streak ?? 0, spentOnPacks, earnedFromSales }
-    : null;
 
   // --- Community --------------------------------------------------------------------------------
   const quizRow = one<{ taken: number; best: number | null }>(sql`
@@ -459,7 +412,7 @@ export async function buildWrapped(client: Client, userId: string, year: number,
     longestVoiceDay: voice?.longestDay ?? null,
     emojiTotal,
     musicPlays: music?.plays ?? 0,
-    cardsCollected: hangar?.collected ?? 0,
+    cardsCollected: cards?.collected ?? 0,
     communityCount: (community.quizzes?.taken ?? 0) + (community.giveaways?.entered ?? 0) + (community.starboard?.posts ?? 0) + invites,
     commandRows: commandRows.map((row) => ({ name: row.name, uses: num(row.uses) })),
     pluginOf: options.pluginOf,
@@ -479,8 +432,7 @@ export async function buildWrapped(client: Client, userId: string, year: number,
     streaks,
     emoji,
     music,
-    hangar,
-    economy,
+    cards,
     community: communityFilled > 0 ? community : null,
     commands,
     badges,

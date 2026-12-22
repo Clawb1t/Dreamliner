@@ -137,7 +137,7 @@ describe("UK spelling", () => {
 describe("commit preparation", () => {
   it("maps changed files to product areas and ignores the rest", () => {
     assert.equal(areaFromPath("src/plugins/tickets/functions/x.ts"), "Tickets");
-    assert.equal(areaFromPath("src/bridge/webHangar.ts"), "The Hangar");
+    assert.equal(areaFromPath("src/bridge/webCards.ts"), "Trading cards");
     assert.equal(areaFromPath("src/core/ai/client.ts"), "Autopilot");
     assert.equal(areaFromPath("drizzle/migrations/0159_x.sql"), null);
     assert.equal(areaFromPath("src/plugins/tickets/x.test.ts"), null);

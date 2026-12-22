@@ -85,8 +85,6 @@ export type WebGiveaway = WebGiveawayRow & {
   requirePassport: boolean;
   bonusRoleWeights: BonusRoleWeight[];
   boosterBonusWeight: number;
-  entryCost: number;
-  winBonus: number;
   pingRoleId: string | null;
   sponsor: string;
   dmWinner: boolean;
@@ -205,8 +203,6 @@ function toFull(g: Giveaway, entryCount: number, winners: store.GiveawayWinner[]
     requirePassport: g.requirePassport,
     bonusRoleWeights: g.bonusRoleWeights,
     boosterBonusWeight: g.boosterBonusWeight,
-    entryCost: g.entryCost,
-    winBonus: g.winBonus,
     pingRoleId: g.pingRoleId,
     sponsor: g.sponsor,
     dmWinner: g.dmWinner,
@@ -324,7 +320,7 @@ export async function getGuildGiveaway(guild: Guild, id: number): Promise<Giveaw
   };
 }
 
-export type WebGiveawayEntrant = { userId: string; person: WebPerson; weight: number; paid: number; enteredAt: string; isWinner: boolean };
+export type WebGiveawayEntrant = { userId: string; person: WebPerson; weight: number; enteredAt: string; isWinner: boolean };
 
 /** Entrants, newest first, searchable by name, username or id, paged. */
 export async function listGuildGiveawayEntrants(
@@ -355,7 +351,6 @@ export async function listGuildGiveawayEntrants(
       userId: e.userId,
       person: who.get(e.userId) ?? unknownPerson(e.userId),
       weight: e.weight,
-      paid: e.paid,
       enteredAt: isoOr(e.enteredAt),
       isWinner: winnerIds.has(e.userId),
     })),
@@ -553,8 +548,6 @@ export async function buildGiveawayPreview(_client: Client, guild: Guild, body: 
     requirePassport: raw.requirePassport === true,
     bonusRoleWeights: Array.isArray(raw.bonusRoleWeights) ? (raw.bonusRoleWeights as BonusRoleWeight[]) : [],
     boosterBonusWeight: nums(raw.boosterBonusWeight),
-    entryCost: 0,
-    winBonus: 0,
     pingRoleId: null,
     dmWinner: true,
     dmNonWinners: false,

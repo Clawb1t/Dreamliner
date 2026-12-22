@@ -33,7 +33,7 @@ export type Standing = { rank: number; of: number; topPercent: number };
 
 export type WrappedEvent = {
   date: string;
-  kind: "first_message" | "busiest_day" | "streak_start" | "longest_voice" | "comeback" | "giveaway_won" | "set_completed" | "first_pack" | "quiz_best" | "new_server" | "starboard" | "first_play";
+  kind: "first_message" | "busiest_day" | "streak_start" | "longest_voice" | "comeback" | "giveaway_won" | "quiz_best" | "new_server" | "starboard" | "first_play";
   value?: number;
   text?: string;
 };
@@ -70,14 +70,6 @@ export type WrappedExtras = {
     busiestDay: { date: string; plays: number } | null;
     peakHour: number | null;
     personality: { key: string; label: string; line: string };
-  } | null;
-  hangar: {
-    packsByType: Array<{ key: string; count: number }>;
-    pulls: number;
-    fleetValue: number;
-    distinctCards: number;
-    mythicsOwned: number;
-    coinsSpent: number;
   } | null;
   store: { votes: number; creditsEarned: number; purchases: number } | null;
   community: {
@@ -331,37 +323,6 @@ export function buildExtras(ctx: ExtrasContext): WrappedExtras {
     };
   }
 
-  // --- Hangar extras ----------------------------------------------------------------------------
-  const packs = all<{ key: string; count: number; pulls: string; at: number }>(sql`
-    SELECT COALESCE(pack_key, source) AS key, COUNT(*) AS count, '' AS pulls, MIN(created_at) AS at FROM plane_card_pack_openings
-    WHERE user_id = ${userId} AND created_at >= ${b.startSec} AND created_at < ${b.endSec} GROUP BY COALESCE(pack_key, source) ORDER BY count DESC
-  `);
-  const pulls = num(one<{ total: number }>(sql`
-    SELECT SUM(json_array_length(plane_type_ids)) AS total FROM plane_card_pack_openings
-    WHERE user_id = ${userId} AND created_at >= ${b.startSec} AND created_at < ${b.endSec} AND json_valid(plane_type_ids)
-  `)?.total);
-  const state = one<{ fleet: number; distinctCards: number; mythics: number }>(sql`
-    SELECT fleet_value AS fleet, distinct_cards AS distinctCards, mythics_owned AS mythics FROM plane_card_user_state WHERE user_id = ${userId}
-  `);
-  const coins = num(one<{ total: number }>(sql`
-    SELECT -SUM(delta) AS total FROM plane_coin_ledger WHERE user_id = ${userId} AND delta < 0 AND created_at >= ${b.startSec} AND created_at < ${b.endSec}
-  `)?.total);
-  const firstPack = packs.reduce<number | null>((min, p) => (min === null || num(p.at) < min ? num(p.at) : min), null);
-  if (firstPack) events.push({ date: new Date(firstPack * 1000).toISOString().slice(0, 10), kind: "first_pack" });
-  for (const set of all<{ at: number }>(sql`
-    SELECT completed_at AS at FROM plane_card_set_completions WHERE user_id = ${userId} AND completed_at >= ${b.startSec} AND completed_at < ${b.endSec} ORDER BY completed_at LIMIT 3
-  `)) events.push({ date: new Date(num(set.at) * 1000).toISOString().slice(0, 10), kind: "set_completed" });
-  const hangar: WrappedExtras["hangar"] = packs.length || state || coins
-    ? {
-        packsByType: packs.map((p) => ({ key: p.key, count: num(p.count) })),
-        pulls,
-        fleetValue: num(state?.fleet),
-        distinctCards: num(state?.distinctCards),
-        mythicsOwned: num(state?.mythics),
-        coinsSpent: Math.round(coins),
-      }
-    : null;
-
   // --- Store (timestamps in ms) -----------------------------------------------------------------
   const votes = num(one<{ total: number }>(sql`SELECT COUNT(*) AS total FROM store_votes WHERE user_id = ${userId} AND voted_at >= ${b.startMs} AND voted_at < ${b.endMs}`)?.total);
   const earned = num(one<{ earned: number }>(sql`
@@ -442,7 +403,6 @@ export function buildExtras(ctx: ExtrasContext): WrappedExtras {
     voice,
     emoji,
     music,
-    hangar,
     store,
     community,
     commands,

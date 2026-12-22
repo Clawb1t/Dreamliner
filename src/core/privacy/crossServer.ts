@@ -9,7 +9,6 @@
 import { and, count, eq, gt, gte, inArray, lt, notInArray, sql } from "drizzle-orm";
 import { getDb } from "../../db/client.js";
 import {
-  economyGlobalAccounts,
   guildMessageCounts,
   guildStatsUserDaily,
   guildStatsUserVoiceDaily,
@@ -225,16 +224,4 @@ export function hourlyActivityFor(viewerId: string | null | undefined, subjectId
     hours[row.hourUtc] = access === "live" ? row.count : (dayStartValue({ live: row.count, dayStart: row.dayStartCount, dayStartDate: row.dayStartDate }, now) ?? row.count);
   }
   return { access, hours };
-}
-
-/** A global coin balance and /daily streak (they change with activity anywhere). Null when hidden. */
-export function globalEconomyFor(viewerId: string | null | undefined, subjectId: string, now = new Date()): { access: CrossServerAccess; balance: number; streak: number } | null {
-  const access = canViewCrossServerData(viewerId, subjectId, now);
-  if (access === "hidden") return null;
-  const row = getDb().select().from(economyGlobalAccounts).where(eq(economyGlobalAccounts.userId, subjectId)).get();
-  if (!row) return { access, balance: 0, streak: 0 };
-  if (access === "live") return { access, balance: Number(row.balance) || 0, streak: Number(row.dailyStreak) || 0 };
-  const balance = dayStartValue({ live: row.balance, dayStart: row.dayStartBalance, dayStartDate: row.dayStartDate }, now) ?? row.balance;
-  const streak = dayStartValue({ live: row.dailyStreak, dayStart: row.dayStartStreak, dayStartDate: row.dayStartDate }, now) ?? row.dailyStreak;
-  return { access, balance: Number(balance) || 0, streak: Number(streak) || 0 };
 }

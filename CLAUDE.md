@@ -101,7 +101,7 @@ Two independent layers (see `docs/permissions.md`):
 
 ### Database (`src/db/`, `drizzle/`)
 Single large `src/db/schema.ts` (drizzle-orm, sqlite dialect) backs everything: guild configs, infractions,
-stats, dream_commands, economy, passport, reviews/suggestions, dashboard bridge state, etc. Schema changes go
+stats, dream_commands, trading cards, passport, reviews/suggestions, dashboard bridge state, etc. Schema changes go
 through `npm run db:generate` (writes a new file in `drizzle/migrations/`) then `npm run db:migrate` (also run
 automatically on boot via `runMigrations()` in `src/index.ts`). `src/db/client.ts` exposes `getDb()`.
 
@@ -116,7 +116,7 @@ reference doc.
 ### Bridge (`src/bridge/`)
 `dashboardBridge.ts` starts a plain `node:http` server (port from `DASHBOARD_BRIDGE_PORT`, default 4080) guarded
 by a `Bearer <DASHBOARD_BRIDGE_SECRET>` check, only started if `isDashboardBridgeEnabled()`. Each `web*.ts` /
-other bridge file exposes one area of bot state to the external website (automod, economy, logs, passport,
+other bridge file exposes one area of bot state to the external website (automod, trading cards, logs, passport,
 stats, quizzes, etc.) — these are the only integration points between the bot process and the dashboard site;
 there's no shared code with the frontend. `superuser.ts` gates extra dashboard access by Discord user ID.
 `webAi.ts` exposes the dashboard's "Autopilot" features (OpenAI-backed, see `src/core/ai/`) — one-shot

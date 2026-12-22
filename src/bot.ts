@@ -124,7 +124,7 @@ import { handleGhostButton, handleGhostSelect, isGhostComponent } from "./plugin
 import { handleTtsAutocomplete } from "./plugins/tts/commands.js";
 import { handleTimeAutocomplete } from "./plugins/utility/functions/time.js";
 import { createRoleGrantGuard } from "./core/actorPermissions.js";
-import { handleHangarButton, handleHangarModal, handlePlanesAutocomplete, isHangarComponent } from "./plugins/economy/index.js";
+import { CARD_PAGE_PREFIX, CARD_TRADE_PREFIX, handleCardPageButton, handleCardsAutocomplete, handleCardTradeButton } from "./plugins/utility/commands/cards.js";
 import { applyBotPresence, applyShardPresence } from "./core/presence.js";
 import { shardIds } from "./core/sharding.js";
 import { recordGatewayEvent, startGuildLoadMonitor } from "./core/guildLoad.js";
@@ -416,9 +416,9 @@ export async function createBot(configManager: ConfigManager, shardCount = 1): P
         });
         return;
       }
-      if (interaction.commandName === "planes") {
-        await handlePlanesAutocomplete(interaction).catch((error) => {
-          log.error("Planes autocomplete error:", error);
+      if (interaction.commandName === "cards") {
+        await handleCardsAutocomplete(interaction).catch((error) => {
+          log.error("Cards autocomplete error:", error);
         });
         return;
       }
@@ -574,8 +574,12 @@ export async function createBot(configManager: ConfigManager, shardCount = 1): P
         const handled = await safeHandle(interaction, "Premium gift button", () => handleGiftButton(interaction));
         if (handled) return;
       }
-      if (isHangarComponent(interaction.customId)) {
-        const handled = await safeHandle(interaction, "Hangar button", () => handleHangarButton(interaction));
+      if (interaction.customId.startsWith(CARD_PAGE_PREFIX)) {
+        const handled = await safeHandle(interaction, "Card collection button", () => handleCardPageButton(interaction));
+        if (handled) return;
+      }
+      if (interaction.customId.startsWith(CARD_TRADE_PREFIX)) {
+        const handled = await safeHandle(interaction, "Card trade button", () => handleCardTradeButton(interaction));
         if (handled) return;
       }
       if (interaction.customId.startsWith(IMAGE_ALERT_PREFIX)) {
@@ -678,10 +682,6 @@ export async function createBot(configManager: ConfigManager, shardCount = 1): P
       }
       if (interaction.customId.startsWith(MK_PREFIX)) {
         const handled = await safeHandle(interaction, "Message Kit form", () => handleKitModal(interaction));
-        if (handled) return;
-      }
-      if (isHangarComponent(interaction.customId)) {
-        const handled = await safeHandle(interaction, "Hangar modal", () => handleHangarModal(interaction));
         if (handled) return;
       }
       if (interaction.customId === REVIEW_MODAL_ID) {

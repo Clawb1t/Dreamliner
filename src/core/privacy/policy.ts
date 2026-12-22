@@ -17,7 +17,7 @@
  *
  * The user themselves and the people on their allow list always get "live".
  *
- * None of this changes what is tracked. Messages, voice time, streaks, XP and coins keep counting
+ * None of this changes what is tracked. Messages, voice time, streaks and XP keep counting
  * exactly as before; these rules only decide what OTHER people are shown.
  */
 

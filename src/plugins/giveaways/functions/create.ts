@@ -27,8 +27,6 @@ export const LIMITS = {
   sponsor: 120,
   prize: 256,
   title: 256,
-  entryCost: 1_000_000,
-  winBonus: 10_000,
 } as const;
 
 const SNOWFLAKE = /^\d{15,22}$/;
@@ -58,8 +56,6 @@ export type CreateGiveawayInput = {
   requirePassport?: boolean;
   bonusRoleWeights?: BonusRoleWeight[];
   boosterBonusWeight?: number;
-  entryCost?: number;
-  winBonus?: number;
   pingRoleId?: string | null;
   hostId?: string | null;
   sponsor?: string;
@@ -193,8 +189,6 @@ export async function createGiveawayFromInput(
     requirePassport: typeof input.requirePassport === "boolean" ? input.requirePassport : config.default_require_passport,
     bonusRoleWeights: bonusRoles(guild, input.bonusRoleWeights),
     boosterBonusWeight: num(input.boosterBonusWeight, config.default_booster_bonus_weight, 0, LIMITS.bonusWeight),
-    entryCost: num(input.entryCost, config.default_entry_cost, 0, LIMITS.entryCost),
-    winBonus: num(input.winBonus, config.default_win_bonus, 0, LIMITS.winBonus),
     pingRoleId: input.pingRoleId !== undefined ? optionalRole(guild, input.pingRoleId) : optionalRole(guild, config.ping_role_id),
     hostId: typeof input.hostId === "string" && SNOWFLAKE.test(input.hostId) ? input.hostId : null,
     sponsor: cleanText(input.sponsor, LIMITS.sponsor),
@@ -240,8 +234,6 @@ const LABELS: Partial<Record<keyof GiveawayPatch, string>> = {
   requirePassport: "requirements",
   bonusRoleWeights: "bonus entries",
   boosterBonusWeight: "bonus entries",
-  entryCost: "entry cost",
-  winBonus: "win bonus",
   channelId: "channel",
   pingRoleId: "ping role",
   hostId: "host",
@@ -314,8 +306,6 @@ export async function editGiveawayFromInput(
   if (typeof patch.requirePassport === "boolean") out.requirePassport = patch.requirePassport;
   if (patch.bonusRoleWeights !== undefined) out.bonusRoleWeights = bonusRoles(guild, patch.bonusRoleWeights);
   if (patch.boosterBonusWeight !== undefined) out.boosterBonusWeight = num(patch.boosterBonusWeight, existing.boosterBonusWeight, 0, LIMITS.bonusWeight);
-  if (patch.entryCost !== undefined) out.entryCost = num(patch.entryCost, existing.entryCost, 0, LIMITS.entryCost);
-  if (patch.winBonus !== undefined) out.winBonus = num(patch.winBonus, existing.winBonus, 0, LIMITS.winBonus);
   if (patch.pingRoleId !== undefined) out.pingRoleId = optionalRole(guild, patch.pingRoleId);
   if (patch.hostId !== undefined) out.hostId = typeof patch.hostId === "string" && SNOWFLAKE.test(patch.hostId) ? patch.hostId : null;
   if (patch.sponsor !== undefined) out.sponsor = cleanText(patch.sponsor, LIMITS.sponsor);

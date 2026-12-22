@@ -79,7 +79,7 @@ Depending on which plugins a server has enabled, we may create and store:
 - **Counter** values and the channels they are bound to
 - **Ticket** transcripts, category configuration, and claim/close history, where the Tickets plugin is enabled
 - **Suggestion and review** submissions, votes, statuses, and moderator responses
-- **Economy** balances, transaction history, and collectible card inventories, where the Economy plugin is enabled
+- **Trading cards**: the cards you've collected, when you last claimed one, and your open trade offers
 - **Custom voice preferences** (a chosen TTS voice) tied to a Discord user ID, where TTS is used
 - **Birthdays** a member chooses to share with `/birthday set` (day and month, and optionally birth year and timezone), the servers they asked not to be celebrated in, a record of each celebration (to celebrate once a year and remove the birthday role on time), and who pressed the birthday wish button
 - **Minigames** a member plays in Discord's Activities (Wordliner and Altitude): for Wordliner, their guesses for each daily word, whether they solved it, the server they first played that day's word from (so that server's "Today" list can show their squares, never their letters) and when they shared a result; for Altitude, the answers they gave to each daily prompt, their tiers and score, the server they started from and when they shared (leaderboards show tiers and altitude, never answers), plus how many party games they played and won in each server. Altitude answers are also counted anonymously per prompt (the answer and a tally, with no user attached) to work out how rare each answer is, and an answer Dreamliner hasn't seen before may be sent, without any user details, to an AI model to check it fits the prompt and estimate how common it is. Opening a minigame signs the member in with Discord's `identify` scope (user ID, username and avatar) only; the access token is held in memory for a short time and never stored
@@ -227,7 +227,7 @@ Retention depends on the feature involved and on whether administrators or membe
 | **Member identity snapshots** | Kept while Member Identity is in use (latest snapshot per member per server) until overwritten or deleted |
 | **Leaderboard identity cache and built leaderboards** | Identities are refreshed about daily and deleted when you erase your data; built leaderboards are replaced every few minutes and dropped after 30 days without a rebuild |
 | **Stats & counters** | Kept as aggregate history until cleared or removed |
-| **Tags, reminders, panels, stickies, aliases, tickets, suggestions, reviews, economy records, etc.** | Until removed by commands or operators |
+| **Tags, reminders, panels, stickies, aliases, tickets, suggestions, reviews, etc.** | Until removed by commands or operators |
 | **Image Scanning blocklist fingerprints** | Platform-wide, not per-server; kept until removed by a Dreamliner operator |
 | **Impersonation Detection watchlist, alerts, and identity history** | Kept while the plugin remains enabled for that server and records are not cleared by staff/operators |
 | **Passport verification/session data** | Kept only as long as needed to complete verification and for a limited anti-abuse window afterward |

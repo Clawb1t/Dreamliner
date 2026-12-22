@@ -65,8 +65,6 @@ async function makeGiveaway(overrides: Partial<Parameters<typeof store.createGiv
     minJoinAgeDays: 0,
     bonusRoleWeights: [],
     boosterBonusWeight: 0,
-    entryCost: 0,
-    winBonus: 0,
     dmWinner: false,
     dmNonWinners: false,
     claimWindowMinutes: 0,

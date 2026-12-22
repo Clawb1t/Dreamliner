@@ -522,20 +522,6 @@ describe("safe pattern matching", () => {
   });
 });
 
-// ── Anti-mint ───────────────────────────────────────────────────────────────────────────────
-
-describe("anti-mint", () => {
-  it("no step can create or credit coins", () => {
-    for (const def of ACTIONS) assert.doesNotMatch(def.type, /credit|mint|give_coins|add_coins|reward_coins|grant_coins/);
-    const dir = join(dirname(fileURLToPath(import.meta.url)), "actions");
-    for (const file of readdirSync(dir)) {
-      const src = readFileSync(join(dir, file), "utf8");
-      assert.doesNotMatch(src, /creditServer|creditGlobal|transferCoins|exchangeServerForGlobal/, file);
-    }
-    assert.ok(ACTION_MAP.get("economy_charge"));
-  });
-});
-
 // ── Migration ───────────────────────────────────────────────────────────────────────────────
 
 describe("0153 migration of old programs", () => {

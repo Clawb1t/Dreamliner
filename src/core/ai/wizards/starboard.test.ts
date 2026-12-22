@@ -42,7 +42,6 @@ function base(overrides: Record<string, unknown> = {}): Record<string, unknown> 
     allow_bot_messages: null,
     allow_nsfw: null,
     color: null,
-    economy_bonus: null,
     global: null,
     ...overrides,
   };
@@ -79,7 +78,6 @@ test("sanitizes board and global filters, keeps nulls", () => {
     ignored_channels: ["101", "999"],
     ignored_roles: ["1", "2"],
     color: -5,
-    economy_bonus: -10,
     global: { ignored_channels: null, ignored_roles: ["1"], allow_bot_messages: true, allow_nsfw: null, color: 20000000 },
   });
   assert.equal(starboardWizard.validateConfig!(config, ctx), null);
@@ -88,7 +86,6 @@ test("sanitizes board and global filters, keeps nulls", () => {
   assert.deepEqual(config.ignored_channels, ["101"]);
   assert.deepEqual(config.ignored_roles, ["1"]);
   assert.equal(config.color, 0);
-  assert.equal(config.economy_bonus, 0);
   const global = config.global as Record<string, unknown>;
   assert.equal(global.ignored_channels, null);
   assert.equal(global.allow_bot_messages, true);

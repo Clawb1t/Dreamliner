@@ -50,7 +50,7 @@ const DAVE = "100000000000000004"; // someone else on the boards
 
 function reset() {
   const db = raw();
-  for (const table of ["user_profiles", "ghost_mode_allowlist", "user_message_counts", "guild_message_counts", "guild_stats_user_daily", "user_hourly_activity", "economy_global_accounts", "leaderboard_cache"]) {
+  for (const table of ["user_profiles", "ghost_mode_allowlist", "user_message_counts", "guild_message_counts", "guild_stats_user_daily", "user_hourly_activity", "leaderboard_cache"]) {
     db.exec(`DELETE FROM ${table}`);
   }
 }
@@ -147,18 +147,12 @@ describe("day-start triggers (migration 0152)", () => {
     assert.equal(cross.snapshotGlobalMessages(ALICE).count, 50);
   });
 
-  it("hourly activity and global economy have the same day-start copy", () => {
+  it("hourly activity has the same day-start copy", () => {
     raw().exec(`INSERT INTO user_hourly_activity (user_id, hour_utc, count) VALUES ('${ALICE}', 3, 5)`);
     ageRow("user_hourly_activity", `user_id = '${ALICE}'`);
     raw().exec(`UPDATE user_hourly_activity SET count = count + 1 WHERE user_id = '${ALICE}'`);
     assert.equal(cross.hourlyActivityFor(BOB, ALICE).hours[3], 5);
     assert.equal(cross.hourlyActivityFor(ALICE, ALICE).hours[3], 6);
-
-    raw().exec(`INSERT INTO economy_global_accounts (user_id, balance, daily_streak, created_at, updated_at) VALUES ('${ALICE}', 10, 4, 0, 0)`);
-    ageRow("economy_global_accounts", `user_id = '${ALICE}'`);
-    raw().exec(`UPDATE economy_global_accounts SET balance = 25, daily_streak = 5 WHERE user_id = '${ALICE}'`);
-    assert.deepEqual(cross.globalEconomyFor(BOB, ALICE), { access: "snapshot", balance: 10, streak: 4 });
-    assert.deepEqual(cross.globalEconomyFor(ALICE, ALICE), { access: "live", balance: 25, streak: 5 });
   });
 });
 
@@ -273,7 +267,7 @@ describe("leaderboards", () => {
 describe("protected surfaces", () => {
   const srcRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
   const read = (file: string) => readFileSync(join(srcRoot, file), "utf-8");
-  const GATE = /canViewCrossServerData|crossServerAccessForMany|listHiddenFromGlobalBoards|listHiddenFromLeaderboards|globalStatsFor|globalMessageCountFor|globalEconomyFor|guildCountsFor|dailyActivityFor|hourlyActivityFor|snapshotGlobalMessages/;
+  const GATE = /canViewCrossServerData|crossServerAccessForMany|listHiddenFromGlobalBoards|listHiddenFromLeaderboards|globalStatsFor|globalMessageCountFor|guildCountsFor|dailyActivityFor|hourlyActivityFor|snapshotGlobalMessages/;
   const TABLES = new RegExp(`\\b(${GLOBAL_ACTIVITY_TABLES.join("|")})\\b`);
 
   it("every gated surface goes through the cross-server gate", () => {

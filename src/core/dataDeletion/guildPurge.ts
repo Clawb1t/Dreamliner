@@ -26,7 +26,6 @@ export const KEPT_GUILD_TABLES: Record<string, string> = {
   stripe_one_seats: "Payment record (Premium)",
   store_credit_ledger: "Payment record (store credits)",
   store_entitlements: "Payment record (store)",
-  plane_card_pack_openings: "Members' own Hangar history",
   wordliner_plays: "Members' own game history",
   altitude_plays: "Members' own game history",
   geodaily_plays: "Members' own game history",

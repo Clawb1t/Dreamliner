@@ -3,18 +3,11 @@ import { isErasurePending } from "../core/dataDeletion/accountErasure.js";
 import { invalidateCached } from "./responseCache.js";
 import { getUserProfile } from "./userProfiles.js";
 import { canViewCrossServerData, getGhostState, type CrossServerAccess } from "../core/privacy/ghostMode.js";
-import { dailyActivityFor, dailyVoiceFor, firstSeenFor, globalEconomyFor, globalStatsFor, hourlyActivityFor } from "../core/privacy/crossServer.js";
+import { dailyActivityFor, dailyVoiceFor, firstSeenFor, globalStatsFor, hourlyActivityFor } from "../core/privacy/crossServer.js";
 import { filterBadgesForAccess, isGhostActive } from "../core/privacy/policy.js";
 import type { UserBadge } from "./userBadges.js";
 import { getProgressionBadges, type ProgressionBadge } from "../core/progressionBadges/index.js";
 import { listUserGuildSummaries, type UserGuildSummary } from "./userActivity.js";
-import { RARITIES, type Rarity } from "../plugins/economy/hangar/constants.js";
-import { getShowcase, listUserCopies } from "../plugins/economy/hangar/copies.js";
-import { pilotRankView } from "../plugins/economy/hangar/score.js";
-import { setsProgress } from "../plugins/economy/hangar/service.js";
-import { getUserState } from "../plugins/economy/hangar/state.js";
-import { copyViews, viewContext, type HangarCopyView } from "../plugins/economy/hangar/view.js";
-import type { CardType } from "../plugins/economy/functions/catalog.js";
 
 /** Days of daily activity on the profile (its range picker offers 7, 30 and 90). */
 const ACTIVITY_DAYS = 90;
@@ -38,8 +31,6 @@ export type PublicProfileIdentity = {
   accentColor: string | null;
   bio: string | null;
   profileVisible: boolean;
-  /** Opt-in: show the plane/airline trading card collection section. Off by default. */
-  showTradingCards: boolean;
   /** Legacy platform badges: retired, always empty (kept so older site builds don't break). */
   badges: UserBadge[];
   /** True when this user owns at least one guild with an active Premium subscription —
@@ -183,7 +174,6 @@ export async function buildPublicProfileIdentity(
     bio: profile.bio,
     // Waiting out an erasure grace period: private to everyone but its owner.
     profileVisible: profile.profileVisible && (viewerId === userId || !isErasurePending(userId)),
-    showTradingCards: profile.showTradingCards,
     badges,
     oneOwner: oneOwnerSince != null,
     oneOwnerSince,
@@ -230,15 +220,12 @@ export type PublicProfileStats = {
   /** First UTC day ("YYYY-MM-DD") Dreamliner tracked them anywhere, for "Member since". Null
    *  under Ghost Mode or when never seen. */
   firstSeenAt: string | null;
-  /** Their /daily streak (same gate as the rest), null under Ghost Mode. Shown as "Day streak" on
-   *  the profile Overview and the /profile card. */
-  dailyStreak: number | null;
 };
 
 export async function buildPublicProfileStats(userId: string, viewerId: string | null = null): Promise<PublicProfileStats> {
   const view = globalStatsFor(viewerId, userId);
   if (view.access === "hidden") {
-    return { access: "hidden", totalMessages: 0, globalRank: null, activeMessagers: 0, serverCount: 0, lastActiveAt: null, asOf: null, firstSeenAt: null, dailyStreak: null };
+    return { access: "hidden", totalMessages: 0, globalRank: null, activeMessagers: 0, serverCount: 0, lastActiveAt: null, asOf: null, firstSeenAt: null };
   }
   return {
     access: view.access,
@@ -249,16 +236,7 @@ export async function buildPublicProfileStats(userId: string, viewerId: string |
     lastActiveAt: view.lastActiveAt ? view.lastActiveAt.toISOString() : null,
     asOf: view.asOf,
     firstSeenAt: firstSeenFor(viewerId, userId),
-    dailyStreak: dailyStreakFor(viewerId, userId),
   };
-}
-
-function dailyStreakFor(viewerId: string | null, userId: string): number | null {
-  try {
-    return globalEconomyFor(viewerId, userId)?.streak ?? null;
-  } catch {
-    return null;
-  }
 }
 
 /** Daily totals for the activity graph (messages and voice minutes): others get days up to
@@ -289,126 +267,6 @@ export async function buildPublicProfileServers(
   const profile = await getUserProfile(userId);
   if (profile.hideServersSection && viewerId !== userId) return [];
   return listUserGuildSummaries(client, userId, 12, access, viewerId);
-}
-
-export type PublicProfileCard = {
-  key: string;
-  name: string;
-  cardType: CardType;
-  rarity: string;
-  /** Manufacturer for planes, extra info for airlines. */
-  subtitle: string;
-  /** File name in assets/planes/ — fetch the art from GET /bridge/plane-cards/image/:imageKey. */
-  imageKey: string;
-  /** Copies of this card type the user owns. */
-  quantity: number;
-  /** When they got their earliest copy still held. */
-  firstObtainedAt: string;
-  stats: Record<string, number>;
-  /** Best livery among their copies (standard < gold < prototype). */
-  bestLivery: string;
-  hasFirstEdition: boolean;
-  highestLevel: number;
-  /** Rendered face of their best copy: GET /bridge/hangar/render/copy/:id.png */
-  renderUrl: string;
-  rarityLabel: string;
-  /** "#rrggbb" */
-  rarityColor: string;
-  /** Labels for bestLivery, e.g. "Gold". */
-  liveryLabel: string;
-};
-
-export type PublicProfileCards = {
-  /** False when the user hasn't opted in with showTradingCards: everything else is empty then. */
-  visible: boolean;
-  totalUnique: number;
-  totalCards: number;
-  fleetValue: number;
-  pilotRank: ReturnType<typeof pilotRankView> | null;
-  setsCompleted: number;
-  completedSets: { id: number; key: string; name: string }[];
-  /** Up to 3 copies the user picked to show off. */
-  showcase: HangarCopyView[];
-  /** Their highest-scoring single copy. */
-  rarest: HangarCopyView | null;
-  cards: PublicProfileCard[];
-};
-
-/**
- * A user's card collection for the profile page, rarest-first. Enforces the showTradingCards
- * opt-in here on the bot side, so the endpoint never leaks a hidden collection.
- */
-export async function buildPublicProfileCards(userId: string, viewerId: string | null = null): Promise<PublicProfileCards> {
-  const profile = await getUserProfile(userId);
-  const empty: PublicProfileCards = {
-    visible: false,
-    totalUnique: 0,
-    totalCards: 0,
-    fleetValue: 0,
-    pilotRank: null,
-    setsCompleted: 0,
-    completedSets: [],
-    showcase: [],
-    rarest: null,
-    cards: [],
-  };
-  if (!profile.showTradingCards || !profile.profileVisible || (viewerId !== userId && isErasurePending(userId))) return empty;
-  // Ghost Mode hides the Hangar collection (Fleet Value and Pilot Rank move with activity) from
-  // everyone but the owner and the people they allow.
-  if (canViewCrossServerData(viewerId, userId) === "hidden") return empty;
-
-  const ctx = viewContext();
-  const copies = listUserCopies(userId);
-  const views = copyViews(copies, ctx);
-  const byType = new Map<number, HangarCopyView[]>();
-  for (const view of views) {
-    const list = byType.get(view.card.id) ?? [];
-    list.push(view);
-    byType.set(view.card.id, list);
-  }
-  const cards: PublicProfileCard[] = [...byType.values()]
-    .map((list) => {
-      const best = [...list].sort((a, b) => b.points - a.points || a.serial - b.serial)[0]!;
-      const card = best.card;
-      return {
-        key: card.key,
-        name: card.name,
-        cardType: card.cardType as CardType,
-        rarity: card.rarity,
-        subtitle: card.subtitle,
-        imageKey: card.imageKey,
-        quantity: list.length,
-        firstObtainedAt: list.map((c) => c.acquiredAt).sort()[0]!,
-        stats: card.stats,
-        bestLivery: best.livery,
-        hasFirstEdition: list.some((c) => c.firstEdition),
-        highestLevel: Math.max(...list.map((c) => c.level)),
-        renderUrl: best.renderUrl,
-        rarityLabel: card.rarityLabel,
-        rarityColor: card.rarityColor,
-        liveryLabel: best.liveryLabel,
-      };
-    })
-    .sort((a, b) => RARITIES.indexOf(b.rarity as Rarity) - RARITIES.indexOf(a.rarity as Rarity) || a.name.localeCompare(b.name));
-
-  const state = getUserState(userId);
-  const fleetValue = state?.fleetValue ?? 0;
-  const showcaseIds = getShowcase(userId);
-  const showcase = showcaseIds.map((id) => views.find((v) => v.id === id)).filter((v): v is HangarCopyView => Boolean(v));
-  const rarest = state?.rarestCopyId ? (views.find((v) => v.id === state.rarestCopyId) ?? null) : null;
-  const completed = setsProgress(userId).filter((s) => s.completed);
-  return {
-    visible: true,
-    totalUnique: cards.length,
-    totalCards: views.length,
-    fleetValue,
-    pilotRank: views.length ? pilotRankView(fleetValue) : null,
-    setsCompleted: completed.length,
-    completedSets: completed.map((s) => ({ id: s.id, key: s.key, name: s.name })),
-    showcase,
-    rarest,
-    cards,
-  };
 }
 
 /** Combined shape, for consumers that want everything in one response (the public JSON API). */

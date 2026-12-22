@@ -9,6 +9,7 @@ import { metaCommands } from "./commands/meta.js";
 import { discofyCommands } from "./commands/discofy.js";
 import { oneCommands } from "./commands/one.js";
 import { snipeCommands } from "./commands/snipe.js";
+import { cardCommands } from "./commands/cards.js";
 import { contextMenuCommands } from "./commands/contextMenu.js";
 import { configManager } from "../../config/manager.js";
 import { getPluginSettings } from "../../core/permissionRoles.js";
@@ -42,6 +43,7 @@ export const utilityPlugin = definePlugin({
     ...discofyCommands,
     ...oneCommands,
     ...snipeCommands,
+    ...cardCommands,
   ],
   contextMenuCommands,
   onLoad: async () => {

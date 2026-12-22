@@ -34,4 +34,10 @@ export const APP_EMOJI = {
   first: "<:1_:1570990883984384050>",
   second: "<:icons_2:1544417991813238868>",
   third: "<:icons_3:1544417993449013308>",
+  // Trading cards (/cards).
+  cards: "<:icons_archive:1544417474823590008>",
+  gift: "<:icons_gift:1544417552627802212>",
+  swap: "<:icons_swap:1544418225503084695>",
+  left: "<:icons_leftarrow:1544417561008144484>",
+  right: "<:icons_rightarrow:1544417401180000337>",
 } as const;

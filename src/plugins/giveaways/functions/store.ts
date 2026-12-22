@@ -62,8 +62,6 @@ export type Giveaway = {
   requirePassport: boolean;
   bonusRoleWeights: BonusRoleWeight[];
   boosterBonusWeight: number;
-  entryCost: number;
-  winBonus: number;
   pingRoleId: string | null;
   dmWinner: boolean;
   dmNonWinners: boolean;
@@ -89,7 +87,7 @@ export type Giveaway = {
   cancelledAt: Date | null;
 };
 
-export type GiveawayEntry = { giveawayId: number; userId: string; weight: number; enteredAt: Date; paid: number };
+export type GiveawayEntry = { giveawayId: number; userId: string; weight: number; enteredAt: Date };
 
 export type GiveawayWinner = {
   id: number;
@@ -194,8 +192,6 @@ function mapGiveaway(row: typeof giveaways.$inferSelect): Giveaway {
     requirePassport: row.requirePassport,
     bonusRoleWeights: safeJsonArray<BonusRoleWeight>(row.bonusRoleWeights),
     boosterBonusWeight: row.boosterBonusWeight,
-    entryCost: row.entryCost,
-    winBonus: row.winBonus,
     pingRoleId: row.pingRoleId,
     dmWinner: row.dmWinner,
     dmNonWinners: row.dmNonWinners,
@@ -222,7 +218,7 @@ function mapGiveaway(row: typeof giveaways.$inferSelect): Giveaway {
 }
 
 function mapEntry(row: typeof giveawayEntries.$inferSelect): GiveawayEntry {
-  return { giveawayId: row.giveawayId, userId: row.userId, weight: row.weight, enteredAt: row.enteredAt, paid: row.paid ?? 0 };
+  return { giveawayId: row.giveawayId, userId: row.userId, weight: row.weight, enteredAt: row.enteredAt };
 }
 
 function mapWinner(row: typeof giveawayWinners.$inferSelect): GiveawayWinner {
@@ -299,8 +295,6 @@ export type NewGiveawayInput = {
   requirePassport?: boolean;
   bonusRoleWeights: BonusRoleWeight[];
   boosterBonusWeight: number;
-  entryCost: number;
-  winBonus: number;
   pingRoleId?: string | null;
   dmWinner: boolean;
   dmNonWinners: boolean;
@@ -350,8 +344,6 @@ const PATCH_KEYS = [
   "requirePassport",
   "bonusRoleWeights",
   "boosterBonusWeight",
-  "entryCost",
-  "winBonus",
   "pingRoleId",
   "dmWinner",
   "dmNonWinners",
@@ -408,8 +400,6 @@ export async function createGiveaway(input: NewGiveawayInput): Promise<Giveaway>
       requirePassport: input.requirePassport ?? false,
       bonusRoleWeights: JSON.stringify(input.bonusRoleWeights),
       boosterBonusWeight: input.boosterBonusWeight,
-      entryCost: input.entryCost,
-      winBonus: input.winBonus,
       pingRoleId: input.pingRoleId ?? null,
       dmWinner: input.dmWinner,
       dmNonWinners: input.dmNonWinners,
@@ -569,7 +559,7 @@ export async function getGiveawaysWithExpiredClaims(now: Date): Promise<Giveaway
 
 // -- Entries -------------------------------------------------------------------------------------
 
-export async function addEntry(input: { giveawayId: number; userId: string; weight: number; paid?: number }): Promise<GiveawayEntry> {
+export async function addEntry(input: { giveawayId: number; userId: string; weight: number }): Promise<GiveawayEntry> {
   const row = await getDb()
     .insert(giveawayEntries)
     .values({
@@ -577,7 +567,6 @@ export async function addEntry(input: { giveawayId: number; userId: string; weig
       userId: input.userId,
       weight: input.weight,
       enteredAt: new Date(),
-      paid: input.paid ?? 0,
     })
     .onConflictDoUpdate({
       target: [giveawayEntries.giveawayId, giveawayEntries.userId],

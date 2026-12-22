@@ -94,14 +94,6 @@ const TABLE_META: Record<string, { label?: string; description?: string }> = {
     label: "Bot guild profiles",
     description: "Stored per-server bot bio and related brand state.",
   },
-  economy_global_accounts: {
-    label: "Economy global accounts",
-    description: "Bot-wide coin balances, earned by messages and daily claims.",
-  },
-  economy_server_accounts: {
-    label: "Economy server accounts",
-    description: "Per-guild currency balances, earned by messages and daily claims.",
-  },
 };
 
 const OMIT_COLUMNS = new Set(["avatarPng", "avatar_png"]);

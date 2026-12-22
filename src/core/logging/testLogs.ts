@@ -294,13 +294,6 @@ const BUILDERS: Record<LogEventType, (ctx: TestCtx) => LogCard> = {
       subject: "Ban (case #42)",
       note: "Couldn't unban: missing Ban Members",
     }),
-  economy_admin_change: (ctx) =>
-    buildGenericServerLog(
-      "Economy Settings Change",
-      [`By: <@${ctx.actor.id}>`, "Currency: **Coins**", "Multiplier: **1.5x**"],
-      null,
-      "serverUpdate",
-    ),
   ticket_open: (ctx) =>
     buildGenericServerLog("Ticket #1 Opened", [`Opened by: <@${ctx.actor.id}>`, "Category: **Test Category**", `Channel: <#${ctx.channel.id}>`], ctx.actor.avatarUrl, "create"),
   ticket_claim: (ctx) =>
@@ -456,13 +449,6 @@ const BUILDERS: Record<LogEventType, (ctx: TestCtx) => LogCard> = {
       [`Actor: <@${ctx.actor.id}>`, "Source: Web dashboard", "Updated the bot's nickname."],
       null,
       "edit",
-    ),
-  dashboard_economy: (ctx) =>
-    buildGenericServerLog(
-      "Economy Change",
-      [`Actor: <@${ctx.actor.id}>`, "Source: Web dashboard", "Adjusted the economy config."],
-      null,
-      "serverUpdate",
     ),
   dashboard_ticket: (ctx) =>
     buildGenericServerLog(

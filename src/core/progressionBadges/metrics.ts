@@ -43,7 +43,7 @@ export type BadgeMetric = {
   countAtLeast?(client: Client, thresholds: number[]): Promise<number[]>;
 };
 
-export type MetricCategory = "activity" | "community" | "hangar" | "fun" | "support" | "account" | "other";
+export type MetricCategory = "activity" | "community" | "fun" | "support" | "account" | "other";
 
 type MetricMeta = Omit<BadgeMetric, "values" | "countAtLeast">;
 type Row = { user_id: string; value: number };
@@ -550,146 +550,24 @@ const triviaWins = sqlMetric(
     GROUP BY p.user_id`,
 );
 
-// --- Hangar ----------------------------------------------------------------------------------
+// --- Trading cards ----------------------------------------------------------------------------
 
-const planeCards = sqlMetric(
+const tradingCards = sqlMetric(
   {
     id: "plane_cards",
-    label: "Plane cards collected",
+    label: "Trading cards collected",
     unit: "cards",
     unitOne: "card",
-    description: "Different plane cards in their collection",
-    levelUp: "Open packs and trade in the Hangar to find planes you don't have yet.",
-    category: "hangar",
+    description: "Different trading cards in their collection",
+    levelUp: "Claim a card every week with /cards claim, and trade for ones you don't have.",
+    category: "fun",
     icon: "card",
     suggestedTiers: ladder([10, "Spotter"], [25, "Enthusiast"], [50, "Collector"], [100, "Curator"], [200, "Museum"]),
   },
-  (f) => sql`SELECT owner_id AS user_id, COUNT(DISTINCT card_type_id) AS value FROM plane_card_copies WHERE owner_id ${f} GROUP BY owner_id`,
-);
-
-const cardsOwned = sqlMetric(
-  {
-    id: "cards_owned",
-    label: "Plane cards owned",
-    unit: "cards owned",
-    unitOne: "card owned",
-    description: "Every plane card copy in their Hangar, duplicates included",
-    levelUp: "Open packs and claim boarding passes in the Hangar.",
-    category: "hangar",
-    icon: "card",
-    suggestedTiers: ladder([10, "Stocked"], [50, "Full apron"], [100, "Fleet"], [250, "Airline"], [500, "Alliance"]),
-  },
-  (f) => sql`SELECT user_id, copies_count AS value FROM plane_card_user_state WHERE user_id ${f}`,
-);
-
-const packsOpened = sqlMetric(
-  {
-    id: "packs_opened",
-    label: "Packs opened",
-    unit: "packs",
-    unitOne: "pack",
-    description: "Hangar packs and boarding passes they've opened",
-    levelUp: "Open a pack or claim a boarding pass in the Hangar.",
-    category: "hangar",
-    icon: "box",
-    suggestedTiers: ladder([1, "First flight"], [10, "Unboxer"], [50, "Regular"], [100, "Seasoned"], [500, "Pack rat"]),
-  },
-  (f) => sql`SELECT user_id, COUNT(*) AS value FROM plane_card_pack_openings WHERE user_id ${f} GROUP BY user_id`,
-);
-
-const tradesCompleted = sqlMetric(
-  {
-    id: "trades_completed",
-    label: "Trades completed",
-    unit: "trades",
-    unitOne: "trade",
-    description: "Hangar trades they've made with other pilots",
-    levelUp: "Trade cards with another pilot in the Hangar.",
-    category: "hangar",
-    icon: "swap",
-    suggestedTiers: ladder([1, "Dealer"], [10, "Trader"], [50, "Broker"], [100, "Market maker"]),
-  },
-  (f) => sql`SELECT from_user_id AS user_id, COUNT(*) AS value FROM plane_card_trades WHERE status = 'accepted' AND from_user_id ${f} GROUP BY from_user_id
-    UNION ALL
-    SELECT to_user_id AS user_id, COUNT(*) AS value FROM plane_card_trades WHERE status = 'accepted' AND to_user_id ${f} GROUP BY to_user_id`,
-);
-
-const fleetValue = sqlMetric(
-  {
-    id: "fleet_value",
-    label: "Fleet Value",
-    unit: "Fleet Value",
-    unitOne: "Fleet Value",
-    description: "Their Hangar collection score",
-    levelUp: "Collect rarer cards and complete sets in the Hangar.",
-    category: "hangar",
-    icon: "plane",
-    suggestedTiers: ladder([100, "Cadet"], [1_000, "First officer"], [5_000, "Captain"], [25_000, "Senior captain"], [100_000, "Fleet commander"]),
-  },
-  (f) => sql`SELECT user_id, fleet_value AS value FROM plane_card_user_state WHERE user_id ${f}`,
-);
-
-const setsCompleted = sqlMetric(
-  {
-    id: "sets_completed",
-    label: "Card sets completed",
-    unit: "sets",
-    unitOne: "set",
-    description: "Hangar sets they currently have complete",
-    levelUp: "Collect every card in a Hangar set.",
-    category: "hangar",
-    icon: "layers",
-    suggestedTiers: ladder([1, "Completionist"], [3, "Set builder"], [5, "Archivist"], [10, "Full house"]),
-  },
-  (f) => sql`SELECT user_id, sets_completed AS value FROM plane_card_user_state WHERE user_id ${f}`,
-);
-
-const flightsFlown = sqlMetric(
-  {
-    id: "flights_flown",
-    label: "Flights flown",
-    unit: "flights",
-    unitOne: "flight",
-    description: "Hangar flights they've completed",
-    levelUp: "Send a plane on a flight in the Hangar and claim it when it lands.",
-    category: "hangar",
-    icon: "plane",
-    suggestedTiers: ladder([1, "Take-off"], [10, "Cruising"], [50, "Long haul"], [100, "Frequent flyer"], [500, "Million miler"]),
-  },
-  (f) => sql`SELECT user_id, COUNT(*) AS value FROM plane_card_flights WHERE claimed_at IS NOT NULL AND user_id ${f} GROUP BY user_id`,
-);
-
-const mythicsOwned = sqlMetric(
-  {
-    id: "mythics_owned",
-    label: "Mythic cards owned",
-    unit: "Mythic cards",
-    unitOne: "Mythic card",
-    description: "Mythic plane cards in their collection",
-    levelUp: "Open packs in the Hangar. Mythic cards are the rarest pulls.",
-    category: "hangar",
-    icon: "gem",
-    suggestedTiers: ladder([1, "Mythic"], [3, "Rare air"], [5, "Legendary hangar"], [10, "Myth maker"]),
-  },
-  (f) => sql`SELECT user_id, mythics_owned AS value FROM plane_card_user_state WHERE user_id ${f}`,
+  (f) => sql`SELECT user_id, COUNT(DISTINCT card_id) AS value FROM trading_card_copies WHERE user_id ${f} GROUP BY user_id`,
 );
 
 // --- Account ---------------------------------------------------------------------------------
-
-const dailyStreak = sqlMetric(
-  {
-    id: "daily_streak",
-    label: "Daily streak",
-    unit: "day streak",
-    unitOne: "day streak",
-    description: "Their current economy /daily streak",
-    levelUp: "Claim /daily every day. Missing a day starts the streak again.",
-    category: "account",
-    icon: "flame",
-    suggestedTiers: ladder([7, "One week"], [30, "One month"], [100, "Hundred days"], [365, "Full year"]),
-  },
-  (f) => sql`SELECT user_id, daily_streak AS value FROM economy_global_accounts WHERE user_id ${f}`,
-);
 
 const DISCORD_EPOCH = 1_420_070_400_000n;
 
@@ -865,18 +743,10 @@ export const METRICS: BadgeMetric[] = [
   quizzesCompleted,
   perfectQuizzes,
   triviaWins,
-  planeCards,
-  cardsOwned,
-  packsOpened,
-  tradesCompleted,
-  fleetValue,
-  setsCompleted,
-  flightsFlown,
-  mythicsOwned,
+  tradingCards,
   votes,
   creditsEarned,
   oneServers,
-  dailyStreak,
   accountAge,
   dreamlinerDays,
   wrappedLatest,

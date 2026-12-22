@@ -37,9 +37,9 @@ after(() => {
 const ADMIN = "272397639855898624";
 const ALICE = "900000000000000001"; // member of G1, manages G2
 const BOB = "900000000000000002"; // member of G3 only
-const G1 = "800000000000000001"; // has "economy" on
-const G2 = "800000000000000002"; // has "economy" on
-const G3 = "800000000000000003"; // economy off
+const G1 = "800000000000000001"; // has "quizzes" on
+const G2 = "800000000000000002"; // has "quizzes" on
+const G3 = "800000000000000003"; // quizzes off
 const NOT_BOT = "800000000000000009"; // bot isn't in it
 
 const MEMBERS: Record<string, Record<string, { manager: boolean }>> = {
@@ -49,13 +49,13 @@ const MEMBERS: Record<string, Record<string, { manager: boolean }>> = {
 
 const deps: import("./siteNotifications.js").NotificationDeps = {
   async pluginNames() {
-    return ["economy", "tickets"];
+    return ["quizzes", "tickets"];
   },
   botGuildIds() {
     return new Set([G1, G2, G3]);
   },
   async guildsWithPlugin(plugin) {
-    return plugin === "economy" ? new Set([G1, G2]) : new Set();
+    return plugin === "quizzes" ? new Set([G1, G2]) : new Set();
   },
   async memberships(userId, guildIds) {
     const out = new Map<string, { manager: boolean }>();
@@ -126,14 +126,14 @@ describe("links", () => {
 describe("user feed", () => {
   it("evaluates each audience for the reader", async () => {
     create({ title: "everyone", audience: { type: "everyone" } });
-    create({ title: "economy members", audience: { type: "feature", plugin: "economy", scope: "members" } });
-    create({ title: "economy managers", audience: { type: "feature", plugin: "economy", scope: "managers" } });
+    create({ title: "quizzes members", audience: { type: "feature", plugin: "quizzes", scope: "members" } });
+    create({ title: "quizzes managers", audience: { type: "feature", plugin: "quizzes", scope: "managers" } });
     create({ title: "removed plugin", audience: { type: "feature", plugin: "tags", scope: "members" } });
     create({ title: "g3 members", audience: { type: "servers", guildIds: [G3, NOT_BOT], scope: "members" } });
     create({ title: "g1 managers", audience: { type: "servers", guildIds: [G1], scope: "managers" } });
     create({ title: "bob only", audience: { type: "users", userIds: [BOB] } });
 
-    assert.deepEqual(await feedIds(ALICE), ["economy managers", "economy members", "everyone"]);
+    assert.deepEqual(await feedIds(ALICE), ["everyone", "quizzes managers", "quizzes members"]);
     assert.deepEqual(await feedIds(BOB), ["bob only", "everyone", "g3 members"]);
   });
 
@@ -188,7 +188,7 @@ describe("user feed", () => {
   });
 
   it("estimates the audience roughly", async () => {
-    const members = await notifications.estimateAudience({ type: "feature", plugin: "economy", scope: "members" }, deps);
+    const members = await notifications.estimateAudience({ type: "feature", plugin: "quizzes", scope: "members" }, deps);
     assert.ok(members.ok);
     assert.deepEqual(members.value, { servers: 2, people: 150, scope: "members" });
     const managers = await notifications.estimateAudience({ type: "servers", guildIds: [G1, NOT_BOT], scope: "managers" }, deps);

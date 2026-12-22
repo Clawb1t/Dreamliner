@@ -47,8 +47,6 @@ export function giveawaysConfigSchema(): Record<string, unknown> {
     default_claim_window_minutes: nullable(int()),
     default_require_role_mode: nullable(oneOf(["any", "all"])),
     default_booster_bonus_weight: nullable(num()),
-    default_entry_cost: nullable(num()),
-    default_win_bonus: nullable(num()),
   });
 }
 
@@ -98,8 +96,6 @@ export const validateGiveawaysConfig: NonNullable<AiWizardDefinition["validateCo
       ? config.default_require_role_mode
       : null;
   config.default_booster_bonus_weight = nonNegative(config.default_booster_bonus_weight, 1000);
-  config.default_entry_cost = nonNegative(config.default_entry_cost, 1_000_000_000);
-  config.default_win_bonus = nonNegative(config.default_win_bonus, 1_000_000_000);
   return null;
 };
 
@@ -128,8 +124,7 @@ export const giveawaysWizard: AiWizardDefinition = {
     "default_claim_window_minutes (minutes a winner has to claim before an automatic reroll, up to " +
     "10080, 0 turns it off), default_require_role_mode (a required-role list matches \"any\" or " +
     "\"all\" of its roles), default_booster_bonus_weight (extra entry weight for server boosters, 0 " +
-    "off), default_entry_cost (server currency it costs to enter, 0 free), default_win_bonus (server " +
-    "currency a winner gets when they claim, 0 none). " +
+    "off). " +
     COLOR_RULE +
     "\n\nCover the basics in a few questions: how members enter, how many winners, and whether " +
     "winners get a DM. Only bring up the rest if the user seems interested. If the user has no " +

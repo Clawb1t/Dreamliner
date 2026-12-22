@@ -154,9 +154,8 @@ export const HELP_CATEGORIES: HelpCategory[] = [
   {
     id: "fun",
     label: "Fun",
-    blurb: "Games and light server extras: a global and server economy, plane and airline trading cards, counting channels, giveaways, quizzes and live trivia, minigames, birthdays, images, and AI characters.",
+    blurb: "Games and light server extras: counting channels, giveaways, quizzes and live trivia, minigames, birthdays, images, and AI characters.",
     include: [
-      { plugin: "economy" },
       { plugin: "counting" },
       { plugin: "giveaways" },
       { plugin: "quizzes" },
@@ -198,7 +197,7 @@ export const PLUGIN_DISPLAY: Record<string, EditorPluginMeta> = {
   utility: {
     key: "utility",
     name: "Utility",
-    description: "Search, info, clean, voice tools, and more.",
+    description: "Search, info, clean, voice tools, trading cards, and more.",
   },
   infractions: {
     key: "infractions",
@@ -416,12 +415,6 @@ export const PLUGIN_DISPLAY: Record<string, EditorPluginMeta> = {
     description:
       "Quick games that open as an Activity right inside Discord. Wordliner is the daily five-letter word, the same for everyone: six tries, a streak to keep, and a result you can share without spoiling it.",
   },
-  economy: {
-    key: "economy",
-    name: "Economy",
-    description:
-      "A global coin economy plus a customisable per-server currency, earned by chatting and daily claims, plus collectible plane and airline trading cards: buy packs with global coins, browse your hangar, and give cards to other members.",
-  },
   images: {
     key: "images",
     name: "Images",
@@ -518,7 +511,6 @@ const PLUGIN_PRIMARY_CATEGORY: Record<string, string> = {
   suggestions: "feedback",
   tickets: "support",
   applications: "support",
-  economy: "fun",
   counting: "fun",
   giveaways: "fun",
   quizzes: "fun",

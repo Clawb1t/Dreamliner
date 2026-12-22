@@ -7,7 +7,7 @@ import { getLogger } from "../../../core/logger.js";
 import { translatorFor } from "../../../i18n/index.js";
 import { buildGiveawayLeaveCustomId, parseGiveawayClaimCustomId, parseGiveawayEnterCustomId, parseGiveawayLeaveCustomId } from "./customIds.js";
 import { claimWinner } from "./draw.js";
-import { enterGiveaway, leaveGiveaway } from "./entries.js";
+import { enterGiveaway } from "./entries.js";
 import { refreshGiveawayMessage } from "./lifecycle.js";
 import { GIVEAWAY_EMOJI } from "./message.js";
 import { progressBar } from "./messageProgress.js";
@@ -170,15 +170,10 @@ export async function handleGiveawayLeaveButton(interaction: ButtonInteraction):
     return true;
   }
 
-  const refunded = await leaveGiveaway(giveaway, interaction.user.id);
+  await store.removeEntry(giveaway.id, interaction.user.id);
   await reply(
     t("giveaways.leftTitle", "You left the giveaway"),
-    [
-      t("giveaways.leftBody2", "You're no longer entered to win **{prize}**. Press Enter on the giveaway to rejoin.", { prize: giveaway.prize }),
-      refunded > 0 ? t("giveaways.leftRefund", "Your entry cost was refunded.") : "",
-    ]
-      .filter(Boolean)
-      .join("\n"),
+    t("giveaways.leftBody2", "You're no longer entered to win **{prize}**. Press Enter on the giveaway to rejoin.", { prize: giveaway.prize }),
     "warning",
   );
   scheduleEntryCountRefresh(interaction.guild, giveaway.id);
@@ -303,7 +298,7 @@ export async function handleGiveawayReaction(_client: Client, reaction: MessageR
         return;
       }
     } else {
-      await leaveGiveaway(giveaway, user.id);
+      await store.removeEntry(giveaway.id, user.id);
     }
     scheduleEntryCountRefresh(message.guild, giveaway.id);
   } catch (error) {

@@ -236,39 +236,18 @@ export function globalBoardBuilder(client: Client, board: GlobalBoardId): BoardB
       };
     }
 
-    let candidates: Candidate[] = [];
-    let shareBase = 0;
-    let total = 0;
-    let ranked = 0;
-    if (board === "voice") {
-      const [top, totals] = await Promise.all([getTopGlobalVoiceUsers(CANDIDATE_ROWS), getGlobalVoiceTotals()]);
-      candidates = top.map((row) => ({ userId: row.userId, count: row.minutes, seconds: row.seconds }));
-      const gone = hiddenShare(candidates, hidden);
-      shareBase = total = Math.max(0, totals.minutes - gone.sum);
-      ranked = Math.max(0, totals.users - gone.count);
-    } else if (board === "streaks") {
-      const { topLiveGlobalDailyStreaks } = await import("../plugins/economy/functions/money.js");
-      candidates = topLiveGlobalDailyStreaks(100).map((row) => ({ userId: row.userId, count: row.streak }));
-      const visible = candidates.filter((row) => !hidden.has(row.userId));
-      // Streaks don't add up to a meaningful whole: each row's ring is against the leader's.
-      shareBase = total = visible[0]?.count ?? 0;
-      ranked = visible.length;
-    } else {
-      const { leaderboard, globalFleetTotals } = await import("../plugins/economy/hangar/leaderboards.js");
-      candidates = leaderboard("fleet_value", { limit: CANDIDATE_ROWS }).map((row) => ({ userId: row.userId, count: row.value }));
-      const totals = globalFleetTotals();
-      const gone = hiddenShare(candidates, hidden);
-      shareBase = total = Math.max(0, totals.total - gone.sum);
-      ranked = Math.max(0, totals.players - gone.count);
-    }
+    const [top, totals] = await Promise.all([getTopGlobalVoiceUsers(CANDIDATE_ROWS), getGlobalVoiceTotals()]);
+    const candidates = top.map((row) => ({ userId: row.userId, count: row.minutes, seconds: row.seconds }));
+    const gone = hiddenShare(candidates, hidden);
+    const total = Math.max(0, totals.minutes - gone.sum);
     return {
       candidates,
       render: async (picked) => ({
         scope: "global" as const,
         board,
         total,
-        ranked,
-        leaders: await renderRows(client, picked, shareBase),
+        ranked: Math.max(0, totals.users - gone.count),
+        leaders: await renderRows(client, picked, total),
       }),
     };
   });
@@ -318,70 +297,22 @@ export function guildBoardBuilder(guild: Guild, board: GuildBoardId): BoardBuild
         }),
       };
     }
-    if (board === "voice") {
-      const [top, totalVoiceMinutes, activeVoiceMembers] = await Promise.all([
-        getTopVoiceUsers(guild.id, 0, CANDIDATE_ROWS),
-        getGuildTotalVoiceMinutes(guild.id),
-        getActiveVoiceUserCount(guild.id),
-      ]);
-      return {
-        candidates: top.map((row) => ({ userId: row.userId, count: row.minutes, seconds: row.seconds })),
-        render: async (picked, mode) => ({
-          ...common,
-          title: "Top voice members",
-          subtitle: "All-time voice leaderboard",
-          windowLabel: "All time",
-          totalVoiceMinutes,
-          activeVoiceMembers,
-          leaders: await rows(picked, mode, totalVoiceMinutes),
-        }),
-      };
-    }
-
-    // Streaks and Fleet Value belong to the economy plugin: with it off the board is unavailable.
-    const { pluginEnabled } = await import("../core/pluginCommand.js");
-    const available = pluginEnabled(guildConfig, "economy");
-    let candidates: Candidate[] = [];
-    let shareBase = 0;
-    let total = 0;
-    let ranked = 0;
-    let pilotRanks: Map<string, { key: string; label: string; color: string }> | null = null;
-    if (available && board === "streaks") {
-      const { topLiveServerDailyStreaks } = await import("../plugins/economy/functions/money.js");
-      const { rows: top, live } = topLiveServerDailyStreaks(guild.id, 100);
-      candidates = top.map((row) => ({ userId: row.userId, count: row.streak }));
-      shareBase = total = top[0]?.streak ?? 0;
-      ranked = live;
-    } else if (available && board === "fleet") {
-      const { hangarMembersOf } = await import("../plugins/economy/hangar/guildMembers.js");
-      const { leaderboard, globalFleetTotals } = await import("../plugins/economy/hangar/leaderboards.js");
-      const { pilotRankView } = await import("../plugins/economy/hangar/score.js");
-      const memberIds = await hangarMembersOf(guild);
-      const top = leaderboard("fleet_value", { limit: CANDIDATE_ROWS, memberIds });
-      const totals = globalFleetTotals(memberIds);
-      candidates = top.map((row) => ({ userId: row.userId, count: row.value }));
-      shareBase = total = totals.total;
-      ranked = totals.players;
-      pilotRanks = new Map(
-        top.map((row) => {
-          const rank = pilotRankView(row.value);
-          return [row.userId, { key: rank.key, label: rank.label, color: rank.color }];
-        }),
-      );
-    }
+    const [top, totalVoiceMinutes, activeVoiceMembers] = await Promise.all([
+      getTopVoiceUsers(guild.id, 0, CANDIDATE_ROWS),
+      getGuildTotalVoiceMinutes(guild.id),
+      getActiveVoiceUserCount(guild.id),
+    ]);
     return {
-      candidates,
-      render: async (picked, mode) => {
-        const people = await rows(picked, mode, shareBase);
-        return {
-          ...common,
-          board,
-          available,
-          total,
-          ranked,
-          leaders: pilotRanks ? people.map((row) => ({ ...row, pilotRank: pilotRanks.get(row.id) ?? null })) : people,
-        };
-      },
+      candidates: top.map((row) => ({ userId: row.userId, count: row.minutes, seconds: row.seconds })),
+      render: async (picked, mode) => ({
+        ...common,
+        title: "Top voice members",
+        subtitle: "All-time voice leaderboard",
+        windowLabel: "All time",
+        totalVoiceMinutes,
+        activeVoiceMembers,
+        leaders: await rows(picked, mode, totalVoiceMinutes),
+      }),
     };
   });
 }

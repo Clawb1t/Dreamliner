@@ -100,11 +100,10 @@ export async function exportUserPersonalData(userId: string): Promise<UserDataEx
         await db.select().from(storeEntitlements).where(eq(storeEntitlements.userId, userId)).all(),
       ),
     },
-    plane_hangar: {
-      label: "Plane cards Hangar",
-      description:
-        "Your plane card copies and their history, Parts and card coin movements, pack openings, flights, trades, market listings, sets and Pilot Rank state.",
-      rows: serializable([(await import("../plugins/economy/hangar/erase.js")).exportUserHangarData(userId)]),
+    trading_cards: {
+      label: "Trading cards",
+      description: "The cards you've collected, when you last claimed one, and your open trade offers.",
+      rows: serializable([(await import("../plugins/utility/functions/cards/store.js")).exportUserCards(userId)]),
     },
     wrapped: {
       label: "Dreamliner Wrapped",

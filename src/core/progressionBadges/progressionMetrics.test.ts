@@ -52,6 +52,8 @@ async function value(metricId: string, userId: string): Promise<number> {
   return (await metric.values(client, [userId])).get(userId) ?? 0;
 }
 
+const giveCard = (userId: string, cardId: number) => run("INSERT INTO trading_card_copies (user_id, card_id, obtained_at) VALUES (?, ?, ?)", userId, cardId, NOW);
+
 describe("streak and date helpers", () => {
   it("finds the longest run of consecutive days", () => {
     assert.equal(metrics.longestDailyRun([]), 0);
@@ -148,26 +150,11 @@ describe("stat values", () => {
     assert.equal(badges.badgeProgress({ metric: "wrapped_latest", tiers } as never, 2026, 1), null);
   });
 
-  it("Hangar trades count both sides of accepted trades only", async () => {
-    for (const [from, to, status] of [
-      [A, B, "accepted"],
-      [B, A, "accepted"],
-      [A, C, "declined"],
-    ]) {
-      run(
-        "INSERT INTO plane_card_trades (from_user_id, to_user_id, status, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
-        from,
-        to,
-        status,
-        NOW,
-        NOW,
-      );
-    }
-    run("INSERT INTO plane_card_pack_openings (user_id, guild_id, cost, created_at) VALUES (?, 'g1', 10, ?)", A, NOW);
-    assert.equal(await value("trades_completed", A), 2);
-    assert.equal(await value("trades_completed", C), 0);
-    assert.equal(await value("packs_opened", A), 1);
-    assert.deepEqual(await metrics.getMetric("trades_completed")!.countAtLeast!(client, [1, 2]), [2, 2]);
+  it("trading cards count different cards, not copies", async () => {
+    for (const [userId, card] of [[A, 1], [A, 2], [A, 2], [B, 1], [B, 2]] as const) giveCard(userId, card);
+    assert.equal(await value("plane_cards", A), 2);
+    assert.equal(await value("plane_cards", C), 0);
+    assert.deepEqual(await metrics.getMetric("plane_cards")!.countAtLeast!(client, [1, 2]), [2, 2]);
   });
 
   it("quizzes: completed, perfect scores and live trivia wins (ties share the win)", async () => {
@@ -313,16 +300,10 @@ describe("stat values", () => {
   });
 
   it("batches several users in one lookup and caches briefly", async () => {
-    const metric = metrics.getMetric("trades_completed")!;
+    const metric = metrics.getMetric("plane_cards")!;
     const values = await metrics.cachedMetricValues(metric, client, [A, B, C]);
     assert.deepEqual([values.get(A), values.get(B), values.get(C)], [2, 2, 0]);
-    run(
-      "INSERT INTO plane_card_trades (from_user_id, to_user_id, status, created_at, expires_at) VALUES (?, ?, 'accepted', ?, ?)",
-      C,
-      B,
-      NOW,
-      NOW,
-    );
+    giveCard(C, 1);
     assert.equal((await metrics.cachedMetricValues(metric, client, [C])).get(C), 0, "served from the cache");
     metrics.clearMetricValueCache();
     assert.equal((await metrics.cachedMetricValues(metric, client, [C])).get(C), 1);
@@ -343,7 +324,7 @@ describe("generated art, unlock dates and rarity", () => {
       {
         key: "trader",
         name: "Trader",
-        metric: "trades_completed",
+        metric: "plane_cards",
         tiers: [{ threshold: 3 }, { threshold: 1 }],
       },
       "admin",
@@ -360,7 +341,7 @@ describe("generated art, unlock dates and rarity", () => {
 
     await store.updateStoredBadge(id, {
       name: "Trader",
-      metric: "trades_completed",
+      metric: "plane_cards",
       tiers: [...created.tiers.map((tier) => ({ threshold: tier.threshold, keepImageFrom: tier.id })), { threshold: 10 }],
     });
     const edited = (await store.listStoredBadges()).find((badge) => badge.key === "trader")!;
@@ -368,38 +349,26 @@ describe("generated art, unlock dates and rarity", () => {
     assert.notEqual(edited.tiers[0]!.imageVersion, created.tiers[0]!.imageVersion, "generated art follows the new tier count");
     const admin = await badges.listAdminBadges(client);
     assert.ok(admin.badges.find((badge) => badge.key === "trader")!.tiers.every((tier) => tier.generatedArt));
-    const listed = admin.metrics.find((metric) => metric.id === "trades_completed")!;
+    const listed = admin.metrics.find((metric) => metric.id === "plane_cards")!;
     assert.ok(listed.suggestedTiers.length > 0 && listed.levelUp);
   });
 
   it("tiers held at first sight have no date; tiers reached later do", async () => {
     clearUnlockCache();
     metrics.clearMetricValueCache();
-    // A has 2 trades (tier 1 of 1/3/10): first sight, so no date.
+    // A has 2 cards (tier 1 of 1/3/10): first sight, so no date.
     let [badge] = (await badges.getProgressionBadges(client, A)).filter((entry) => entry.id === "trader");
     assert.equal(badge?.tier, 1);
     assert.equal(badge?.since, null);
-    assert.equal(badge?.progress?.unitOne, "trade");
+    assert.equal(badge?.progress?.unitOne, "card");
 
-    run(
-      "INSERT INTO plane_card_trades (from_user_id, to_user_id, status, created_at, expires_at) VALUES (?, ?, 'accepted', ?, ?)",
-      A,
-      C,
-      NOW,
-      NOW,
-    );
+    giveCard(A, 3);
     metrics.clearMetricValueCache();
     [badge] = (await badges.getProgressionBadges(client, A)).filter((entry) => entry.id === "trader");
-    assert.equal(badge?.tier, 2, "3 trades reaches tier 2");
+    assert.equal(badge?.tier, 2, "3 cards reaches tier 2");
     assert.ok(badge?.since, "a tier reached after first sight carries its date");
     for (let i = 0; i < 7; i++) {
-      run(
-        "INSERT INTO plane_card_trades (from_user_id, to_user_id, status, created_at, expires_at) VALUES (?, ?, 'accepted', ?, ?)",
-        A,
-        C,
-        NOW,
-        NOW,
-      );
+      giveCard(A, 10 + i);
     }
     metrics.clearMetricValueCache();
     clearUnlockCache(); // dates survive a cold cache: they're read back from the table
@@ -416,7 +385,7 @@ describe("generated art, unlock dates and rarity", () => {
     run("INSERT INTO user_message_counts (user_id, count) VALUES (?, 5), (?, 5), (?, 5), (?, 5)", A, B, C, "100000000000000004");
     const catalog = await badges.listPublicBadgeCatalog(client);
     const trader = catalog.find((entry) => entry.key === "trader")!;
-    assert.equal(trader.metric?.levelUp, metrics.getMetric("trades_completed")!.levelUp);
+    assert.equal(trader.metric?.levelUp, metrics.getMetric("plane_cards")!.levelUp);
     // Tier 1 (1 trade): A, B, C of 4 tracked users.
     assert.equal(trader.tiers[0]!.reachedPct, 75);
     assert.ok(catalog.some((entry) => entry.key === "dreamliner_one"));

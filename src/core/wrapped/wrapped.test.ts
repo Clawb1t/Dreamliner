@@ -261,7 +261,7 @@ describe("buildWrapped", () => {
     assert.equal(w.music?.topArtist?.name, "Band");
     assert.deepEqual(w.commands?.top, [{ name: "rank", uses: 2 }]);
     assert.equal(w.voice, null);
-    assert.equal(w.hangar, null);
+    assert.equal(w.cards, null);
     assert.equal(w.community, null);
     assert.equal(w.extras.words.length, 3);
     assert.equal(w.extras.rhythm?.averagePerActiveDay, 25);

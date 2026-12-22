@@ -32,9 +32,8 @@ export const PROTECTED_SURFACES: ProtectedSurface[] = [
   { name: "/profile card", file: "plugins/stats/functions/profileCard.ts", kind: "gated" },
   { name: "/stats user (All servers line)", file: "plugins/stats/functions/ui/buildPayload.ts", kind: "gated" },
   { name: "/info user (Messages global)", file: "plugins/utility/functions/info.ts", kind: "gated" },
-  { name: "/balance currency:Global", file: "plugins/economy/commands.ts", kind: "gated" },
-  { name: "/planes hangar, rank, sets, leaderboard", file: "plugins/economy/hangar/discord/commands.ts", kind: "gated" },
-  { name: "Profile page (identity, stats, activity, hours, servers, cards, JSON API)", file: "bridge/userPublicProfile.ts", kind: "gated" },
+  { name: "/cards collection and trade", file: "plugins/utility/commands/cards.ts", kind: "gated" },
+  { name: "Profile page (identity, stats, activity, hours, servers, JSON API)", file: "bridge/userPublicProfile.ts", kind: "gated" },
   { name: "As seen in these servers", file: "bridge/userActivity.ts", kind: "gated" },
   { name: "Global stats page, dashboard member stats", file: "bridge/webStats.ts", kind: "gated" },
   { name: "Public leaderboards (global and per-server boards) and stats-page top lists", file: "bridge/leaderboards.ts", kind: "gated" },
@@ -43,8 +42,6 @@ export const PROTECTED_SURFACES: ProtectedSurface[] = [
   { name: "/stats leaderboard images", file: "plugins/stats/functions/leaderboard.ts", kind: "leaderboard" },
   { name: "/stats top messagers lists", file: "plugins/stats/functions/ui/buildPayload.ts", kind: "leaderboard" },
   { name: "/rewards top", file: "plugins/activity_rewards/commands.ts", kind: "leaderboard" },
-  { name: "/planes leaderboard", file: "plugins/economy/hangar/discord/commands.ts", kind: "leaderboard" },
-  { name: "Hangar leaderboards (dashboard)", file: "bridge/webHangar.ts", kind: "leaderboard" },
   { name: "/locate", file: "plugins/locate_user/commands/locate.ts", kind: "same-server" },
   { name: "/seen", file: "plugins/locate_user/functions/lastSeen.ts", kind: "same-server" },
   { name: "Member 360", file: "bridge/webMemberHub.ts", kind: "same-server" },
@@ -52,16 +49,15 @@ export const PROTECTED_SURFACES: ProtectedSurface[] = [
   { name: "Account stats (User Settings)", file: "bridge/userStats.ts", kind: "own" },
   { name: "Data export", file: "bridge/userDataExport.ts", kind: "own" },
   { name: "Dreamliner Wrapped (website, the signed-in user's own recap)", file: "core/wrapped/aggregate.ts", kind: "own" },
-  { name: "Dashboard economy member lookup (server staff)", file: "bridge/webEconomy.ts", kind: "gated" },
   { name: "Global Watchdog", file: "bridge/watchdogScoring.ts", kind: "platform" },
 ];
 
 /** Tables holding one user's activity summed across every server. */
-export const GLOBAL_ACTIVITY_TABLES = ["userMessageCounts", "userHourlyActivity", "economyGlobalAccounts"] as const;
+export const GLOBAL_ACTIVITY_TABLES = ["userMessageCounts", "userHourlyActivity"] as const;
 
 /**
  * Files allowed to import those tables without being a listed surface: the gate itself, writers
- * (tracking), the economy/Hangar internals that maintain balances, erase/export, and benchmarks.
+ * (tracking), erase/export, and benchmarks.
  */
 export const GLOBAL_TABLE_INTERNALS = [
   "core/privacy/crossServer.ts",
@@ -69,8 +65,6 @@ export const GLOBAL_TABLE_INTERNALS = [
   "plugins/utility/functions/messageCounts.ts",
   "plugins/stats/functions/daily.ts",
   "plugins/stats/functions/globalQueries.ts",
-  "plugins/economy/functions/money.ts",
-  "plugins/economy/hangar/ledger.ts",
   "bridge/userProfiles.ts",
 ];
 

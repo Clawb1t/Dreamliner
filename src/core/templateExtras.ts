@@ -1,6 +1,6 @@
 import type { GuildMember } from "discord.js";
 
-export const DYNAMIC_EXTRA_KEYS = ["economy_balance", "message_count", "suggestion_count"] as const;
+export const DYNAMIC_EXTRA_KEYS = ["message_count", "suggestion_count"] as const;
 export type DynamicExtraKey = (typeof DYNAMIC_EXTRA_KEYS)[number];
 
 /**
@@ -30,12 +30,7 @@ export async function buildDynamicExtras(
   const out: Record<string, string> = {};
   for (const key of keys) {
     try {
-      if (key === "economy_balance") {
-        const { isEconomyEnabledFor } = await import("./guildHelpers.js");
-        if (!(await isEconomyEnabledFor(member.guild.id))) continue;
-        const { getServerBalance } = await import("../plugins/economy/functions/money.js");
-        out.economy_balance = String(getServerBalance(member.guild.id, member.id));
-      } else if (key === "message_count") {
+      if (key === "message_count") {
         const { getGuildMessageCount } = await import("../plugins/utility/functions/messageCounts.js");
         out.message_count = String(await getGuildMessageCount(member.guild.id, member.id));
       } else if (key === "suggestion_count") {

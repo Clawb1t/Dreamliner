@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-21T12:03:36.426Z",
+  "generatedAt": "2026-12-22T03:36:08.799Z",
   "templatePath": "config/default.server.yaml",
   "schemaPath": "schema/guild-config.schema.json",
   "categories": [
@@ -267,7 +267,7 @@
         {
           "key": "utility",
           "name": "Utility",
-          "description": "Search, info, clean, voice tools, and more."
+          "description": "Search, info, clean, voice tools, trading cards, and more."
         },
         {
           "key": "stats",
@@ -301,13 +301,8 @@
     {
       "id": "fun",
       "label": "Fun",
-      "description": "Games and light server extras: a global and server economy, plane and airline trading cards, counting channels, giveaways, quizzes and live trivia, minigames, birthdays, images, and AI characters.",
+      "description": "Games and light server extras: counting channels, giveaways, quizzes and live trivia, minigames, birthdays, images, and AI characters.",
       "plugins": [
-        {
-          "key": "economy",
-          "name": "Economy",
-          "description": "A global coin economy plus a customisable per-server currency, earned by chatting and daily claims, plus collectible plane and airline trading cards: buy packs with global coins, browse your hangar, and give cards to other members."
-        },
         {
           "key": "counting",
           "name": "Counting",
@@ -626,7 +621,7 @@
     {
       "key": "utility",
       "name": "Utility",
-      "description": "Search, info, clean, voice tools, and more.",
+      "description": "Search, info, clean, voice tools, trading cards, and more.",
       "category": "Utilities",
       "categoryId": "tools"
     },
@@ -657,13 +652,6 @@
       "description": "Community suggestions with staff review, voting, and statuses.",
       "category": "Feedback",
       "categoryId": "feedback"
-    },
-    {
-      "key": "economy",
-      "name": "Economy",
-      "description": "A global coin economy plus a customisable per-server currency, earned by chatting and daily claims, plus collectible plane and airline trading cards: buy packs with global coins, browse your hangar, and give cards to other members.",
-      "category": "Fun",
-      "categoryId": "fun"
     },
     {
       "key": "counting",

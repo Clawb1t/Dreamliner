@@ -261,23 +261,6 @@ export const TEMPLATES: Template[] = [
     ),
   },
   {
-    id: "coin_role",
-    name: "Coin-gated role",
-    description: "Charges server coins, then gives a role. Stops if they can't afford it.",
-    icon: "coin",
-    category: "Economy",
-    commandName: "buyrole",
-    program: program(
-      "Buy a role with server coins",
-      [
-        { id: "step1", type: "economy_charge", config: { amount: 500, failMessage: "You need {amount} to buy this role." } },
-        { id: "step2", type: "add_role", config: { role: "", target: "{user.id}" } },
-        { id: "step3", type: "reply", config: { ephemeral: "yes", message: text("Done! Your balance is now {step1.formatted}.") } },
-      ],
-      { ephemeral: true, cooldowns: { user: 10, channel: 0, global: 0 } },
-    ),
-  },
-  {
     id: "vote_buttons",
     name: "Quick vote with buttons",
     description: "Posts a question with Yes and No buttons; each press replies privately.",

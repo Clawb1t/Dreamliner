@@ -11,7 +11,6 @@ import { zQuizzesConfig } from "../config/schemas/quizzes.js";
 import { zMinigamesConfig } from "../config/schemas/minigames.js";
 import { zScamProtectConfig } from "../config/schemas/scamProtect.js";
 import { zPassportConfig } from "../config/schemas/passport.js";
-import { zEconomyConfig } from "../config/schemas/economy.js";
 import { zMusicConfig } from "../config/schemas/music.js";
 import { zUtilityConfig } from "../config/schemas/utility.js";
 import { zImpersonationConfig } from "../config/schemas/impersonation.js";
@@ -68,7 +67,6 @@ export const pluginConfigSchemas: Record<string, ZodType> = {
   incident_response: zIncidentResponseConfig,
   scam_protect: zScamProtectConfig,
   passport: zPassportConfig,
-  economy: zEconomyConfig,
   persist: zPersistConfig,
   slowmode: zSlowmodeConfig,
   name_history: zNameHistoryConfig,

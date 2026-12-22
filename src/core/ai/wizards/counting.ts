@@ -13,7 +13,6 @@ import {
   int,
   keepIds,
   nullable,
-  num,
   obj,
   oneOf,
   progressInstruction,
@@ -41,7 +40,6 @@ export function countingConfigSchema(): Record<string, unknown> {
     reset_on_mistake: nullable(bool()),
     reset_to: nullable(oneOf(COUNTING_RESET_TARGETS)),
     milestone_every: nullable(int()),
-    economy_milestone_bonus: nullable(num()),
     announce_milestones: nullable(bool()),
     pin_milestones: nullable(bool()),
     announce_new_record: nullable(bool()),
@@ -79,8 +77,6 @@ export function validateCountingConfig(config: Record<string, unknown>, ctx: AiW
   config.step = clampInt(config.step, 1, 1000);
   config.cooldown_seconds = clampInt(config.cooldown_seconds, 0, 3600);
   config.milestone_every = clampInt(config.milestone_every, 0, 1_000_000);
-  const bonus = config.economy_milestone_bonus;
-  config.economy_milestone_bonus = typeof bonus === "number" && Number.isFinite(bonus) ? Math.max(0, bonus) : null;
   // "Back to the last milestone" needs milestones; with them explicitly off, reset to zero instead.
   if (config.reset_to === "last_milestone" && config.milestone_every === 0) config.reset_to = "zero";
   for (const key of ["success_reaction", "failure_reaction", "milestone_reaction"] as const) {
@@ -138,7 +134,7 @@ export const countingWizard: AiWizardDefinition = {
     "{number}, {expected}, {restart}, {highest}).\n" +
     "- Milestones and records: milestone_every (celebrate every Nth count, 0 = off), " +
     "announce_milestones and milestone_message (placeholders {user}, {number}, {highest}), " +
-    "pin_milestones, economy_milestone_bonus (server currency awarded on a milestone, 0 = off), " +
+    "pin_milestones, " +
     "announce_new_record and record_message (placeholders {user}, {number}, {highest}).\n" +
     "- Reactions: success_reaction (on a correct count), failure_reaction (on a mistake), " +
     "milestone_reaction (extra one on a milestone). Each is a unicode emoji, a server emoji name from " +

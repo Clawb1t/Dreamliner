@@ -40,7 +40,7 @@ export type GiftCardInput = { days: number | null; preview: boolean; state: Gift
 let fontsReady = false;
 let family: "Gift" | "sans-serif" = "sans-serif";
 
-/** The same Plus Jakarta Sans faces the Hangar cards use. */
+/** The same Plus Jakarta Sans faces the other cards use. */
 function ensureFonts(): void {
   if (fontsReady) return;
   fontsReady = true;

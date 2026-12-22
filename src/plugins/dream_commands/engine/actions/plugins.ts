@@ -1,7 +1,6 @@
 /**
  * Dreamliner plugin steps. Each goes through the plugin's own functions and rules (enabled check,
- * blocks, cooldowns, limits). Economy steps only ever READ or SPEND server coins: custom commands
- * never create currency (no credit/mint step exists, see anti-mint test).
+ * blocks, cooldowns, limits).
  */
 import type { ActionDef } from "../action.js";
 import { bool, channelTargetField, num, str, userTargetField } from "../action.js";
@@ -244,70 +243,6 @@ export const pluginActions: ActionDef[] = [
       const messages = await getUserMessageCount(ctx.guild.id, member.id);
       const rank = await getUserMessageRank(ctx.guild.id, member.id, messages);
       return { outputs: { messages, rank } };
-    },
-  },
-  {
-    type: "economy_balance",
-    category: "plugins",
-    label: "Get coin balance",
-    description: "Someone's balance of this server's currency.",
-    icon: "coin",
-    plugin: "economy",
-    pluginLabel: "Economy",
-    fields: [userTargetField()],
-    outputs: [
-      { key: "balance", label: "Balance (number)" },
-      { key: "formatted", label: "Balance with currency" },
-    ],
-    defaults: { target: "{user.id}" },
-    summary: "Get the coin balance of {target}",
-    run: async (ctx, config) => {
-      const { loadEconomyConfig } = await import("../../../economy/functions/config.js");
-      const economy = await loadEconomyConfig(ctx.guild.id);
-      if (!economy) throw new StepError("The Economy plugin is turned off in this server.", "plugin_off");
-      const member = await resolveMember(ctx, config.target);
-      const { getServerBalance } = await import("../../../economy/functions/money.js");
-      const { formatServer } = await import("../../../economy/functions/format.js");
-      const balance = getServerBalance(ctx.guild.id, member.id);
-      return { outputs: { balance, formatted: formatServer(balance, economy.server) } };
-    },
-  },
-  {
-    type: "economy_charge",
-    category: "plugins",
-    label: "Charge coins",
-    description: "Take server coins from the person who ran it. If they can't afford it, the command stops here. Coins are spent, never created.",
-    icon: "coin",
-    plugin: "economy",
-    pluginLabel: "Economy",
-    fields: [
-      { key: "amount", label: "Coins", kind: "number", min: 0.01, max: 1_000_000, required: true },
-      { key: "failMessage", label: "Message if they can't afford it", kind: "text", maxLength: 300, variables: true },
-    ],
-    outputs: [
-      { key: "balance", label: "Balance after" },
-      { key: "formatted", label: "Balance after, with currency" },
-    ],
-    defaults: { amount: 100, failMessage: "You need {amount} coins for this." },
-    summary: "Charge {amount} coins",
-    run: async (ctx, config) => {
-      const { loadEconomyConfig } = await import("../../../economy/functions/config.js");
-      const economy = await loadEconomyConfig(ctx.guild.id);
-      if (!economy) throw new StepError("The Economy plugin is turned off in this server.", "plugin_off");
-      const amount = Math.round(Math.min(1_000_000, Math.max(0.01, num(config, "amount", 1))) * 100) / 100;
-      const { spendServer, InsufficientFundsError } = await import("../../../economy/functions/money.js");
-      const { formatServer } = await import("../../../economy/functions/format.js");
-      try {
-        const balance = spendServer(ctx.guild.id, ctx.runner.id, amount);
-        return { outputs: { balance, formatted: formatServer(balance, economy.server) } };
-      } catch (error) {
-        if (error instanceof InsufficientFundsError) {
-          ctx.vars.values.set("amount", formatServer(amount, economy.server));
-          const text = interpolate(str(config, "failMessage") || "You can't afford this.", ctx.vars, { mode: "message", rng: ctx.rng });
-          throw new StepError(text.slice(0, 300) || "You can't afford this.", "insufficient_funds");
-        }
-        throw error;
-      }
     },
   },
   {

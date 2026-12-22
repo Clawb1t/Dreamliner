@@ -4,7 +4,7 @@
  * privately. Anyone pressing that button on someone else's /profile gets their OWN controls, never
  * the card owner's. The allow list is managed on the website (linked from here).
  *
- * Ghost Mode only changes what other people see. Stats, XP, streaks, voice time and coins keep
+ * Ghost Mode only changes what other people see. Stats, XP, streaks and voice time keep
  * being tracked as normal.
  */
 import {

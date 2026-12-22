@@ -1,22 +1,9 @@
-import { loadEconomyConfig } from "../../economy/functions/config.js";
 import { createSeed, poolHash, verifyDraw, type WeightedEntrant } from "./fairness.js";
 import * as store from "./store.js";
 import type { Giveaway, GiveawayDraw, WinnerStatus } from "./store.js";
 
 export { weightedPick } from "./fairness.js";
 export type { WeightedEntrant } from "./fairness.js";
-
-/** Credits the giveaway's win bonus, only while Economy is enabled. Never throws. */
-async function payWinBonus(giveaway: Giveaway, userId: string): Promise<void> {
-  if (giveaway.winBonus <= 0) return;
-  try {
-    if (!(await loadEconomyConfig(giveaway.guildId))) return;
-    const { creditServer } = await import("../../economy/functions/money.js");
-    creditServer(giveaway.guildId, userId, giveaway.winBonus);
-  } catch {
-    // Economy unavailable or errored: never block a draw or claim on it.
-  }
-}
 
 async function loadPool(giveawayId: number): Promise<WeightedEntrant[]> {
   return (await store.listEntries(giveawayId)).map((e) => ({ userId: e.userId, weight: e.weight }));
@@ -55,10 +42,6 @@ export async function drawWinners(giveaway: Giveaway, actorId: string | null = n
     return { winnerIds: raced?.pickedUserIds ?? [], draw: raced, alreadyDrawn: true };
   }
 
-  // No claim window means no claim step, so the bonus is paid on the draw itself.
-  if (giveaway.claimWindowMinutes <= 0) {
-    for (const userId of picks) await payWinBonus(giveaway, userId);
-  }
   return { winnerIds: picks, draw: recorded.draw, alreadyDrawn: false };
 }
 
@@ -108,10 +91,6 @@ export async function rerollWinners(
     },
     { selectedAt: now, replaces },
   );
-
-  if (giveaway.claimWindowMinutes <= 0) {
-    for (const userId of picks) await payWinBonus(giveaway, userId);
-  }
   return { oldWinnerIds, newWinnerIds: picks, draw: recorded?.draw ?? null };
 }
 
@@ -135,7 +114,6 @@ export async function claimWinner(giveaway: Giveaway, userId: string): Promise<C
   if (deadline && Date.now() > deadline.getTime()) return { ok: false, reason: "expired" };
   if (!(await store.claimWinnerRow(winner.id, new Date()))) return { ok: false, reason: "already_claimed" };
 
-  await payWinBonus(giveaway, userId);
   await store.addEvent(giveaway.id, "claimed", userId).catch(() => null);
   return { ok: true };
 }
