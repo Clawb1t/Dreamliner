@@ -20,7 +20,7 @@ import {
   type ReplyStyle,
 } from "../plugins/characters/constants.js";
 import { characterAvatarUrl } from "../plugins/characters/functions/avatar.js";
-import { guildHasOne, refundReply, takeReply, usageToday } from "../plugins/characters/functions/limits.js";
+import { characterLimit, guildHasOne, refundReply, takeReply, usageToday } from "../plugins/characters/functions/limits.js";
 import { renderExampleDialogue } from "../plugins/characters/functions/prompt.js";
 import { charactersConfigOf, generateCharacterReply, postAsCharacter } from "../plugins/characters/functions/respond.js";
 import { canEditRole, canManageRoles, deleteCharacterRole, ensureCharacterRole } from "../plugins/characters/functions/roles.js";
@@ -149,7 +149,7 @@ export async function getCharactersOverview(guild: Guild) {
   const total = list.length;
   const limit = usageToday(guild.id, oneActive);
   if (total > limit.characterLimit) {
-    notes.push(`This server has ${total} characters but its plan allows ${limit.characterLimit}. Existing ones keep working; delete some to add new ones.`);
+    notes.push(`This server has ${total} characters and its plan allows ${limit.characterLimit} on at once. The rest stay saved but switched off.`);
   }
   return {
     ok: true as const,
@@ -461,6 +461,19 @@ export async function updateWebCharacter(guild: Guild, id: number, body: Record<
   }
   // A character that needs changes stays off until it passes review.
   if ((patch.reviewStatus ?? existing.reviewStatus) === "rejected") patch.enabled = false;
+  // Characters past the free limit are switched off when Premium ends (core/premiumLapse.ts).
+  if (patch.enabled && !existing.enabled) {
+    const oneActive = await guildHasOne(guild.id);
+    const max = characterLimit(oneActive);
+    if (listCharacters(guild.id).filter((c) => c.enabled).length >= max) {
+      return fail(
+        409,
+        oneActive
+          ? `This server can have ${max} characters on at once. Turn another one off first.`
+          : `Free servers can have ${max} characters on at once. Turn another one off first, or get Premium for up to 25.`,
+      );
+    }
+  }
 
   const updated = updateCharacter(guild.id, id, patch);
   if (!updated) return fail(404, "That character doesn't exist any more.");

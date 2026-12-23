@@ -332,6 +332,17 @@ export async function countSubscriptions(guildId: string): Promise<number> {
   return Number(row?.count ?? 0);
 }
 
+/** Why one more feed can't be switched on under this plan, or null when it can. Feeds past the free
+ *  limit are paused when Premium ends (core/premiumLapse.ts), and can't just be resumed. */
+export async function resumeLimitError(guildId: string, oneActive: boolean): Promise<string | null> {
+  const live = (await listSubscriptions(guildId)).filter((s) => s.enabled).length;
+  const max = resolveMaxWatchers(oneActive);
+  if (live < max) return null;
+  return oneActive
+    ? `This server can run ${max} feeds at once. Pause another one first.`
+    : `Free servers can run ${max} feeds at once. Pause another one first, or get Premium for up to ${ONE_WATCHERS_LIMIT}.`;
+}
+
 /** Poller only: every enabled subscription on a source, across servers. */
 export async function listEnabledSubscriptionsForSource(sourceId: number): Promise<FeedSubscriptionRow[]> {
   const rows = await getDb()

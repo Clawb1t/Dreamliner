@@ -4,8 +4,7 @@ import { listEnabledDreamCommands, type DreamCommandRow } from "./store.js";
 import { getLogger } from "../../../core/logger.js";
 import { configManager } from "../../../config/manager.js";
 import { pluginEnabled } from "../../../core/pluginCommand.js";
-import { isDreamlinerOneActive } from "../../../bridge/dreamlinerOne.js";
-import { capMap } from "../../../core/mapPrune.js";
+import { hasPremium } from "../../../core/premiumStatus.js";
 import { LIMITS, type CommandOption } from "../engine/types.js";
 import { visibilityBits } from "../engine/permissions.js";
 const log = getLogger("dream_commands");
@@ -17,17 +16,7 @@ const log = getLogger("dream_commands");
  */
 export const OTHER_GUILD_COMMANDS = 0;
 
-const ONE_CACHE_MS = 5 * 60_000;
-const oneCache = new Map<string, { active: boolean; at: number }>();
-
-export async function guildHasOne(guildId: string): Promise<boolean> {
-  const cached = oneCache.get(guildId);
-  if (cached && Date.now() - cached.at < ONE_CACHE_MS) return cached.active;
-  const active = await isDreamlinerOneActive(guildId).catch(() => false);
-  oneCache.set(guildId, { active, at: Date.now() });
-  capMap(oneCache, 5000);
-  return active;
-}
+export { hasPremium as guildHasOne };
 
 /** Commands a server may have: 25 free, 100 with Premium, never more than Discord allows. */
 export function commandCap(oneActive: boolean): number {
@@ -146,7 +135,7 @@ export async function syncGuildDreamSlashCommands(client: Client, guildId: strin
   }
   const enabled = pluginEnabled(await configManager.getEffectiveConfig(guildId), "dream_commands");
   const rows = enabled ? await listEnabledDreamCommands(guildId) : [];
-  const cap = commandCap(await guildHasOne(guildId));
+  const cap = commandCap(await hasPremium(guildId));
   const chosen = selectRegistrable(rows, cap);
   const body: unknown[] = [];
   for (const row of chosen) {

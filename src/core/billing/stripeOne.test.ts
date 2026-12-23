@@ -36,7 +36,8 @@ after(() => {
 });
 
 const DAY = 86_400_000;
-const NOW = Date.UTC(2026, 11, 1);
+// Today, not a fixed date: some checks compare against the real clock and would fail once it passed.
+const NOW = Math.floor(Date.now() / DAY) * DAY;
 const ALICE = "111111111111111111";
 const BOB = "222222222222222222";
 const G1 = "900000000000000001";

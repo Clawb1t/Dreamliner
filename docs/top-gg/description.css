@@ -1,0 +1,28 @@
+.dl.dl, .dl.dl * { box-sizing: border-box; white-space: normal; overflow-wrap: break-word; }
+.dl.dl { background: #0d0d10; color: #b9bac6; border-radius: 18px; padding: clamp(16px, 4%, 36px); font-size: 15px; line-height: 1.6; font-weight: 400; }
+.dl.dl p { margin: 0; font-size: 15px; line-height: 1.6; font-weight: 400; color: #b9bac6; }
+.dl.dl b { color: #fff; font-weight: 650; }
+.dl.dl img { display: block; width: 100%; max-width: 100%; height: auto; margin: 0; border: 0; border-radius: 12px; }
+.dl.dl .dl-h1.dl-h1, .dl.dl .dl-h2.dl-h2, .dl.dl .dl-h3.dl-h3 { border: 0; padding: 0; color: #fff; letter-spacing: -0.02em; text-wrap: balance; }
+.dl.dl .dl-h1.dl-h1 { margin: 28px 0 10px; font-size: 32px; line-height: 1.15; font-weight: 750; }
+.dl.dl .dl-h2.dl-h2 { margin: 0 0 8px; font-size: 25px; line-height: 1.2; font-weight: 700; }
+.dl.dl .dl-h3.dl-h3 { margin: 0 0 4px; font-size: 16px; line-height: 1.35; font-weight: 650; letter-spacing: -0.01em; }
+.dl.dl .dl-eye { margin: 0 0 6px; font-size: 13px; font-weight: 650; color: #8b93ff; }
+.dl.dl .dl-lede { font-size: 16px; max-width: 62ch; }
+.dl.dl .dl-sec { margin-top: 60px; }
+.dl.dl .dl-sec > .dl-lede { margin-bottom: 20px; }
+.dl.dl .dl-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.dl.dl .dl-btn.dl-btn { display: inline-block; padding: 10px 18px; border-radius: 999px; background: #1c1c24; color: #fff !important; font-size: 14px; line-height: 1.4; font-weight: 650; text-decoration: none; transition: background 0.15s ease; }
+.dl.dl .dl-btn.dl-btn:hover { background: #282833; }
+.dl.dl .dl-main.dl-main { background: #5662f5; }
+.dl.dl .dl-main.dl-main:hover { background: #6d78ff; }
+.dl.dl .dl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 22px 28px; margin-top: 22px; }
+.dl.dl .dl-two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.dl.dl .dl-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 16px; align-items: center; }
+.dl.dl .dl-crop { aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; }
+.dl.dl .dl-list { margin-top: 22px; border-top: 1px solid #1f1f27; }
+.dl.dl .dl-line { display: flex; flex-wrap: wrap; gap: 2px 20px; padding: 14px 0; border-bottom: 1px solid #1f1f27; }
+.dl.dl .dl-line > p:first-child { flex: 0 0 150px; }
+.dl.dl .dl-line > p:last-child { flex: 1 1 260px; }
+.dl.dl .dl-link.dl-link { color: #9aa1ff !important; font-weight: 600; text-decoration: none; }
+.dl.dl .dl-link.dl-link:hover { text-decoration: underline; }

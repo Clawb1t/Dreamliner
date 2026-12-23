@@ -31,7 +31,7 @@ import {
 } from "./embed.js";
 import { takeGuildTranslateSlot, translateText } from "./translate.js";
 import { forgetAutoTranslateWebhook, getAutoTranslateWebhook } from "./webhook.js";
-import { isDreamlinerOneActive } from "../../../bridge/dreamlinerOne.js";
+import { hasPremium } from "../../../core/premiumStatus.js";
 import { getLogger } from "../../../core/logger.js";
 import { translatorFor } from "../../../i18n/index.js";
 import { channelInList, channelScopeIds, type ChannelScopeSource } from "../../../core/channelMatch.js";
@@ -64,29 +64,11 @@ async function enabledSettings(guildId: string): Promise<ActiveSettings | null> 
   return { guildConfig, config };
 }
 
-// Premium status is checked on every message of a server with Auto Translate on: the full check is
-// several SELECTs plus, for servers without Premium, a live Discord entitlements fetch. Remember the
-// answer for 5 minutes per guild (bounded, oldest dropped first), as team_control's oneGate does.
-const ONE_TTL_MS = 5 * 60_000;
-const ONE_CACHE_MAX = 500;
-const oneCache = new Map<string, { at: number; active: Promise<boolean> }>();
-
-function isTranslationOneActive(guildId: string): Promise<boolean> {
-  const hit = oneCache.get(guildId);
-  if (hit && Date.now() - hit.at < ONE_TTL_MS) return hit.active;
-  // The promise itself is cached so a burst of messages shares one lookup.
-  const active = isDreamlinerOneActive(guildId).catch(() => false);
-  oneCache.delete(guildId);
-  oneCache.set(guildId, { at: Date.now(), active });
-  while (oneCache.size > ONE_CACHE_MAX) oneCache.delete(oneCache.keys().next().value!);
-  return active;
-}
-
 /** Config for a server where Auto Translate features may run (plugin on, Premium active), or null. */
 async function activeSettings(guildId: string): Promise<ActiveSettings | null> {
   const settings = await enabledSettings(guildId);
   if (!settings) return null;
-  if (!(await isTranslationOneActive(guildId))) return null;
+  if (!(await hasPremium(guildId))) return null;
   return settings;
 }
 

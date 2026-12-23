@@ -314,9 +314,12 @@ export async function createBot(configManager: ConfigManager, shardCount = 1): P
       },
     );
     void import("./bridge/oneEntitlements.js").then(({ startDreamlinerOneEntitlements }) =>
-      startDreamlinerOneEntitlements(c).catch((error) => {
-        log.error("[dreamliner-one] Failed to start entitlement sync.", error);
-      }),
+      startDreamlinerOneEntitlements(c)
+        // Only once Discord's subscriptions are known: servers whose Premium ended lose what it set.
+        .then(async () => (await import("./core/premiumLapse.js")).startPremiumSweep(c))
+        .catch((error) => {
+          log.error("[dreamliner-one] Failed to start entitlement sync.", error);
+        }),
     );
     // Self-heals native AutoMod drift (a rule someone deleted/edited by hand in Discord's
     // own settings) for every guild that opted in, without staff needing to remember to

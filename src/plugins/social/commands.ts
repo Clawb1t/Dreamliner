@@ -5,7 +5,7 @@ import { requirePluginPermission } from "../../core/pluginCommand.js";
 import { baseEmbed, commandHeader, setEmbedAuthor, trimLines } from "../../core/embeds.js";
 import { getGuildSocialDashboardUrl, siteLinkRow } from "../../core/docsUrl.js";
 import { isDreamlinerOneActive } from "../../bridge/dreamlinerOne.js";
-import { getSourcesByIds, getSubscription, listSubscriptions, resolveMaxWatchers, type FeedSourceRow } from "./feeds/store.js";
+import { getSourcesByIds, getSubscription, listSubscriptions, resolveMaxWatchers, resumeLimitError, type FeedSourceRow } from "./feeds/store.js";
 import { setFeedEnabled, testSendFeed } from "./feeds/service.js";
 import { FEED_EMOJIS } from "./feeds/catalog.js";
 import { emojiFor } from "./feeds/render.js";
@@ -164,6 +164,11 @@ export const socialCommands: SlashCommandDefinition[] = [
         return;
       }
       await ctx.interaction.deferReply(ctx.ephemeral ? { flags: MessageFlags.Ephemeral } : {});
+      const blocked = enable ? await resumeLimitError(guildId, await isDreamlinerOneActive(guildId)) : null;
+      if (blocked) {
+        await ctx.interaction.editReply(resultEdit(title, blocked, slashResultOptions(ctx, { tone: "error" })));
+        return;
+      }
       await setFeedEnabled(guildId, id, enable);
       await ctx.interaction.editReply(
         resultEdit(

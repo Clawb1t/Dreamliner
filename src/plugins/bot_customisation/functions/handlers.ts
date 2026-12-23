@@ -6,6 +6,7 @@ import {
   type ButtonInteraction,
   type GuildTextBasedChannel,
 } from "discord.js";
+import { isDreamlinerOneActive } from "../../../bridge/dreamlinerOne.js";
 import { BOT_BRAND_LOG_CHANNEL_ID } from "../constants.js";
 import { configManager } from "../../../config/manager.js";
 import { buildResultEmbed, setEmbedAuthor, baseEmbed, embedField } from "../../../core/embeds.js";
@@ -339,6 +340,23 @@ export async function handleBotAvatarButtonInteraction(
         "bot_customisation.notify.failedGuildGone",
         "Staff approved the {kind}, but Dreamliner is no longer in that server so it could not be applied.",
         { kind: label },
+      ),
+    );
+    return true;
+  }
+
+  // Premium can end while an image waits for review. It's saved, and goes live if Premium returns.
+  if (!(await isDreamlinerOneActive(claimed.guildId))) {
+    await setStoredBrandImage(claimed.guildId, claimed.kind, claimed.avatarPng, interaction.user.id).catch(() => undefined);
+    await finalizeReviewMessage(interaction, claimed, "approved", interaction.user.id);
+    await notifyRequester(
+      interaction,
+      claimed,
+      "approved",
+      t(
+        "bot_customisation.notify.approvedNoPremium",
+        "Staff approved the {kind} for **{guildName}**, but the server's Premium has ended. It's saved for if Premium comes back.",
+        { kind: label, guildName: targetGuild.name },
       ),
     );
     return true;

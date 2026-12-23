@@ -105,6 +105,7 @@ const HIDDEN_TABLES = new Set([
   "voice_clips",
   "guild_one_subscriptions",
   "guild_one_entitlements",
+  "guild_premium_state",
   "one_discount_codes",
   "one_discount_redemptions",
   "guild_ai_usage",

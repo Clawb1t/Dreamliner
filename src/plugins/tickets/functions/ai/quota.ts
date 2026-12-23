@@ -4,8 +4,7 @@ import {
   TICKET_AI_ONE_DAILY_BACKGROUND,
   TICKET_AI_ONE_DAILY_REPLIES,
 } from "../../../../config/schemas/ticketAi.js";
-import { isDreamlinerOneActive } from "../../../../bridge/dreamlinerOne.js";
-import { capMap } from "../../../../core/mapPrune.js";
+import { hasPremium } from "../../../../core/premiumStatus.js";
 import { getUsage, refundUsage, takeUsage, usageDay } from "./store.js";
 
 /**
@@ -14,19 +13,7 @@ import { getUsage, refundUsage, takeUsage, usageDay } from "./store.js";
  * into the replies members see.
  */
 
-const ONE_CACHE_MS = 5 * 60_000;
-/** Checking One can mean a Discord API call for servers without it; per message that's too much. */
-const oneCache = new Map<string, { active: boolean; at: number }>();
-
-export async function guildHasOne(guildId: string): Promise<boolean> {
-  const cached = oneCache.get(guildId);
-  if (cached && Date.now() - cached.at < ONE_CACHE_MS) return cached.active;
-  const active = await isDreamlinerOneActive(guildId).catch(() => false);
-  oneCache.delete(guildId);
-  oneCache.set(guildId, { active, at: Date.now() });
-  capMap(oneCache, 5000);
-  return active;
-}
+export { hasPremium as guildHasOne };
 
 export function dailyLimits(oneActive: boolean): { replies: number; background: number } {
   return oneActive
@@ -50,7 +37,7 @@ export type UsageSummary = {
 };
 
 export async function usageSummary(guildId: string): Promise<UsageSummary> {
-  const oneActive = await guildHasOne(guildId);
+  const oneActive = await hasPremium(guildId);
   const limits = dailyLimits(oneActive);
   const day = usageDay();
   const usage = getUsage(guildId, day);
@@ -67,11 +54,11 @@ export async function usageSummary(guildId: string): Promise<UsageSummary> {
 
 /** Takes one of today's replies; false when the server is out for the day. */
 export async function takeReply(guildId: string): Promise<boolean> {
-  return takeUsage(guildId, "replies", dailyLimits(await guildHasOne(guildId)).replies);
+  return takeUsage(guildId, "replies", dailyLimits(await hasPremium(guildId)).replies);
 }
 
 export async function takeBackground(guildId: string): Promise<boolean> {
-  return takeUsage(guildId, "background", dailyLimits(await guildHasOne(guildId)).background);
+  return takeUsage(guildId, "background", dailyLimits(await hasPremium(guildId)).background);
 }
 
 export { refundUsage };

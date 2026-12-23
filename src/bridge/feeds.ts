@@ -43,6 +43,7 @@ import {
 } from "../plugins/social/feeds/sources.js";
 import {
   ONE_WATCHERS_LIMIT,
+  resumeLimitError,
   FREE_WATCHERS_LIMIT,
   STATS_DAYS,
   countSubscriptions,
@@ -613,6 +614,10 @@ export async function updateBridgeFeed(guildId: string, id: number, body: unknow
   const options = await mergeOptions(source, subscription.options, input.options);
   if (typeof options === "string") return fail(400, "bad_request", options);
 
+  if (input.enabled && !subscription.enabled) {
+    const blocked = await resumeLimitError(guildId, await isDreamlinerOneActive(guildId));
+    if (blocked) return fail(403, "limit_reached", blocked);
+  }
   if (input.retry) await reactivateSource(source.id);
   if (input.enabled !== undefined && input.enabled !== subscription.enabled) await setFeedEnabled(guildId, id, input.enabled);
   const updated = await updateSubscription(guildId, id, {
@@ -663,6 +668,7 @@ export async function bulkBridgeFeeds(guildId: string, body: unknown): Promise<F
   if (!parsed.success) return fail(400, "bad_request", `Invalid bulk change: ${parsed.error.issues[0]?.message ?? "body"}`);
   const { ids, set } = parsed.data;
   if (set.options?.quiet_timezone && !isValidTimeZone(set.options.quiet_timezone)) return fail(400, "bad_request", "Unknown time zone for quiet hours.");
+  const oneActive = set.enabled ? await isDreamlinerOneActive(guildId) : false;
   const feeds: BridgeFeed[] = [];
   const missing: number[] = [];
   for (const id of [...new Set(ids)]) {
@@ -670,6 +676,10 @@ export async function bulkBridgeFeeds(guildId: string, body: unknown): Promise<F
     if (!loaded) {
       missing.push(id);
       continue;
+    }
+    if (set.enabled && !loaded.subscription.enabled) {
+      const blocked = await resumeLimitError(guildId, oneActive);
+      if (blocked) return fail(403, "limit_reached", blocked);
     }
     if (set.enabled !== undefined && set.enabled !== loaded.subscription.enabled) await setFeedEnabled(guildId, id, set.enabled);
     const updated = await updateSubscription(guildId, id, {

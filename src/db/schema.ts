@@ -1317,6 +1317,21 @@ export const guildOneEntitlements = sqliteTable("guild_one_entitlements", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
 
+/** Whether each server had Premium last time we looked, and what its end switched off (migration
+ * 0196, core/premiumLapse.ts). */
+export const guildPremiumState = sqliteTable("guild_premium_state", {
+  guildId: text("guild_id").primaryKey(),
+  active: integer("active", { mode: "boolean" }).notNull(),
+  /** JSON PremiumSaved: what to switch back on if Premium returns. */
+  saved: text("saved").notNull().default("{}"),
+  /** JSON list of steps that still have to run (or be retried). */
+  pending: text("pending").notNull().default("[]"),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: integer("next_attempt_at", { mode: "timestamp_ms" }),
+  changedAt: integer("changed_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 /** Per-guild free-tier usage for AI features (shared across every AI feature, not per-feature).
  * Dreamliner One servers bypass this entirely — see isDreamlinerOneActive(). */
 export const guildAiUsage = sqliteTable("guild_ai_usage", {

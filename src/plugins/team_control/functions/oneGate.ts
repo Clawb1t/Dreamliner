@@ -1,4 +1,4 @@
-import { isDreamlinerOneActive } from "../../../bridge/dreamlinerOne.js";
+import { forgetPremium, hasPremium } from "../../../core/premiumStatus.js";
 import type { TeamControlConfig } from "../../../config/schemas/teamControl.js";
 import { DAY_MS } from "./config.js";
 
@@ -54,22 +54,4 @@ export function applyOneGate(config: TeamControlConfig, one: boolean): TeamContr
   };
 }
 
-// One status is checked on every command and sweep; remember it for 10 minutes per guild
-// (bounded, oldest dropped first).
-const ONE_TTL_MS = 10 * 60_000;
-const ONE_CACHE_MAX = 500;
-const oneCache = new Map<string, { at: number; active: boolean }>();
-
-export async function isTeamOneActive(guildId: string): Promise<boolean> {
-  const hit = oneCache.get(guildId);
-  if (hit && Date.now() - hit.at < ONE_TTL_MS) return hit.active;
-  const active = await isDreamlinerOneActive(guildId).catch(() => false);
-  oneCache.delete(guildId);
-  oneCache.set(guildId, { at: Date.now(), active });
-  while (oneCache.size > ONE_CACHE_MAX) oneCache.delete(oneCache.keys().next().value!);
-  return active;
-}
-
-export function forgetOneStatus(guildId: string): void {
-  oneCache.delete(guildId);
-}
+export { hasPremium as isTeamOneActive, forgetPremium as forgetOneStatus };

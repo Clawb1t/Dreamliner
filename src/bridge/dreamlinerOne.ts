@@ -312,7 +312,13 @@ export async function listActiveOneGuildsSince(): Promise<Map<string, string>> {
   return value;
 }
 
-async function computeActiveOneGuildsSince(): Promise<Map<string, string>> {
+/** Drops the remembered list, so a change shows on the next request. */
+export function forgetActiveOneGuilds(): void {
+  oneSinceMemo = null;
+}
+
+/** The same list read straight from the database (listActiveOneGuildsSince reuses its answer). */
+export async function computeActiveOneGuildsSince(): Promise<Map<string, string>> {
   const since = new Map<string, string>();
   for (const row of await listActiveDiscordEntitlements()) {
     since.set(row.guildId, toIso(row.startsAt) ?? toIso(row.updatedAt) ?? new Date(0).toISOString());
@@ -382,9 +388,13 @@ export async function upsertDreamlinerOne(input: {
   const existing = await getDreamlinerOneRow(input.guildId);
 
   if (existing) {
+    // Premium that had ended starts again now (as in core/store/oneGrant.ts); a change to a running
+    // grant keeps its start date.
+    const restarts = deriveStatus(existing, now.getTime()).active ? {} : { grantedBy: input.actorId, grantedAt: now };
     await getDb()
       .update(guildOneSubscriptions)
       .set({
+        ...restarts,
         expiresAt: input.expiresAt,
         note,
         updatedBy: input.actorId,

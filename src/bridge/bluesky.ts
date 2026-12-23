@@ -299,6 +299,23 @@ export async function updateBridgeBlueskyFeed(
   const parsed = zUpdateInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid update payload.", status: 400 };
   const patch = { ...parsed.data };
+  if (patch.enabled) {
+    // Accounts past the free limit are paused when Premium ends (core/premiumLapse.ts).
+    const rows = await listFeeds(guildId);
+    if (rows.some((row) => row.id === id && !row.enabled)) {
+      const oneActive = await isDreamlinerOneActive(guildId);
+      const max = resolveMaxFeeds(oneActive);
+      if (rows.filter((row) => row.enabled).length >= max) {
+        return {
+          ok: false,
+          error: oneActive
+            ? `This server can follow ${max} Bluesky accounts at once. Pause another one first.`
+            : `Free servers can follow ${max} Bluesky accounts at once. Pause another one first, or get Premium for up to ${ONE_FEEDS_LIMIT}.`,
+          status: 400,
+        };
+      }
+    }
+  }
   if (patch.options) {
     // `milestone_last` is the bot's own bookkeeping, never taken from the dashboard. Turning
     // milestones on records the account's current milestone so old ones aren't announced.

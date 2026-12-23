@@ -250,7 +250,7 @@ async function resolveAppliedBrandPng(
  * whatever was configured while it was off (or before) shows up immediately. A field with no
  * draft is explicitly cleared too, so the live profile always ends up matching the draft exactly.
  */
-async function applyStoredBrandToDiscord(client: Client, guild: Guild, reason: string): Promise<void> {
+export async function applyStoredBrandToDiscord(client: Client, guild: Guild, reason: string): Promise<void> {
   const [storedAvatar, storedBanner, storedBio, storedNick, storedStyle] = await Promise.all([
     getStoredBrandImage(guild.id, "avatar"),
     getStoredBrandImage(guild.id, "banner"),
@@ -262,7 +262,8 @@ async function applyStoredBrandToDiscord(client: Client, guild: Guild, reason: s
   const avatar = storedAvatar.state === "custom" ? Buffer.from(storedAvatar.png, "base64") : null;
   const banner = storedBanner.state === "custom" ? Buffer.from(storedBanner.png, "base64") : null;
 
-  await guild.members.editMe({ avatar, banner, bio: storedBio, nick: storedNick, reason });
+  // With no saved nickname the live one is left alone: an admin may have set it in Discord.
+  await guild.members.editMe({ avatar, banner, bio: storedBio, ...(storedNick ? { nick: storedNick } : {}), reason });
 
   try {
     await applyDisplayNameStyle(client, guild, storedStyle, reason);
@@ -287,6 +288,34 @@ async function revertBrandToDefault(client: Client, guild: Guild, reason: string
 }
 
 /**
+ * Takes a server's branding off Discord when its Premium ends. The stored draft stays, so it can go
+ * back on if Premium returns. Only a nickname set through Custom Branding is cleared: one an admin
+ * gave the bot in Discord isn't a Premium setting. Throws when Discord refuses, so it's retried.
+ */
+export async function removeLiveBranding(client: Client, guild: Guild, reason: string): Promise<void> {
+  const [avatar, banner, bio, nick, style] = await Promise.all([
+    getStoredBrandImage(guild.id, "avatar"),
+    getStoredBrandImage(guild.id, "banner"),
+    getStoredBotBio(guild.id),
+    getStoredBotNickname(guild.id),
+    getStoredBotNameStyle(guild.id),
+  ]);
+  const me = await guild.members.fetchMe({ force: true });
+  const hashes = await fetchMemberAssetHashes(client, guild, me);
+  const patch = {
+    ...(hashes.avatar || avatar.state === "custom" ? { avatar: null } : {}),
+    ...(hashes.banner || banner.state === "custom" ? { banner: null } : {}),
+    ...(bio ? { bio: null } : {}),
+  };
+  if (Object.keys(patch).length) await guild.members.editMe({ ...patch, reason });
+  if (style) await applyDisplayNameStyle(client, guild, null, reason);
+  if (nick && me.nickname === nick) {
+    if (me.permissions.has(PermissionFlagsBits.ChangeNickname)) await guild.members.editMe({ nick: null, reason });
+    else log.warn(`[bot_customisation] Can't clear the nickname in ${guild.id}: no Change Nickname permission.`);
+  }
+}
+
+/**
  * Flips Custom Branding on/off and syncs the live Discord profile to match — the one place
  * that decides "does the live bot profile mirror the draft, or sit at Discord's default".
  */
@@ -297,6 +326,10 @@ export async function setBridgeBotCustomisationEnabled(
   userId: string,
   enabled: boolean,
 ): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
+  if (enabled) {
+    const one = await assertDreamlinerOne(guild.id);
+    if (!one.ok) return one;
+  }
   const saved = await configManager.setPluginEnabled(guild.id, "bot_customisation", enabled, userId);
   if (!saved.success) {
     return { ok: false, error: saved.errors.join(" ") || "Failed to save the enabled setting.", status: 400 };

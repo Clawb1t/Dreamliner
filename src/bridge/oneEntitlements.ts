@@ -152,6 +152,23 @@ async function fetchGuildEntitlementFromDiscord(
   return null;
 }
 
+/**
+ * Asks Discord itself whether a server's subscription is active: true or false, or null when Discord
+ * couldn't be asked. Used before taking Premium features away, so an outage never does it.
+ */
+export async function checkDiscordOneLive(guildId: string): Promise<boolean | null> {
+  const client = entitlementsClient;
+  if (!client?.application) return null;
+  try {
+    const live = await fetchGuildEntitlementFromDiscord(client, guildId);
+    if (live) await upsertDiscordEntitlement(live);
+    return Boolean(live);
+  } catch (error) {
+    log.warn(`[dreamliner-one] Couldn't ask Discord about ${guildId}'s subscription.`, error);
+    return null;
+  }
+}
+
 export async function refreshGuildDiscordOne(guildId: string): Promise<boolean> {
   const client = entitlementsClient;
   if (!client?.application) return guildHasDiscordOne(guildId);
@@ -171,6 +188,8 @@ export async function syncAllDiscordEntitlements(client: Client): Promise<void> 
   const skus = getDreamlinerOneSkuIds();
   let after: string | undefined;
   let stored = 0;
+  let complete = false;
+  const seen = new Set<string>();
 
   for (let page = 0; page < 50; page += 1) {
     const batch = await requireApplication(client).entitlements.fetch({
@@ -179,15 +198,33 @@ export async function syncAllDiscordEntitlements(client: Client): Promise<void> 
       limit: 100,
       after,
     });
-    if (batch.size === 0) break;
+    if (batch.size === 0) {
+      complete = true;
+      break;
+    }
     const ids = [...batch.keys()].sort();
     for (const entitlement of batch.values()) {
+      seen.add(entitlement.id);
       if (!entitlement.guildId || !isDreamlinerOneSku(entitlement.skuId)) continue;
       await upsertDiscordEntitlement(entitlement);
       stored += 1;
     }
-    if (batch.size < 100) break;
+    if (batch.size < 100) {
+      complete = true;
+      break;
+    }
     after = ids[ids.length - 1];
+  }
+
+  // A subscription removed while the bot was offline is simply missing from the list, so without this
+  // its server would keep Premium for good. Each one is checked on its own before it's ended.
+  if (complete) {
+    for (const row of await listActiveDiscordEntitlements()) {
+      if (seen.has(row.entitlementId)) continue;
+      if ((await checkDiscordOneLive(row.guildId)) !== false) continue;
+      await markDiscordEntitlementDeleted(row.entitlementId);
+      log.info(`[dreamliner-one] Entitlement ${row.entitlementId} for guild ${row.guildId} no longer exists.`);
+    }
   }
 
   log.info(`[dreamliner-one] Synced ${stored} Discord entitlement(s).`);
