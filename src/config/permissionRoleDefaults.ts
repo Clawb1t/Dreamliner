@@ -244,6 +244,7 @@ export const BUILT_IN_ROLE_GRANTS: Record<BuiltInTier, string[]> = {
     // infractions
     "infractions.can_ban",
     "infractions.can_delete",
+    "infractions.can_multi",
     "infractions.can_softban",
     "infractions.can_unban",
     // music

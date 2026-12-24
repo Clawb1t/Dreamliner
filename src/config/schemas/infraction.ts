@@ -16,6 +16,14 @@ export const ESCALATION_COUNT_TYPES = ["warn", "note", "mute", "tempmute", "kick
 /** Punishments an escalation step can apply automatically. */
 export const ESCALATION_STEP_TYPES = ["mute", "quarantine", "kick", "softban", "tempban", "ban"] as const;
 
+/** Punishments a saved reason can be offered for. */
+export const REASON_PRESET_TYPES = ["warn", "mute", "kick", "softban", "tempban", "ban", "quarantine"] as const;
+
+/** Discord's limit for one autocomplete choice. */
+export const REASON_PRESET_MAX_LENGTH = 100;
+export const REASON_PRESETS_MAX = 100;
+
+export type ReasonPresetType = (typeof REASON_PRESET_TYPES)[number];
 export type ReasonRequirableType = (typeof REASON_REQUIRABLE_TYPES)[number];
 export type EscalationCountType = (typeof ESCALATION_COUNT_TYPES)[number];
 export type EscalationStepType = (typeof ESCALATION_STEP_TYPES)[number];
@@ -28,6 +36,20 @@ const zRequireReason = z
   )
   .default({})
   .describe("Per-action toggle: block the command with an error if no reason is given.");
+
+const zReasonPresets = z
+  .array(
+    z.strictObject({
+      text: z.string().trim().min(1).max(REASON_PRESET_MAX_LENGTH).describe("The reason, exactly as it's saved on the case."),
+      types: z
+        .array(z.enum(REASON_PRESET_TYPES))
+        .default([])
+        .describe("Which punishments offer it. Leave empty for all of them."),
+    }),
+  )
+  .max(REASON_PRESETS_MAX)
+  .default([])
+  .describe("Saved reasons, offered while typing the reason of a moderation command. Any other reason can still be typed.");
 
 const zDefaultDuration = z
   .strictObject({
@@ -118,6 +140,7 @@ export const zInfractionConfig = z.strictObject({
     .default({})
     .describe("DM notification settings for each punishment type."),
   require_reason: zRequireReason,
+  reason_presets: zReasonPresets,
   default_duration: zDefaultDuration,
   escalation: zEscalation,
   evidence_capture_enabled: z
@@ -132,6 +155,7 @@ export const zInfractionConfig = z.strictObject({
   can_kick: boolPerm("kick members"),
   can_ban: boolPerm("ban members"),
   can_unban: boolPerm("unban members"),
+  can_multi: boolPerm("act on lots of people at once with /multi (they also need the permission for the action itself)"),
   can_softban: boolPerm("softban members"),
   can_view: boolPerm("view cases / infraction history"),
   can_edit_reason: boolPerm("edit case reasons"),

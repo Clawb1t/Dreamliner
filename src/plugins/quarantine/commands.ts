@@ -78,7 +78,7 @@ export const quarantineCommands: SlashCommandDefinition[] = [
           .setName("add")
           .setDescription("Put a member in quarantine")
           .addUserOption((option) => option.setName("user").setDescription("Who to quarantine").setRequired(true))
-          .addStringOption((option) => option.setName("reason").setDescription("Why. They can see this").setRequired(true).setMaxLength(400)),
+          .addStringOption((option) => option.setName("reason").setDescription("Why (they can see this). Pick a saved reason or type your own").setRequired(true).setMaxLength(400).setAutocomplete(true)),
       )
       .addSubcommand((sub) =>
         sub

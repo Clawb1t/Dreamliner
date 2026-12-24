@@ -1583,6 +1583,47 @@
                   "description": "Per-action toggle: block the command with an error if no reason is given.",
                   "title": "Require Reason"
                 },
+                "reason_presets": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "description": "The reason, exactly as it's saved on the case.",
+                        "title": "Text"
+                      },
+                      "types": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "warn",
+                            "mute",
+                            "kick",
+                            "softban",
+                            "tempban",
+                            "ban",
+                            "quarantine"
+                          ]
+                        },
+                        "default": [],
+                        "description": "Which punishments offer it. Leave empty for all of them.",
+                        "title": "Types"
+                      }
+                    },
+                    "required": [
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 100,
+                  "default": [],
+                  "description": "Saved reasons, offered while typing the reason of a moderation command. Any other reason can still be typed.",
+                  "title": "Reason Presets"
+                },
                 "default_duration": {
                   "type": "object",
                   "properties": {
@@ -1763,6 +1804,16 @@
                     "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
                   }
                 },
+                "can_multi": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Allow members to act on lots of people at once with /multi (they also need the permission for the action itself).",
+                  "title": "Multi",
+                  "x-dreamliner": {
+                    "kind": "permission",
+                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
+                  }
+                },
                 "can_softban": {
                   "type": "boolean",
                   "default": false,
@@ -1859,6 +1910,7 @@
                   "tempban": false,
                   "softban": false
                 },
+                "reason_presets": [],
                 "default_duration": {},
                 "escalation": {
                   "enabled": false,
@@ -1875,6 +1927,7 @@
                 "can_kick": false,
                 "can_ban": false,
                 "can_unban": false,
+                "can_multi": false,
                 "can_softban": false,
                 "can_view": false,
                 "can_edit_reason": false,

@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { fetchMemberCached, fetchUserCached } from "./people.js";
-import { and, count, desc, eq, like, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, countDistinct, desc, eq, gte, inArray, isNotNull, like, or, sql, type SQL } from "drizzle-orm";
 import type { Client, Guild } from "discord.js";
 import { getDb } from "../db/client.js";
-import { caseEvidenceFiles, modCases } from "../db/schema.js";
+import { appeals as appealsTable, caseEvidenceFiles, modCases } from "../db/schema.js";
 import { INFRACTION_TYPES } from "../config/schemas/infraction.js";
 import { listEvidenceForCase, type EvidenceCapture } from "../core/evidence.js";
 import {
@@ -41,6 +41,8 @@ export type WebModCase = {
   createdAt: string;
   user: WebPerson;
   mod: WebPerson;
+  /** Set when a /multi command made it: how many cases that command made in all. */
+  batch?: { id: string; size: number } | null;
   metadata?: Record<string, unknown> | null;
   public?: boolean;
   shareToken?: string | null;
@@ -53,6 +55,8 @@ export type WebModCase = {
 };
 
 const CASE_TYPES = [...INFRACTION_TYPES, "clean"] as const;
+const CASE_SORTS = ["newest", "oldest", "ending"] as const;
+export type WebModCaseSort = (typeof CASE_SORTS)[number];
 const DEFAULT_LIMIT = 40;
 const MAX_LIMIT = 100;
 
@@ -62,6 +66,9 @@ export type WebModCasesQuery = {
   active: boolean | null;
   targetUserId: string | null;
   modId: string | null;
+  /** Everyone from one /multi command. */
+  batchId: string | null;
+  sort: WebModCaseSort;
   limit: number;
   offset: number;
 };
@@ -77,6 +84,8 @@ export function parseWebModCasesQuery(url: URL): WebModCasesQuery {
     active: activeRaw === "true" ? true : activeRaw === "false" ? false : null,
     targetUserId: url.searchParams.get("target")?.trim() || null,
     modId: url.searchParams.get("mod")?.trim() || null,
+    batchId: /^[0-9a-f]{6,32}$/.exec(url.searchParams.get("batch")?.trim() ?? "")?.[0] ?? null,
+    sort: CASE_SORTS.find((sort) => sort === url.searchParams.get("sort")) ?? "newest",
     limit,
     offset,
   };
@@ -127,6 +136,9 @@ function buildFilters(guildId: string, query: WebModCasesQuery): SQL[] {
   if (query.active != null) filters.push(eq(modCases.active, query.active));
   if (query.targetUserId) filters.push(eq(modCases.userId, query.targetUserId));
   if (query.modId) filters.push(eq(modCases.modId, query.modId));
+  if (query.batchId) filters.push(eq(modCases.batchId, query.batchId));
+  // "Ending soonest" only makes sense for cases that are still waiting to end.
+  if (query.sort === "ending") filters.push(eq(modCases.active, true), isNotNull(modCases.expiresAt));
 
   const q = query.q;
   if (q) {
@@ -149,6 +161,71 @@ function buildFilters(guildId: string, query: WebModCasesQuery): SQL[] {
   return filters;
 }
 
+/** How many cases each /multi command made. */
+function batchSizes(guildId: string, batchIds: Array<string | null>): Map<string, number> {
+  const ids = [...new Set(batchIds.filter((id): id is string => Boolean(id)))];
+  if (ids.length === 0) return new Map();
+  const rows = getDb()
+    .select({ id: modCases.batchId, size: count() })
+    .from(modCases)
+    .where(and(eq(modCases.guildId, guildId), inArray(modCases.batchId, ids)))
+    .groupBy(modCases.batchId)
+    .all();
+  return new Map(rows.map((row) => [row.id!, Number(row.size)]));
+}
+
+const DAY_MS = 86_400_000;
+
+/** The numbers above the Cases list: totals, the last 30 days by day, and what still needs an eye on. */
+export function getWebModCaseStats(guildId: string, now = Date.now()) {
+  const db = getDb();
+  const here = eq(modCases.guildId, guildId);
+  const byType: Record<string, number> = {};
+  let total = 0;
+  let active = 0;
+  for (const row of db.select({ type: modCases.type, active: modCases.active, value: count() }).from(modCases).where(here).groupBy(modCases.type, modCases.active).all()) {
+    const value = Number(row.value);
+    byType[row.type] = (byType[row.type] ?? 0) + value;
+    total += value;
+    if (row.active) active += value;
+  }
+
+  const today = Math.floor(now / DAY_MS);
+  const daily = Array.from({ length: 30 }, () => 0);
+  const day = sql<number>`${modCases.createdAt} / 86400`;
+  for (const row of db
+    .select({ day, value: count() })
+    .from(modCases)
+    .where(and(here, gte(modCases.createdAt, new Date((today - 29) * DAY_MS))))
+    .groupBy(day)
+    .all()) {
+    const index = 29 - (today - Number(row.day));
+    if (index >= 0 && index < 30) daily[index] = Number(row.value);
+  }
+
+  const recent = db.select({ people: countDistinct(modCases.userId), staff: countDistinct(modCases.modId) }).from(modCases).where(and(here, gte(modCases.createdAt, new Date(now - 30 * DAY_MS)))).get();
+  const ending = db.select({ value: count() }).from(modCases).where(and(here, eq(modCases.active, true), isNotNull(modCases.expiresAt))).get();
+  const shared = db.select({ value: count() }).from(modCases).where(and(here, eq(modCases.public, true))).get();
+  const appealed = db
+    .select({ value: count() }).from(appealsTable).where(and(eq(appealsTable.guildId, guildId), isNotNull(appealsTable.caseId), inArray(appealsTable.status, ["pending", "needs_info"])))
+    .get();
+  return {
+    total,
+    active,
+    closed: total - active,
+    byType,
+    daily,
+    createdLast7d: daily.slice(-7).reduce((sum, value) => sum + value, 0),
+    createdLast30d: daily.reduce((sum, value) => sum + value, 0),
+    /** Members with a case, and staff who made one, in the last 30 days. */
+    peopleLast30d: Number(recent?.people ?? 0),
+    staffLast30d: Number(recent?.staff ?? 0),
+    ending: Number(ending?.value ?? 0),
+    shared: Number(shared?.value ?? 0),
+    openAppeals: Number(appealed?.value ?? 0),
+  };
+}
+
 export async function listWebModCases(guild: Guild, query: WebModCasesQuery) {
   const db = getDb();
   const where = and(...buildFilters(guild.id, query))!;
@@ -158,7 +235,7 @@ export async function listWebModCases(guild: Guild, query: WebModCasesQuery) {
     .select()
     .from(modCases)
     .where(where)
-    .orderBy(desc(modCases.id))
+    .orderBy(...(query.sort === "ending" ? [asc(modCases.expiresAt), desc(modCases.id)] : [query.sort === "oldest" ? asc(modCases.id) : desc(modCases.id)]))
     .limit(query.limit)
     .offset(query.offset);
 
@@ -167,6 +244,7 @@ export async function listWebModCases(guild: Guild, query: WebModCasesQuery) {
     rows.flatMap((row) => [row.userId, row.modId]),
   );
 
+  const batches = batchSizes(guild.id, rows.map((row) => row.batchId));
   const cases: WebModCase[] = rows.map((row) => ({
     id: row.id,
     type: row.type,
@@ -186,6 +264,7 @@ export async function listWebModCases(guild: Guild, query: WebModCasesQuery) {
       username: null,
       avatar: null,
     },
+    batch: row.batchId ? { id: row.batchId, size: batches.get(row.batchId) ?? 1 } : null,
   }));
 
   return {
@@ -229,6 +308,7 @@ export async function getWebModCase(guild: Guild, caseId: number) {
     createdAt: toIso(row.createdAt) ?? new Date(0).toISOString(),
     user,
     mod,
+    batch: row.batchId ? { id: row.batchId, size: batchSizes(guild.id, [row.batchId]).get(row.batchId) ?? 1 } : null,
     metadata: parseMetadata(row.metadata),
     public: row.public,
     shareToken: row.shareToken,

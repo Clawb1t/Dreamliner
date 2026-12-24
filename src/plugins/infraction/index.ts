@@ -4,6 +4,7 @@ import { zInfractionConfig } from "../../config/schemas/infraction.js";
 import { actionCommands } from "./commands/actions.js";
 import { manageCommands } from "./commands/manage.js";
 import { evidenceCommands } from "./commands/evidence.js";
+import { multiCommands } from "./commands/multi.js";
 import { processExpiredInfractions } from "./functions/infractions.js";
 import { sweepExpiredEvidence } from "../../core/evidence.js";
 import { sweepEvidenceDetails } from "../../core/evidenceEvents.js";
@@ -14,7 +15,7 @@ const log = getLogger("infraction");
 export const infractionPlugin = definePlugin({
   name: "infractions",
   configSchema: zInfractionConfig,
-  slashCommands: [...actionCommands, ...manageCommands, ...evidenceCommands],
+  slashCommands: [...actionCommands, ...manageCommands, ...evidenceCommands, ...multiCommands],
   onLoad: async ({ client }) => {
     setInterval(() => {
       processExpiredInfractions(client).catch((err) => {

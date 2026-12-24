@@ -70,6 +70,8 @@ export const NUKE_SIGNAL_WEIGHTS = {
   mass_kick: 12,
   webhook_burst: 10,
   admin_grant_new_account: 14,
+  /** A big /multi kick or ban: confirmed by someone allowed to, so only worth noting on its own. */
+  multi_action: 5,
 } as const;
 export type NukeSignalType = keyof typeof NUKE_SIGNAL_WEIGHTS;
 

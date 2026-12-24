@@ -93,10 +93,15 @@ function positiveId(id: number | string | null | undefined): string | null {
   return /^\d{1,12}$/.test(text) && Number(text) > 0 ? text : null;
 }
 
-/** Guild dashboard opened on the moderation Cases section, optionally with one case's modal open. */
+/** Guild dashboard opened on the moderation Cases section, optionally with one case open. */
 export function getGuildCasesDashboardUrl(guildId: string, caseId?: number | null): string {
   const id = positiveId(caseId);
   return `${getGuildDashboardUrl(guildId)}?section=cases${id ? `&case=${id}` : ""}`;
+}
+
+/** Guild dashboard opened on Cases, filtered to everyone in one /multi command. */
+export function getGuildCaseBatchDashboardUrl(guildId: string, batchId: string): string {
+  return `${getGuildDashboardUrl(guildId)}?section=cases&batch=${encodeURIComponent(batchId)}`;
 }
 
 /** Guild dashboard opened on View Tickets, optionally with one ticket open. */

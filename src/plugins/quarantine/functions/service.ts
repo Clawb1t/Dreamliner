@@ -63,6 +63,8 @@ export type StartInput = {
   /** The staff member doing it by hand. Null when automatic. */
   actorId?: string | null;
   metadata?: Record<string, unknown>;
+  /** Set by /multi quarantine, so its cases are grouped. */
+  batchId?: string | null;
 };
 
 export type StartResult =
@@ -170,6 +172,7 @@ async function start(input: StartInput): Promise<StartResult> {
     reason,
     active: true,
     metadata: { ...input.metadata, source: actorId ? "quarantine" : source, quarantineId: record.id },
+    batchId: input.batchId ?? null,
   });
   record = updateQuarantine(record.id, { caseId: infraction.id }) ?? record;
 

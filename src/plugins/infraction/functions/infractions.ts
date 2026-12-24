@@ -22,6 +22,7 @@ export function rowToRecord(row: typeof modCases.$inferSelect): InfractionRecord
     active: row.active,
     expiresAt: row.expiresAt ?? null,
     createdAt: row.createdAt,
+    batchId: row.batchId ?? null,
   };
 }
 
@@ -69,6 +70,8 @@ export async function createInfraction(input: {
   active?: boolean;
   expiresAt?: Date | null;
   metadata?: Record<string, unknown>;
+  /** Groups the cases one /multi command makes. */
+  batchId?: string | null;
 }): Promise<InfractionRecord> {
   const db = getDb();
   const row = await db
@@ -82,6 +85,7 @@ export async function createInfraction(input: {
       active: input.active ?? true,
       expiresAt: input.expiresAt ?? null,
       metadata: input.metadata ? JSON.stringify(input.metadata) : null,
+      batchId: input.batchId ?? null,
       createdAt: new Date(),
     })
     .returning()
@@ -245,21 +249,21 @@ export async function setInfractionActive(guildId: string, id: number, active: b
  * Unbans a user and records it: lifts their ban cases and adds an unban case. Throws when Discord
  * refuses (not banned, missing Ban Members). Shared by /unban and approved appeals.
  */
-export async function unbanUser(guild: Guild, userId: string, modId: string, reason: string | null): Promise<InfractionRecord> {
+export async function unbanUser(guild: Guild, userId: string, modId: string, reason: string | null, batchId: string | null = null): Promise<InfractionRecord> {
   await guild.members.unban(userId, reason ?? undefined);
   await deactivateInfractions(guild.id, userId, ["ban", "tempban"]);
-  return createInfraction({ guildId: guild.id, userId, modId, type: "unban", reason, active: false });
+  return createInfraction({ guildId: guild.id, userId, modId, type: "unban", reason, active: false, batchId });
 }
 
 /**
  * Removes a member's timeout (if they're still in the server and timed out) and records it: lifts
  * their mute cases and adds an unmute case. Throws when Discord refuses (missing Moderate Members).
  */
-export async function unmuteUser(guild: Guild, userId: string, modId: string, reason: string | null): Promise<InfractionRecord> {
+export async function unmuteUser(guild: Guild, userId: string, modId: string, reason: string | null, batchId: string | null = null): Promise<InfractionRecord> {
   const member = await guild.members.fetch(userId).catch(() => null);
   if (member && isTimedOut(member)) await clearTimeout(member, reason ?? "Dreamliner unmute");
   await deactivateInfractions(guild.id, userId, ["mute", "tempmute"]);
-  return createInfraction({ guildId: guild.id, userId, modId, type: "unmute", reason, active: false });
+  return createInfraction({ guildId: guild.id, userId, modId, type: "unmute", reason, active: false, batchId });
 }
 
 export async function updateInfractionReason(guildId: string, id: number, reason: string) {

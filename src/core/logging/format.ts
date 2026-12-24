@@ -143,6 +143,7 @@ export function buildCaseCreateLog(
     userLine(mod, "Moderator"),
     duration && (record.type === "tempmute" || record.type === "tempban") ? `Duration: ${bold(duration)}` : null,
     record.expiresAt ? `Expires: ${relativeTimestamp(record.expiresAt.getTime())}` : null,
+    record.batchId ? "Part of: a /multi command" : null,
     options?.priorCaseCount != null ? `Prior cases for this member: ${bold(String(options.priorCaseCount))}` : null,
     record.reason?.trim() ? `Reason: ${truncate(record.reason, 500)}` : "Reason: *(none given)*",
   ].filter((line): line is string => Boolean(line));

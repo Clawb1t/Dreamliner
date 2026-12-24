@@ -14,6 +14,7 @@ import {
 } from "discord.js";
 import { resultEdit, resultReply } from "../../../core/responses.js";
 import { getLogger } from "../../../core/logger.js";
+import { finishLine, formatCount as n, roughDuration as duration, unixSeconds as unix } from "../../../core/runProgress.js";
 
 /**
  * /roles give all: gives one role to every member of the server. Members are worked through in
@@ -72,36 +73,17 @@ function stopRow(guildId: string): ActionRowBuilder<MessageActionRowComponentBui
   );
 }
 
-const n = (value: number) => value.toLocaleString("en-GB");
-const unix = (ms: number) => Math.round(ms / 1000);
-
-function duration(ms: number): string {
-  const s = Math.max(1, Math.round(ms / 1000));
-  if (s < 60) return `${s} second${s === 1 ? "" : "s"}`;
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m} minute${m === 1 ? "" : "s"}`;
-  const h = Math.floor(m / 60);
-  const rest = m % 60;
-  return `${h} hour${h === 1 ? "" : "s"}${rest ? ` ${rest} min` : ""}`;
-}
-
 function progressText(run: Run, role: string): string {
   const done = run.given + run.skipped + run.failed;
   const pct = run.total ? Math.floor((done / run.total) * 100) : 100;
-  const elapsed = Date.now() - run.startedAt;
   const lines = [
     `Giving ${role} to ${n(run.total)} member${run.total === 1 ? "" : "s"}.`,
     "",
     `**${n(done)} of ${n(run.total)}** done (${pct}%)`,
     `Given: ${n(run.given)}${run.skipped ? ` · Already had it or left: ${n(run.skipped)}` : ""}${run.failed ? ` · Couldn't give: ${n(run.failed)}` : ""}`,
   ];
-  if (done > 0 && done < run.total) {
-    const perMs = done / elapsed;
-    const finish = Date.now() + (run.total - done) / perMs;
-    lines.push(`Estimated finish: <t:${unix(finish)}:R> (<t:${unix(finish)}:t>)`);
-  } else if (done === 0) {
-    lines.push("Working out how long this will take…");
-  }
+  const finish = finishLine(done, run.total, run.startedAt);
+  if (finish) lines.push(finish);
   lines.push(`-# Started by <@${run.actorId}> <t:${unix(run.startedAt)}:R>. Updates every 20 seconds.`);
   return lines.join("\n");
 }

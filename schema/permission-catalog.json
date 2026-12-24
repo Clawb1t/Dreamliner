@@ -384,6 +384,13 @@
       },
       {
         "plugin": "infractions",
+        "permission": "can_multi",
+        "grantKey": "infractions.can_multi",
+        "title": "Multi",
+        "description": "Allow members to act on lots of people at once with /multi (they also need the permission for the action itself)."
+      },
+      {
+        "plugin": "infractions",
         "permission": "can_mute",
         "grantKey": "infractions.can_mute",
         "title": "Mute",

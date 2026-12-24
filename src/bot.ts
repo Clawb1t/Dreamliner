@@ -41,6 +41,8 @@ import { handleStatsInteraction, STATS_PREFIX } from "./plugins/stats/functions/
 import { handleSearchInteraction, SEARCH_PREFIX } from "./plugins/utility/functions/searchUi.js";
 import { handleRoleButtonInteraction, ROLE_BUTTON_PREFIX } from "./plugins/role_buttons/index.js";
 import { IMAGE_ALERT_PREFIX, handleImageAlertButton } from "./plugins/automod/functions/images/alerts.js";
+import { handleReasonAutocomplete, REASON_COMMANDS } from "./plugins/infraction/functions/reasonPresets.js";
+import { handleMultiButton, MULTI_PREFIX } from "./plugins/infraction/functions/multi.js";
 import { GIVE_ALL_PREFIX, handleGiveAllButton } from "./plugins/roles/functions/giveAll.js";
 import { handleRolePanelButtonInteraction, ROLE_PANEL_PREFIX } from "./plugins/role_panels/index.js";
 import {
@@ -409,6 +411,12 @@ export async function createBot(configManager: ConfigManager, shardCount = 1): P
         });
         return;
       }
+      if (REASON_COMMANDS.has(interaction.commandName)) {
+        await handleReasonAutocomplete(interaction).catch((error) => {
+          log.error("Reason autocomplete error:", error);
+        });
+        return;
+      }
       if (interaction.commandName === "translate") {
         await handleTranslateAutocomplete(interaction).catch((error) => {
           log.error("Translate autocomplete error:", error);
@@ -593,6 +601,10 @@ export async function createBot(configManager: ConfigManager, shardCount = 1): P
       }
       if (interaction.customId.startsWith(IMAGE_ALERT_PREFIX)) {
         const handled = await safeHandle(interaction, "Image alert button", () => handleImageAlertButton(interaction));
+        if (handled) return;
+      }
+      if (interaction.customId.startsWith(MULTI_PREFIX)) {
+        const handled = await safeHandle(interaction, "Multi button", () => handleMultiButton(interaction));
         if (handled) return;
       }
       if (interaction.customId.startsWith(GIVE_ALL_PREFIX)) {

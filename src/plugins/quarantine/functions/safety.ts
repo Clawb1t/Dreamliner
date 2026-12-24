@@ -42,6 +42,13 @@ export function safetyBlock(guild: Guild, config: QuarantineConfig, actorId: str
   return { ...paused, tripped: why };
 }
 
+/** How many more people this staff member can quarantine by hand right now, or null for no limit. */
+export function staffAllowance(guild: Guild, config: QuarantineConfig, actorId: string, now = Date.now()): number | null {
+  const limit = config.safety.staff_limit;
+  if (!limit || actorId === guild.ownerId) return null;
+  return Math.max(0, limit - countStartedSince(guild.id, new Date(now - HOUR_MS), actorId));
+}
+
 export const isPaused = (guildId: string): boolean => getSetup(guildId).pausedAt !== null;
 
 /** Stops automatic quarantines. Ones already open stay as they are. */

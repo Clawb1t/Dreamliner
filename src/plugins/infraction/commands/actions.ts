@@ -8,13 +8,11 @@ import { canModerateTarget, formatReason } from "../functions/moderation.js";
 import { parseDuration, formatDurationShort } from "../functions/duration.js";
 import {
   applyTimeout,
-  buildNotifyMessage,
   clearTimeout,
   clampTimeoutMs,
   createInfraction,
   deactivateInfractions,
   DISCORD_TIMEOUT_MAX_MS,
-  dmUser,
   isTimedOut,
   isUserMuted,
   deleteInfraction,
@@ -22,6 +20,7 @@ import {
   unbanUser,
 } from "../functions/infractions.js";
 import { buildActionConfirmLine } from "../functions/embeds.js";
+import { notifyInfractionTarget } from "../functions/notify.js";
 import type { InfractionConfig } from "../../../config/schemas/infraction.js";
 import { getLogger } from "../../../core/logger.js";
 const log = getLogger("infraction");
@@ -40,11 +39,7 @@ const ACTION_EMOJI: Record<string, string> = {
   softban: "<:icons_clean:1544417689320034304>",
 };
 
-/**
- * DMs the target about their infraction (with an Appeal button when the Appeals plugin allows it)
- * and logs a failed DM. Bans and kicks call this *before* acting, while the bot still shares a
- * server with the user; everything else gets it from finishAction.
- */
+/** DMs the target (see notifyInfractionTarget). Bans and kicks call this *before* acting. */
 async function notifyTarget(
   ctx: Parameters<SlashCommandDefinition["execute"]>[0],
   pluginConfig: InfractionConfig,
@@ -53,53 +48,7 @@ async function notifyTarget(
   reason: string,
   record: Awaited<ReturnType<typeof createInfraction>>,
 ) {
-  // Timed punishments have their own DM settings (notify.tempmute / notify.tempban: the dashboard's
-  // Mute and Tempban rows edit exactly those); fall back to the base type for anything else.
-  const notifyKey = (type in pluginConfig.notify ? type : type.replace("temp", "")) as keyof InfractionConfig["notify"];
-  // Only punishments with their own DM setting are sent: staff notes and unbans never DM anyone (a
-  // note is private to staff). And only members of this server get DMs, so the bot can't be used to
-  // send a "warning" with any text to someone who was never here. Bans and kicks call this before
-  // acting, while the person is still a member.
-  if (!(notifyKey in pluginConfig.notify)) return;
-  if (!(await ctx.interaction.guild!.members.fetch(user.id).catch(() => null))) return;
-  const { translatorFor } = await import("../../../i18n/index.js");
-  const { t: userT } = await translatorFor(user.id);
-  const notifyMsg = buildNotifyMessage(
-    pluginConfig,
-    notifyKey in pluginConfig.notify ? notifyKey : "warn",
-    {
-      action: type,
-      guild: ctx.interaction.guild!.name,
-      reason,
-      mod: ctx.interaction.user.tag,
-      expires: record.expiresAt ? formatDurationShort(record.expiresAt.getTime() - Date.now()) : "",
-    },
-    userT,
-  );
-  if (notifyMsg) {
-    const { appealDmComponents } = await import("../../appeals/functions/links.js");
-    const appealRow = appealDmComponents(ctx.guildConfig, ctx.interaction.guildId!, record);
-    const sent = await dmUser(user, pluginConfig, notifyKey in pluginConfig.notify ? notifyKey : "warn", notifyMsg, appealRow);
-    if (!sent) {
-      const { buildDmFailedLog } = await import("../../../core/logging/format.js");
-      const { sendModerationLog } = await import("../../../core/logging/send.js");
-      await sendModerationLog(
-        ctx.client,
-        ctx.guildConfig,
-        buildDmFailedLog(
-          { id: user.id, name: user.username, avatarUrl: user.displayAvatarURL({ size: 128 }) },
-          `/${type}`,
-        ),
-        {
-          guildId: ctx.interaction.guildId!,
-          eventType: "dm_failed",
-          actorId: ctx.interaction.user.id,
-          targetId: user.id,
-          caseId: record.id,
-        },
-      );
-    }
-  }
+  await notifyInfractionTarget({ client: ctx.client, guild: ctx.interaction.guild!, guildConfig: ctx.guildConfig, pluginConfig, actor: ctx.interaction.user, type, user, reason, record });
 }
 
 async function finishAction(
@@ -146,7 +95,7 @@ export const actionCommands: SlashCommandDefinition[] = [
       .setName("warn")
       .setDescription("Warn a member")
       .addUserOption((o) => o.setName("user").setDescription("Member to warn").setRequired(true))
-      .addStringOption((o) => o.setName("reason").setDescription("Reason")),
+      .addStringOption((o) => o.setName("reason").setDescription("Pick a saved reason or type your own").setAutocomplete(true)),
     execute: async (ctx) => {
       const auth = await requireInfractionPermission(ctx, "can_warn");
       if (!auth) return;
@@ -214,7 +163,7 @@ export const actionCommands: SlashCommandDefinition[] = [
       .addStringOption((o) =>
         o.setName("duration").setDescription("Timeout length (e.g. 30m, 2h, 1d; max 28d). Uses the server default if left blank."),
       )
-      .addStringOption((o) => o.setName("reason").setDescription("Reason")),
+      .addStringOption((o) => o.setName("reason").setDescription("Pick a saved reason or type your own").setAutocomplete(true)),
     execute: async (ctx) => {
       const auth = await requireInfractionPermission(ctx, "can_mute");
       if (!auth) return;
@@ -371,7 +320,7 @@ export const actionCommands: SlashCommandDefinition[] = [
       .setName("kick")
       .setDescription("Kick a member")
       .addUserOption((o) => o.setName("user").setDescription("Member to kick").setRequired(true))
-      .addStringOption((o) => o.setName("reason").setDescription("Reason")),
+      .addStringOption((o) => o.setName("reason").setDescription("Pick a saved reason or type your own").setAutocomplete(true)),
     execute: async (ctx) => {
       const auth = await requireInfractionPermission(ctx, "can_kick");
       if (!auth) return;
@@ -421,7 +370,7 @@ export const actionCommands: SlashCommandDefinition[] = [
       .addIntegerOption((o) =>
         o.setName("delete_days").setDescription("Days of messages to delete (0-7)").setMinValue(0).setMaxValue(7),
       )
-      .addStringOption((o) => o.setName("reason").setDescription("Reason")),
+      .addStringOption((o) => o.setName("reason").setDescription("Pick a saved reason or type your own").setAutocomplete(true)),
     execute: async (ctx) => {
       const auth = await requireInfractionPermission(ctx, "can_ban");
       if (!auth) return;
@@ -474,7 +423,7 @@ export const actionCommands: SlashCommandDefinition[] = [
       .addIntegerOption((o) =>
         o.setName("delete_days").setDescription("Days of messages to delete (0-7)").setMinValue(0).setMaxValue(7),
       )
-      .addStringOption((o) => o.setName("reason").setDescription("Reason")),
+      .addStringOption((o) => o.setName("reason").setDescription("Pick a saved reason or type your own").setAutocomplete(true)),
     execute: async (ctx) => {
       const auth = await requireInfractionPermission(ctx, "can_ban");
       if (!auth) return;
@@ -562,7 +511,7 @@ export const actionCommands: SlashCommandDefinition[] = [
       .setName("softban")
       .setDescription("Ban and immediately unban to purge messages")
       .addUserOption((o) => o.setName("user").setDescription("Member to softban").setRequired(true))
-      .addStringOption((o) => o.setName("reason").setDescription("Reason")),
+      .addStringOption((o) => o.setName("reason").setDescription("Pick a saved reason or type your own").setAutocomplete(true)),
     execute: async (ctx) => {
       const auth = await requireInfractionPermission(ctx, "can_softban");
       if (!auth) return;

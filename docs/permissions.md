@@ -21,9 +21,9 @@ When inviting Dreamliner, grant at least these **bot permissions**:
 | Attach Files           | `/source`, `/avatar`                                       |
 | Read Message History   | `/message`, `/context`, `/clean`, `/source`                |
 | Manage Messages        | `/clean` bulk delete                                        |
-| Ban Members            | `/bansearch`, `/ban`, `/unban`, `/softban`                  |
-| Kick Members           | `/kick`                                                     |
-| Moderate Members       | `/mute`, `/unmute`                                          |
+| Ban Members            | `/bansearch`, `/ban`, `/unban`, `/softban`, `/multi ban`      |
+| Kick Members           | `/kick`, `/multi kick`                                      |
+| Moderate Members       | `/mute`, `/unmute`, `/multi mute`                           |
 | Move Members           | `/voice move`, `/voice move-all`, `/voice disconnect`       |
 | Manage Nicknames       | `/nickname` on other members                                 |
 | Manage Expressions     | `/stealemoji` (bot needs this too)                           |

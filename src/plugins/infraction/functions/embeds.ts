@@ -2,6 +2,7 @@ import type { Client } from "discord.js";
 import type { EmojisConfig } from "../../../config/schemas/guild.js";
 import { baseEmbed, embedField, setEmbedAuthor, trimLines, type ResultContainer } from "../../../core/embeds.js";
 import { discordTimestampBoth } from "../../../core/datetime.js";
+import { getGuildCaseBatchDashboardUrl } from "../../../core/docsUrl.js";
 import { formatDurationShort } from "./duration.js";
 import { defaultTranslator, type Translator } from "../../../i18n/index.js";
 
@@ -46,6 +47,8 @@ export type InfractionRecord = {
   active: boolean;
   expiresAt: Date | null;
   createdAt: Date;
+  /** Set when the case was made by a /multi command, and shared by everyone in it. */
+  batchId?: string | null;
 };
 
 export function buildInfractionEmbed(
@@ -75,6 +78,9 @@ export function buildInfractionEmbed(
   );
   if (record.expiresAt) {
     embed.addFields(embedField(t("infraction.fieldExpires", "Expires"), discordTimestampBoth(record.expiresAt), true));
+  }
+  if (record.batchId) {
+    embed.addFields(embedField(t("infraction.fieldBatch", "Part of"), `[${t("infraction.batchLink", "a /multi command")}](${getGuildCaseBatchDashboardUrl(record.guildId, record.batchId)})`, true));
   }
   embed.addFields(embedField(t("infraction.fieldReason", "Reason"), record.reason?.trim() || t("infraction.noReasonProvided", "No reason provided.")));
   return embed;

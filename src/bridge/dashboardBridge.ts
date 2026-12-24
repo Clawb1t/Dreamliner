@@ -3775,6 +3775,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         const modCaseMatch = /^\/bridge\/guilds\/(\d+)\/moderation\/cases\/(\d+)$/.exec(
           url.pathname,
         );
+        const modCaseStatsMatch = /^\/bridge\/guilds\/(\d+)\/moderation\/cases\/stats$/.exec(url.pathname);
         const modCasesMatch = /^\/bridge\/guilds\/(\d+)\/moderation\/cases$/.exec(url.pathname);
         const casePublishMatch =
           /^\/bridge\/guilds\/(\d+)\/moderation\/cases\/(\d+)\/(publish|unpublish)$/.exec(
@@ -4032,6 +4033,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           !dbTablesMatch &&
           !modCaseMatch &&
           !modCasesMatch &&
+          !modCaseStatsMatch &&
           !casePublishMatch &&
           !caseEvidenceFileMatch &&
           !caseEvidenceMatch &&
@@ -4176,6 +4178,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           dbTablesMatch?.[1] ??
           modCaseMatch?.[1] ??
           modCasesMatch?.[1] ??
+          modCaseStatsMatch?.[1] ??
           casePublishMatch?.[1] ??
           caseEvidenceFileMatch?.[1] ??
           caseEvidenceMatch?.[1] ??
@@ -8145,7 +8148,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
-        if (modCasesMatch || modCaseMatch) {
+        if (modCasesMatch || modCaseMatch || modCaseStatsMatch) {
           const userId =
             req.method === "GET" ? url.searchParams.get("userId")?.trim() : undefined;
           if (req.method === "GET" && !userId) {
@@ -8157,8 +8160,13 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             return;
           }
 
-          const { parseWebModCasesQuery, listWebModCases, getWebModCase, updateWebModCase } =
+          const { parseWebModCasesQuery, listWebModCases, getWebModCase, getWebModCaseStats, updateWebModCase } =
             await import("./webModeration.js");
+
+          if (modCaseStatsMatch && req.method === "GET") {
+            sendJson(res, 200, { guild: { id: guild.id, name: guild.name, icon: guild.icon }, stats: getWebModCaseStats(guild.id) });
+            return;
+          }
 
           if (modCasesMatch && req.method === "GET") {
             const query = parseWebModCasesQuery(url);

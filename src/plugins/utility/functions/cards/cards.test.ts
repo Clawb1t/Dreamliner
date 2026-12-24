@@ -261,7 +261,7 @@ describe("migration 0193", () => {
     }
     assert.deepEqual(db.prepare("SELECT id, name, enabled FROM trading_cards WHERE id > 900 ORDER BY id").raw().all(), [[905, "A", 1], [909, "B", 0]]);
     assert.deepEqual(db.prepare("SELECT user_id, card_id, obtained_at FROM trading_card_copies ORDER BY id").raw().all(), [["u1", 905, 50], ["u1", 905, 50], ["u2", 909, 50]]);
-    assert.deepEqual(db.prepare("SELECT role_id, grant_key FROM guild_permission_role_grants ORDER BY grant_key").raw().all(), [[1, "stats.can_user"], [1, "utility.can_cards"]]);
+    assert.deepEqual(db.prepare("SELECT role_id, grant_key FROM guild_permission_role_grants WHERE role_id = 1 ORDER BY grant_key").raw().all(), [[1, "stats.can_user"], [1, "utility.can_cards"]]);
     const left = db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'economy%' OR name LIKE 'plane_%' OR name = 'starboard_bonus_paid'").pluck().all();
     assert.deepEqual(left, []);
     db.exec("INSERT INTO user_profiles (user_id, updated_at) VALUES ('u1', 1)");

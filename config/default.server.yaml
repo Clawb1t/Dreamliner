@@ -169,6 +169,7 @@ plugins:
         ban: false
         tempban: false
         softban: false
+      reason_presets: []
       default_duration: {}
       escalation:
         enabled: false
@@ -183,6 +184,7 @@ plugins:
       can_kick: false
       can_ban: false
       can_unban: false
+      can_multi: false
       can_softban: false
       can_view: false
       can_edit_reason: false

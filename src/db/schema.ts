@@ -126,9 +126,12 @@ export const modCases = sqliteTable(
     /** Editable public-facing summary shown on the shared page, separate from the internal `reason`. */
     publicNote: text("public_note"),
     publishedAt: integer("published_at", { mode: "timestamp" }),
+    /** Shared by every case one /multi command made (migration 0197). */
+    batchId: text("batch_id"),
   },
   (table) => [
     index("mod_cases_guild").on(table.guildId),
+    index("mod_cases_guild_batch").on(table.guildId, table.batchId),
     index("mod_cases_guild_user").on(table.guildId, table.userId),
     // Team Control counts each staff member's actions per period.
     index("mod_cases_guild_mod_created").on(table.guildId, table.modId, table.createdAt),

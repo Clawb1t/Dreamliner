@@ -58,7 +58,7 @@ export const manageCommands: SlashCommandDefinition[] = [
           .setName("reason")
           .setDescription("Edit an infraction reason")
           .addIntegerOption((o) => o.setName("id").setDescription("Infraction ID").setRequired(true))
-          .addStringOption((o) => o.setName("reason").setDescription("New reason").setRequired(true)),
+          .addStringOption((o) => o.setName("reason").setDescription("New reason: pick a saved one or type your own").setRequired(true).setAutocomplete(true)),
       )
       .addSubcommand((sub) =>
         sub

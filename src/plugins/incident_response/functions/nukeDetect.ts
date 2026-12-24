@@ -6,6 +6,7 @@ import { getPluginSettings } from "../../../core/permissionRoles.js";
 import { NUKE_SIGNAL_WEIGHTS, type NukeSignalType } from "./weights.js";
 import { reportSignal } from "./signalBus.js";
 import type { Client } from "discord.js";
+import { isMultiTarget } from "../../infraction/functions/multiTargets.js";
 
 type BurstRule = {
   action: AuditLogEvent;
@@ -119,6 +120,8 @@ export async function handleAuditLogEntry(client: Client, entry: GuildAuditLogsE
 
   const rule = BURST_RULES.find((r) => r.action === entry.action);
   if (!rule || !entry.executorId) return;
+  // A confirmed /multi is the bot doing what staff asked: the run reports itself, under their name.
+  if (entry.executorId === client.user?.id && isMultiTarget(guild.id, entry.targetId)) return;
 
   const count = config.nuke[rule.countKey] as number;
   const windowMs = config.nuke[rule.windowKey] as number;

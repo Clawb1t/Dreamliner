@@ -17,6 +17,11 @@ Infraction tracking and moderation commands for Dreamliner.
 | `/tempban` | `can_ban` | Temporarily ban a member (`duration` optional if `default_duration.tempban` is set) |
 | `/unban` | `can_unban` | Unban by user ID |
 | `/softban` | `can_softban` | Ban and immediately unban to purge messages |
+| `/multi kick\|ban\|mute\|quarantine\|unban\|unmute` | `can_multi` and the action's own permission | Do it to up to 300 people, by pasted IDs or mentions |
+
+`/multi` shows who's included and left out first, works in small batches with a Stop button, and makes one
+normal case each. Those cases share a `batch_id`, which the dashboard's Cases page shows and filters by. Over
+50 people, nobody is DMed.
 
 ### Case management
 
@@ -44,6 +49,11 @@ plugins:
       require_reason:            # Per-action: reject the command if no reason is given
         warn: true
         ban: true
+      reason_presets:            # Saved reasons, offered by autocomplete (anything else can still be typed)
+        - text: Scam ads         # At most 100 characters (Discord's limit for a choice)
+          types: []              # Empty = every punishment
+        - text: Raid account
+          types: ["ban", "quarantine"]
       default_duration:          # Fallback duration (ms) when the command's duration option is blank
         tempmute: 600000          # 10m
         tempban: 86400000         # 1d
@@ -60,7 +70,7 @@ plugins:
 ```
 
 Grant `can_warn`, `can_note`, `can_mute`, `can_kick`, `can_ban`, `can_unban`, `can_softban`, `can_view`,
-`can_edit_reason`, `can_edit_duration`, and `can_delete` to a Dreamliner Role on the dashboard's **Roles** page
+`can_edit_reason`, `can_edit_duration`, `can_delete`, and `can_multi` to a Dreamliner Role on the dashboard's **Roles** page
 (or `/permissions role grant`) — see [permissions.md](../permissions.md). Editing another moderator's case only
 requires the same `can_edit_reason`/`can_edit_duration` permission as editing your own — there's no separate
 elevated threshold.
