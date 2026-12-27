@@ -47,8 +47,8 @@ const log = getLogger("stats");
  * The /profile card, matching the profile page on the site (PublicProfile.tsx and
  * profileContainer.module.css): flat, in the dashboard's dark colours. The profile card is on the
  * left (banner, round avatar with its status dot, name with the badge box beside it, labelled
- * sections) and the page's pill tabs sit over the Overview tab's cards on the right. No banner
- * backdrop, glass, shadows or tint. Drawn in card units, then at 3x for a crisp image.
+ * sections) and the page's pill tabs sit over the Overview tab's cards on the right. Their
+ * banner, blurred, sits behind it all and fades out by halfway down. No glass, shadows or tint. Drawn in card units, then at 3x for a crisp image.
  */
 
 const REM = 16;
@@ -393,6 +393,36 @@ function drawLockIcon(ctx: SKRSContext2D, x: number, centerY: number, size: numb
   roundRect(ctx, x + size * 0.14, top + size * 0.46, size * 0.72, size * 0.5, size * 0.12);
   ctx.fill();
   ctx.restore();
+}
+
+/**
+ * The page's backdrop: the banner filling the top half, blurred, fading into the window colour.
+ * Drawn at a quarter of the card's size, since the blur hides the difference and it's far quicker.
+ * The fade matches .backdrop in the site's profileContainer.module.css.
+ */
+function blurredBackdrop(banner: Image, width: number, height: number): Canvas {
+  const shrink = 4;
+  const w = Math.ceil(width / shrink);
+  const h = Math.ceil(height / shrink);
+  const canvas = createCanvas(w, h);
+  const ctx = canvas.getContext("2d");
+  // Oversized, so the blur's soft edges stay outside.
+  const bleed = 14;
+  const cover = Math.max((w + bleed * 2) / banner.width, (h + bleed * 2) / banner.height);
+  const bw = banner.width * cover;
+  const bh = banner.height * cover;
+  ctx.filter = "blur(7px) brightness(0.7)"; // dimmed so the tab labels read over a pale banner
+  ctx.drawImage(banner, (w - bw) / 2, (h - bh) / 2, bw, bh);
+  ctx.filter = "none";
+  const fade = ctx.createLinearGradient(0, 0, 0, h);
+  fade.addColorStop(0, "rgba(0, 0, 0, 0.62)");
+  fade.addColorStop(0.35, "rgba(0, 0, 0, 0.5)");
+  fade.addColorStop(0.72, "rgba(0, 0, 0, 0.2)");
+  fade.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, w, h);
+  return canvas;
 }
 
 export async function renderProfileCard(source: ProfileCardData, options: ProfileCardOptions = {}): Promise<Buffer> {
@@ -893,6 +923,7 @@ export async function renderProfileCard(source: ProfileCardData, options: Profil
   ctx.clip();
   ctx.fillStyle = SITE.canvas;
   ctx.fillRect(0, 0, width, height);
+  if (banner) ctx.drawImage(blurredBackdrop(banner, width, height / 2), 0, 0, width, height / 2);
 
   const panelH = height - panel.y + radius * 2;
   ctx.fillStyle = SITE.card;
@@ -967,8 +998,8 @@ export async function renderProfileCard(source: ProfileCardData, options: Profil
   ctx.fillText(nameText, contentX, nameCenterY + 0.5);
 
   if (badgeBoxW > 0) {
-    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
-    roundRect(ctx, badgeBox.x, badgeBox.y, badgeBoxW, badgeBoxH, 7);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.18)"; // --badge-box-bg (dark)
+    roundRect(ctx, badgeBox.x, badgeBox.y, badgeBoxW, badgeBoxH, 9);
     ctx.fill();
     const centerY = badgeBox.y + badgeBoxH / 2;
     let x = badgeBox.x + badgePadX;
@@ -1030,7 +1061,8 @@ export async function renderProfileCard(source: ProfileCardData, options: Profil
       roundRect(ctx, tabX, pad, tabW, tabsH, 999);
       ctx.fill();
     }
-    const color = open ? SITE.foreground : SITE.muted;
+    // Over the blurred banner, grey labels would get lost.
+    const color = open ? SITE.foreground : banner ? SITE.foreground : SITE.muted;
     drawGlyph(ctx, tab.glyph, tabX + 12, pad + tabsH / 2, 13, color);
     ctx.fillStyle = color;
     ctx.fillText(tab.label, tabX + 31, pad + tabsH / 2 + 0.5);

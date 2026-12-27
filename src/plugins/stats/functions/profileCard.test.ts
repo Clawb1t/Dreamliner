@@ -135,3 +135,28 @@ test("renders the full layout with stats, a bio, a Ghost Mode view and overflowi
   );
   assert.equal(ghost.width, 760);
 });
+
+test("the banner shows blurred behind the card's top half and is gone by halfway", async () => {
+  const art = createCanvas(300, 100);
+  const artCtx = art.getContext("2d");
+  artCtx.fillStyle = "#ff0000";
+  artCtx.fillRect(0, 0, 300, 100);
+  const bannerURL = `data:image/png;base64,${art.toBuffer("image/png").toString("base64")}`;
+  const card = await loadImage(
+    await renderProfileCard(
+      { displayName: "Pilot", username: "pilot", avatarURL: null, bannerURL, accent: "#5662f5", progressionIcons: [], lastActiveAt: null },
+      { scale: 1 },
+    ),
+  );
+  const canvas = createCanvas(card.width, card.height);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(card, 0, 0);
+  // The window's padding, left of the profile card, and the far right edge.
+  const red = (x: number, y: number) => ctx.getImageData(x, y, 1, 1).data[0]!;
+  const half = Math.round(card.height / 2);
+  for (const x of [6, card.width - 6]) {
+    assert.ok(red(x, 30) > 90, "tinted at the top");
+    assert.ok(red(x, Math.round(half * 0.8)) < red(x, 30), "fading on the way down");
+    assert.equal(red(x, half + 4), 0x0d, "plain by halfway");
+  }
+});

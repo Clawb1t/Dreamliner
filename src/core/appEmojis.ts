@@ -11,6 +11,8 @@ export const APP_EMOJI = {
   verified: "<:icons_verified:1544417456922304534>",
   /** Animated: shown in front of a character's "is typing…" placeholder. */
   typing: "<a:typing:1561913718978256906>",
+  /** Premium. */
+  bolt: "<:icons_spark:1544417582986297466>",
   // Team Control: duty statuses, quota marks, checklists and leaderboard places.
   online: "<:icons_online:1544417572152283136>",
   idle: "<:icons_idle:1544417557983797298>",
