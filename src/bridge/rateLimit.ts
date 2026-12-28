@@ -149,6 +149,8 @@ export function bucketFor(method: string, pathname: string): Bucket {
   // Notifications: a test send posts in Discord; a source preview only reads (it has its own
   // per-user limiter in feeds.ts on top, since it fetches other sites).
   if (method !== "GET" && /\/feeds\/\d+\/test$/.test(pathname)) return "send";
+  // Daily images: a test posts in Discord; previews (one per pause in typing) are plain writes.
+  if (method !== "GET" && /\/daily-images\/test$/.test(pathname)) return "send";
   if (method === "POST" && /\/feeds\/preview$/.test(pathname)) return "read";
   // Website notifications: the navbar bell asks for its count and list with a POST (it carries the
   // user's own server list), but it only reads.

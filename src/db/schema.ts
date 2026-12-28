@@ -2720,6 +2720,11 @@ export const imageDailySends = sqliteTable(
     /** Local calendar date (YYYY-MM-DD, in the send's own timezone) of the last post. */
     lastSentDate: text("last_sent_date").notNull(),
     lastSentAt: integer("last_sent_at", { mode: "timestamp" }).notNull(),
+    /** Posts so far, for the {count} placeholder. */
+    sentCount: integer("sent_count", { mode: "number" }).notNull().default(0),
+    /** The last post, deleted when the send only keeps its newest one. */
+    lastChannelId: text("last_channel_id"),
+    lastMessageId: text("last_message_id"),
   },
   (table) => [primaryKey({ columns: [table.guildId, table.sendId] })],
 );

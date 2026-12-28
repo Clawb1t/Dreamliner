@@ -25,15 +25,15 @@ test("schema builds with $defs and strict objects", () => {
 test("keeps several sends, normalizes time, drops bad timezones and channels", () => {
   const config: Record<string, unknown> = {
     daily: [
-      { channel_id: "100", source: "cat", time: "9:30", timezone: "Europe/London", enabled: null },
-      { channel_id: "101", source: "dog", time: "25:00", timezone: "Mars/Olympus", enabled: false },
+      { channel_id: "100", source: "cat", time: "9:30", timezone: "Europe/London", enabled: null, style: "none", title: null, text: " Morning! " },
+      { channel_id: "101", source: "dog", time: "25:00", timezone: "Mars/Olympus", enabled: false, style: "hologram" },
       { channel_id: "404", source: "fox", time: "12:00", timezone: "UTC", enabled: null },
     ],
   };
   assert.equal(imagesWizard.validateConfig!(config, ctx), null);
   assert.deepEqual(config.daily, [
-    { channel_id: "100", source: "cat", time: "09:30", timezone: "Europe/London", enabled: null },
-    { channel_id: "101", source: "dog", time: null, timezone: null, enabled: false },
+    { channel_id: "100", source: "cat", time: "09:30", timezone: "Europe/London", enabled: null, style: "none", title: null, text: "Morning!" },
+    { channel_id: "101", source: "dog", time: null, timezone: null, enabled: false, style: null, title: null, text: null },
   ]);
 });
 

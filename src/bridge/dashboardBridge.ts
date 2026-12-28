@@ -3900,6 +3900,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         const welcomePreviewMatch = /^\/bridge\/guilds\/(\d+)\/welcome\/preview$/.exec(url.pathname);
         const welcomeTestMatch = /^\/bridge\/guilds\/(\d+)\/welcome\/test$/.exec(url.pathname);
         const birthdaysMatch = /^\/bridge\/guilds\/(\d+)\/birthdays\/(preview|test|overview)$/.exec(url.pathname);
+        const dailyImagesMatch = /^\/bridge\/guilds\/(\d+)\/daily-images\/(preview|test)$/.exec(url.pathname);
         const activityRewardsMatch = /^\/bridge\/guilds\/(\d+)\/activity-rewards\/(preview|test|overview|import)$/.exec(
           url.pathname,
         );
@@ -4101,6 +4102,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           !evidencePagesMatch &&
           !onboardingMatch &&
           !birthdaysMatch &&
+          !dailyImagesMatch &&
           !rolePanelsPreviewMatch &&
           !rolePanelsTestMatch &&
           !rolePanelsValidateMatch &&
@@ -4246,6 +4248,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           evidencePagesMatch?.[1] ??
           onboardingMatch?.[1] ??
           birthdaysMatch?.[1] ??
+          dailyImagesMatch?.[1] ??
           rolePanelsPreviewMatch?.[1] ??
           rolePanelsTestMatch?.[1] ??
           rolePanelsValidateMatch?.[1] ??
@@ -5289,6 +5292,41 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             return;
           }
           const result = await sendBirthdayTest(guild, member, body);
+          sendJson(res, result.ok ? 200 : 400, result);
+          return;
+        }
+
+        if (dailyImagesMatch) {
+          if (req.method !== "POST") {
+            sendJson(res, 405, { error: "Method not allowed" });
+            return;
+          }
+          let body: { userId?: string; send?: unknown; fresh?: unknown } = {};
+          try {
+            body = JSON.parse(await readBody(req)) as typeof body;
+          } catch {
+            sendJson(res, 400, { error: "Invalid JSON body" });
+            return;
+          }
+          const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+          if (!userId) {
+            sendJson(res, 400, { error: "userId is required" });
+            return;
+          }
+          if (!(await memberCanManage(guild, userId))) {
+            sendJson(res, 403, { error: "Missing Manage Server permission." });
+            return;
+          }
+          const { previewDailyImage, testDailyImage } = await import("./webDailyImages.js");
+          if (dailyImagesMatch[2] === "preview") {
+            try {
+              sendJson(res, 200, { ok: true, ...(await previewDailyImage(guild, userId, body)) });
+            } catch (error) {
+              sendJson(res, 400, { error: error instanceof Error ? error.message : "Failed to build preview" });
+            }
+            return;
+          }
+          const result = await testDailyImage(guild, body);
           sendJson(res, result.ok ? 200 : 400, result);
           return;
         }

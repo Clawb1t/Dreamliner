@@ -10,6 +10,23 @@ export type ImageResult = {
   url: string;
   /** Pre-built `-#` credit line content (masked markdown links, no `-# ` prefix). */
   credit: string;
+  /** The image's own page (artwork, original post, permalink), when the source gives one. */
+  pageUrl?: string;
+  artist?: string;
+  /** Dogs only. */
+  breed?: string;
+};
+
+/** Who each kind of image comes from. */
+export const IMAGE_PROVIDERS: Record<ImageSource, { name: string; url: string }> = {
+  anime: { name: "nekos.best", url: "https://nekos.best" },
+  blahaj: { name: "transgirl.wamellow.com", url: "https://transgirl.wamellow.com" },
+  cat: { name: "TheCatAPI", url: "https://thecatapi.com" },
+  dog: { name: "Dog CEO", url: "https://dog.ceo/dog-api/" },
+  fox: { name: "RandomFox", url: "https://randomfox.ca" },
+  duck: { name: "random-d.uk", url: "https://random-d.uk" },
+  capybara: { name: "capy.lol", url: "https://capy.lol" },
+  bird: { name: "AlexFlipnote API", url: "https://api.alexflipnote.dev" },
 };
 
 export const IMAGE_SOURCE_LABELS: Record<ImageSource, string> = {
@@ -78,7 +95,7 @@ async function fetchNekos(): Promise<ImageResult> {
   const sourceUrl = httpsUrl(result.source_url);
   if (sourceUrl) parts.push(`[Source](<${sourceUrl}>)`);
   parts.push("via [nekos.best](<https://nekos.best>)");
-  return { url, credit: parts.join(" · ") };
+  return { url, credit: parts.join(" · "), pageUrl: sourceUrl ?? undefined, artist: artistName || undefined };
 }
 
 async function fetchBlahaj(): Promise<ImageResult> {
@@ -90,7 +107,7 @@ async function fetchBlahaj(): Promise<ImageResult> {
   // Images are mirrored from Reddit and named after the post id, e.g. `reddit_1k27dfc.webp`.
   const redditId = /\/reddit_([a-z0-9]+)\.[a-z0-9]+$/i.exec(new URL(url).pathname)?.[1];
   if (redditId) parts.unshift(`[Original post](<https://redd.it/${redditId}>)`);
-  return { url, credit: parts.join(" · ") };
+  return { url, credit: parts.join(" · "), pageUrl: redditId ? `https://redd.it/${redditId}` : undefined };
 }
 
 async function fetchCat(): Promise<ImageResult> {
@@ -118,7 +135,7 @@ async function fetchDog(): Promise<ImageResult> {
   const breed = dogBreed(url);
   const parts = ["via [Dog CEO](<https://dog.ceo/dog-api/>)"];
   if (breed) parts.unshift(linkLabel(breed));
-  return { url, credit: parts.join(" · ") };
+  return { url, credit: parts.join(" · "), breed: breed ?? undefined };
 }
 
 async function fetchFox(): Promise<ImageResult> {
@@ -128,7 +145,7 @@ async function fetchFox(): Promise<ImageResult> {
   const link = httpsUrl(body.link);
   const parts = ["via [RandomFox](<https://randomfox.ca>)"];
   if (link) parts.unshift(`[Permalink](<${link}>)`);
-  return { url, credit: parts.join(" · ") };
+  return { url, credit: parts.join(" · "), pageUrl: link ?? undefined };
 }
 
 async function fetchDuck(): Promise<ImageResult> {
@@ -165,4 +182,15 @@ const FETCHERS: Record<ImageSource, () => Promise<ImageResult>> = {
 
 export function fetchImage(source: ImageSource): Promise<ImageResult> {
   return FETCHERS[source]();
+}
+
+/** Up to `count` different images, fetched together. Each gets one retry; throws when none arrive. */
+export async function fetchImages(source: ImageSource, count: number): Promise<ImageResult[]> {
+  const settled = await Promise.allSettled(
+    Array.from({ length: Math.max(1, count) }, () => fetchImage(source).catch(() => fetchImage(source))),
+  );
+  const images = new Map<string, ImageResult>();
+  for (const entry of settled) if (entry.status === "fulfilled") images.set(entry.value.url, entry.value);
+  if (images.size === 0) throw settled.find((entry) => entry.status === "rejected")?.reason ?? new Error("no image");
+  return [...images.values()];
 }

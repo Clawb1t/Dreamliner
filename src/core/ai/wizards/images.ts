@@ -1,4 +1,4 @@
-import { FREE_IMAGE_DAILY_SENDS, IMAGE_SOURCES, isValidTimeZone } from "../../../config/schemas/images.js";
+import { DAILY_IMAGE_STYLES, FREE_IMAGE_DAILY_SENDS, IMAGE_SOURCES, isValidTimeZone } from "../../../config/schemas/images.js";
 import {
   ANSWER_KIND_RULE,
   NEVER_EM_DASH_RULE,
@@ -31,6 +31,9 @@ export function imagesConfigSchema(): Record<string, unknown> {
         time: nullable(str()),
         timezone: nullable(str()),
         enabled: nullable(bool()),
+        style: nullable(oneOf(DAILY_IMAGE_STYLES)),
+        title: nullable(str()),
+        text: nullable(str()),
       }),
     },
   });
@@ -60,6 +63,9 @@ export function validateImagesConfig(config: Record<string, unknown>, ctx: AiWiz
       time: normalizeTime(d.time),
       timezone: timezone && isValidTimeZone(timezone) ? timezone : null,
       enabled: typeof d.enabled === "boolean" ? d.enabled : null,
+      style: (DAILY_IMAGE_STYLES as readonly string[]).includes(d.style as string) ? d.style : null,
+      title: typeof d.title === "string" ? d.title.trim().slice(0, 256) : null,
+      text: typeof d.text === "string" ? d.text.trim().slice(0, 2000) : null,
     });
   }
   if (daily.length === 0) {
@@ -102,6 +108,12 @@ export const imagesWizard: AiWizardDefinition = {
     "which timezone (or city/country) they mean unless they already said, and map their answer to " +
     "the matching IANA name; null uses the admin's own timezone. enabled false adds a send switched " +
     "off (null = on).\n\n" +
+    "The look is optional, so only set it when the user says how the post should look, and don't ask " +
+    "about it. style: \"card\" (a box with a title, the standard look), \"embed\" (a classic Discord " +
+    "embed) or \"none\" (no box, just the image and any text). title is the heading in the box (\"\" " +
+    "removes it, null keeps \"Daily Cat\" and so on). text is a line of their own to go with the image. " +
+    "Both can use {type}, {count}, {date} and {weekday}. Everything else about the look is on the " +
+    "daily image's own page, so say that in the summary if they ask for more.\n\n" +
     progressInstruction(questionsAsked, MAX_QUESTIONS) +
     "Respond with action \"ask\" and a question (leave summary and config null), or action " +
     "\"ready\" with the config (at least one daily send) and a short, friendly plain-language " +

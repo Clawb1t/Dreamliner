@@ -14893,6 +14893,371 @@
                         "default": "UTC",
                         "description": "IANA timezone the time is in, e.g. Europe/London or America/New_York.",
                         "title": "Timezone"
+                      },
+                      "message": {
+                        "type": "object",
+                        "properties": {
+                          "style": {
+                            "type": "string",
+                            "enum": [
+                              "card",
+                              "embed",
+                              "none"
+                            ],
+                            "default": "card",
+                            "description": "card = container, embed = classic embed, none = no box at all.",
+                            "title": "Style"
+                          },
+                          "content": {
+                            "type": "string",
+                            "maxLength": 2000,
+                            "default": "",
+                            "description": "Text above the box, or the only text when there is no box. Supports placeholders.",
+                            "title": "Content"
+                          },
+                          "title": {
+                            "type": "string",
+                            "maxLength": 256,
+                            "default": "{emoji} Daily {type}",
+                            "description": "Title inside the box. Supports placeholders.",
+                            "title": "Title"
+                          },
+                          "title_url": {
+                            "type": "string",
+                            "maxLength": 512,
+                            "default": "",
+                            "description": "Optional link on the title. {source_url} works.",
+                            "title": "Title Url"
+                          },
+                          "title_size": {
+                            "type": "string",
+                            "enum": [
+                              "normal",
+                              "medium",
+                              "large"
+                            ],
+                            "default": "normal",
+                            "description": "Title size in a card.",
+                            "title": "Title Size"
+                          },
+                          "description": {
+                            "type": "string",
+                            "maxLength": 2000,
+                            "default": "",
+                            "description": "Text inside the box. Supports placeholders.",
+                            "title": "Description"
+                          },
+                          "color": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 16777215
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Colour of the bar down the side, as a decimal integer. null = no colour.",
+                            "title": "Color",
+                            "x-dreamliner": {
+                              "kind": "color",
+                              "setup": "Pick a color for embeds. Stored as a decimal integer (0–16777215)."
+                            }
+                          },
+                          "author_name": {
+                            "type": "string",
+                            "maxLength": 256,
+                            "default": "",
+                            "description": "Small line above the title.",
+                            "title": "Author Name"
+                          },
+                          "author_url": {
+                            "type": "string",
+                            "maxLength": 512,
+                            "default": "",
+                            "description": "Optional link on the author line.",
+                            "title": "Author Url"
+                          },
+                          "author_icon": {
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "guild",
+                              "bot",
+                              "url"
+                            ],
+                            "default": "none",
+                            "description": "Author icon (embeds only) source.",
+                            "title": "Author Icon"
+                          },
+                          "author_icon_url": {
+                            "type": "string",
+                            "maxLength": 512,
+                            "default": "",
+                            "description": "Author icon link when the source is url.",
+                            "title": "Author Icon Url"
+                          },
+                          "thumbnail": {
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "guild",
+                              "bot",
+                              "url"
+                            ],
+                            "default": "none",
+                            "description": "Small picture in the corner source.",
+                            "title": "Thumbnail"
+                          },
+                          "thumbnail_url": {
+                            "type": "string",
+                            "maxLength": 512,
+                            "default": "",
+                            "description": "Corner picture link when the source is url.",
+                            "title": "Thumbnail Url"
+                          },
+                          "footer_text": {
+                            "type": "string",
+                            "maxLength": 1000,
+                            "default": "",
+                            "description": "Small print at the bottom. Supports placeholders.",
+                            "title": "Footer Text"
+                          },
+                          "footer_icon": {
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "guild",
+                              "bot",
+                              "url"
+                            ],
+                            "default": "none",
+                            "description": "Footer icon (embeds only) source.",
+                            "title": "Footer Icon"
+                          },
+                          "footer_icon_url": {
+                            "type": "string",
+                            "maxLength": 512,
+                            "default": "",
+                            "description": "Footer icon link when the source is url.",
+                            "title": "Footer Icon Url"
+                          },
+                          "timestamp": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "Show when it was posted.",
+                            "title": "Timestamp"
+                          },
+                          "fields": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 256,
+                                  "default": "",
+                                  "title": "Name"
+                                },
+                                "value": {
+                                  "type": "string",
+                                  "maxLength": 1024,
+                                  "default": "",
+                                  "title": "Value"
+                                },
+                                "inline": {
+                                  "type": "boolean",
+                                  "default": false,
+                                  "title": "Inline"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "maxItems": 10,
+                            "default": [],
+                            "description": "Extra named lines inside the box.",
+                            "title": "Fields"
+                          },
+                          "image_position": {
+                            "type": "string",
+                            "enum": [
+                              "top",
+                              "middle",
+                              "bottom"
+                            ],
+                            "default": "bottom",
+                            "description": "Images above the text, between title and text, or below the text.",
+                            "title": "Image Position"
+                          },
+                          "image_count": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4,
+                            "default": 1,
+                            "description": "Images in each post.",
+                            "title": "Image Count"
+                          },
+                          "spoiler": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "Hide the images behind a spoiler (cards and no box only).",
+                            "title": "Spoiler"
+                          },
+                          "show_credit": {
+                            "type": "boolean",
+                            "default": true,
+                            "description": "Credit the artist or source under the image.",
+                            "title": "Show Credit"
+                          },
+                          "divider": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "Draw a line above the small print (cards only).",
+                            "title": "Divider"
+                          },
+                          "buttons": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "label": {
+                                  "type": "string",
+                                  "maxLength": 80,
+                                  "default": "",
+                                  "description": "Button label. Supports placeholders.",
+                                  "title": "Label"
+                                },
+                                "url": {
+                                  "type": "string",
+                                  "maxLength": 512,
+                                  "default": "",
+                                  "description": "Where the button goes. {image_url} and {source_url} work.",
+                                  "title": "Url"
+                                },
+                                "emoji": {
+                                  "type": "string",
+                                  "maxLength": 128,
+                                  "default": "",
+                                  "description": "Optional button emoji.",
+                                  "title": "Emoji",
+                                  "x-dreamliner": {
+                                    "kind": "emoji",
+                                    "setup": "Use a Unicode emoji or a custom emoji like <:name:id>. The bot must be able to use custom emojis."
+                                  }
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "maxItems": 5,
+                            "default": [],
+                            "description": "Link buttons under the post.",
+                            "title": "Buttons"
+                          },
+                          "sender": {
+                            "type": "object",
+                            "properties": {
+                              "enabled": {
+                                "type": "boolean",
+                                "default": false,
+                                "description": "Post with a custom name and picture (needs Manage Webhooks).",
+                                "title": "Enabled"
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 80,
+                                "default": "",
+                                "description": "Name to post as.",
+                                "title": "Name"
+                              },
+                              "avatar_url": {
+                                "type": "string",
+                                "maxLength": 512,
+                                "default": "",
+                                "description": "Picture to post with.",
+                                "title": "Avatar Url"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "default": {},
+                            "title": "Sender"
+                          },
+                          "ping_roles": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "maxItems": 5,
+                            "default": [],
+                            "description": "Roles pinged by each post.",
+                            "title": "Ping Roles",
+                            "x-dreamliner": {
+                              "kind": "role",
+                              "setup": "Enable Developer Mode in Discord, then right-click the role → Copy Role ID."
+                            }
+                          },
+                          "silent": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "Post without sending notifications.",
+                            "title": "Silent"
+                          },
+                          "reactions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 128
+                            },
+                            "maxItems": 5,
+                            "default": [],
+                            "description": "Emojis Dreamliner reacts with.",
+                            "title": "Reactions"
+                          },
+                          "thread": {
+                            "type": "object",
+                            "properties": {
+                              "enabled": {
+                                "type": "boolean",
+                                "default": false,
+                                "description": "Open a thread on each post.",
+                                "title": "Enabled"
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 100,
+                                "default": "Daily {type}: {date}",
+                                "description": "Thread name. Supports placeholders.",
+                                "title": "Name"
+                              },
+                              "auto_archive_minutes": {
+                                "type": "number",
+                                "enum": [
+                                  60,
+                                  1440,
+                                  4320,
+                                  10080
+                                ],
+                                "default": 1440,
+                                "description": "Archive the thread after this long without messages.",
+                                "title": "Auto Archive Minutes"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "default": {},
+                            "title": "Thread"
+                          },
+                          "replace_previous": {
+                            "type": "boolean",
+                            "default": false,
+                            "description": "Delete the last post once the new one is up.",
+                            "title": "Replace Previous"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "default": {},
+                        "description": "How the post looks.",
+                        "title": "Message"
                       }
                     },
                     "required": [
