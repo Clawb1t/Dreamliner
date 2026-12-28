@@ -511,20 +511,6 @@
     ]
   },
   {
-    "plugin": "minigames",
-    "pluginName": "Minigames",
-    "pluginDescription": "Quick games that open as an Activity right inside Discord. Wordliner is the daily five-letter word, the same for everyone: six tries, a streak to keep, and a result you can share without spoiling it.",
-    "entries": [
-      {
-        "plugin": "minigames",
-        "permission": "can_play",
-        "grantKey": "minigames.can_play",
-        "title": "Play",
-        "description": "Allow members to open and play minigames."
-      }
-    ]
-  },
-  {
     "plugin": "music",
     "pluginName": "Music",
     "pluginDescription": "Search for songs or paste a link to play music in voice, with queues, DJ roles, vote-skip, filters, and saved playlists.",

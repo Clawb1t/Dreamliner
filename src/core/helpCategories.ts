@@ -155,12 +155,11 @@ export const HELP_CATEGORIES: HelpCategory[] = [
   {
     id: "fun",
     label: "Fun",
-    blurb: "Games and light server extras: counting channels, giveaways, quizzes and live trivia, minigames, birthdays, images, and AI characters.",
+    blurb: "Games and light server extras: counting channels, giveaways, quizzes and live trivia, birthdays, images, and AI characters.",
     include: [
       { plugin: "counting" },
       { plugin: "giveaways" },
       { plugin: "quizzes" },
-      { plugin: "minigames" },
       { plugin: "birthdays" },
       { plugin: "images" },
       { plugin: "characters" },
@@ -416,12 +415,6 @@ export const PLUGIN_DISPLAY: Record<string, EditorPluginMeta> = {
     description:
       "Build graded and personality quizzes on the dashboard, post them with a Start button, and members play privately with timers, streaks and instant feedback. Scores, leaderboards, role rewards, per-question analytics, and live trivia games with speed points and a podium.",
   },
-  minigames: {
-    key: "minigames",
-    name: "Minigames",
-    description:
-      "Quick games that open as an Activity right inside Discord. Wordliner is the daily five-letter word, the same for everyone: six tries, a streak to keep, and a result you can share without spoiling it.",
-  },
   images: {
     key: "images",
     name: "Images",
@@ -522,7 +515,6 @@ const PLUGIN_PRIMARY_CATEGORY: Record<string, string> = {
   counting: "fun",
   giveaways: "fun",
   quizzes: "fun",
-  minigames: "fun",
   birthdays: "fun",
   images: "fun",
   characters: "fun",

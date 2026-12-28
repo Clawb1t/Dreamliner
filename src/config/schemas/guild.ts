@@ -9,7 +9,6 @@ import { zSuggestionsPluginSection } from "./suggestions.js";
 import { zTicketsPluginSection } from "./tickets.js";
 import { zGiveawaysPluginSection } from "./giveaways.js";
 import { zQuizzesPluginSection } from "./quizzes.js";
-import { zMinigamesPluginSection } from "./minigames.js";
 import { zScamProtectPluginSection } from "./scamProtect.js";
 import { zPassportPluginSection } from "./passport.js";
 import { zAppealsPluginSection } from "./appeals.js";
@@ -346,7 +345,6 @@ export const zGuildConfig = z.strictObject({
       tickets: zTicketsPluginSection.default({}),
       giveaways: zGiveawaysPluginSection.default({}),
       quizzes: zQuizzesPluginSection.default({}),
-      minigames: zMinigamesPluginSection.default({}),
       social: zSocialPluginSection.default({}),
       bluesky: zBlueskyPluginSection.default({}),
       images: zImagesPluginSection.default({}),

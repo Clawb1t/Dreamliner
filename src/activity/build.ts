@@ -1,4 +1,4 @@
-import { copyFile, mkdir, rm } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,10 +7,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 /** The Activity page's source and build output, at the project root (src/activity -> ../../activity). */
 export const ACTIVITY_DIR = join(here, "../../activity");
 export const ACTIVITY_DIST = join(ACTIVITY_DIR, "dist");
+/** The website's music player, built by scripts/build-activity-player.ts and committed. */
+export const ACTIVITY_PLAYER = join(ACTIVITY_DIR, "player");
 
 /**
- * Bundles the Activity page (activity/src/main.ts, its CSS and fonts) into activity/dist with esbuild,
- * and copies the logo alongside.
+ * Bundles the Activity's start-up page (activity/src/main.ts, its CSS and fonts) into activity/dist
+ * with esbuild, and copies the prebuilt music player alongside.
  * Run when the Activity server starts, so the page always matches the code that's running, and by
  * `npm run build:activity`.
  */
@@ -35,8 +37,12 @@ export async function buildActivity(): Promise<void> {
     // The site's fonts (Plus Jakarta Sans, JetBrains Mono) are bundled as files next to main.css.
     loader: { ".woff2": "file", ".woff": "file" },
     assetNames: "[name]-[hash]",
+    // The player is its own file, loaded once sign-in is done.
+    external: ["./player.js"],
   });
-  await copyFile(join(ACTIVITY_DIR, "public", "logo.png"), join(ACTIVITY_DIST, "logo.png"));
+  if (existsSync(ACTIVITY_PLAYER)) {
+    for (const name of await readdir(ACTIVITY_PLAYER)) await copyFile(join(ACTIVITY_PLAYER, name), join(ACTIVITY_DIST, name));
+  }
 }
 
 // `npm run build:activity`

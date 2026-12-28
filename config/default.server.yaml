@@ -1086,16 +1086,6 @@ plugins:
       can_host_live: false
       can_view_results: false
       can_manage: false
-  minigames:
-    enabled: false
-    config:
-      wordliner_enabled: true
-      altitude_enabled: true
-      formation_enabled: true
-      geodaily_enabled: true
-      share_results: true
-      party_invites: true
-      can_play: false
   social:
     enabled: false
     config:

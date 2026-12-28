@@ -88,6 +88,7 @@ plugins:
 | `/volume <percent>` | `can_control_playback` | Set the playback volume (0-150) |
 | `/seek <position>` | `can_control_playback` | Seek to a position in the current track, e.g. `1:30` |
 | `/nowplaying` | `can_play` | Show what's currently playing |
+| `/player` | None | Open the full music player inside Discord |
 | `/filter <preset>` | `can_control_playback` | Apply an audio filter preset (must be in `allowed_filters`) |
 
 ### Queue
@@ -157,6 +158,12 @@ YouTube later refuses is skipped for 30 minutes and the station carries on with 
 ## Website music player
 
 Signed-in users get a full web player on the dashboard: search and queue tracks, control playback (play/pause, skip, volume, filters, loop mode), reorder or clear the queue, and manage playlists — including adding the currently-playing track to a playlist. Anyone signed in and sitting in a voice channel with an active Dreamliner session also sees a "now playing" shortcut in the site navbar that jumps straight to the player.
+
+### Inside Discord
+
+The same player opens full screen inside Discord as an Activity, with `/player` or the **Open player**
+button under a now playing message. It follows the same permissions, and links open in the browser.
+Hosting it yourself is covered in [the Activity docs](../activity.md).
 
 ## Requirements
 

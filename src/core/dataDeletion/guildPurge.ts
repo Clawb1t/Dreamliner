@@ -26,9 +26,6 @@ export const KEPT_GUILD_TABLES: Record<string, string> = {
   stripe_one_seats: "Payment record (Premium)",
   store_credit_ledger: "Payment record (store credits)",
   store_entitlements: "Payment record (store)",
-  wordliner_plays: "Members' own game history",
-  altitude_plays: "Members' own game history",
-  geodaily_plays: "Members' own game history",
 };
 
 /** Rows without a guild_id that hang off a server row. Deleted before their parents. */

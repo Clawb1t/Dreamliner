@@ -4,19 +4,15 @@ import { join } from "node:path";
 import type { Client } from "discord.js";
 import { getLogger } from "../core/logger.js";
 import { activityAuthConfigured, activityClientId, exchangeCode, userForToken, type ActivityUser } from "./auth.js";
-import { coreRoutes, getAvatar, wordlinerRoutes } from "./api.js";
-import { altitudeRoutes } from "./altitudeApi.js";
-import { flagSvg, geodailyRoutes } from "./geodailyApi.js";
-import { partyRoutes } from "./partyApi.js";
+import { handleApi } from "./api.js";
 import { buildActivity } from "./build.js";
 import { loadAssets, serveAsset, serveIndex } from "./assets.js";
-import { routeTable } from "./routes.js";
+import { getPicture, getRadioPicture, type Picture } from "./media.js";
 import { loadOrCreateSelfSigned } from "../bridge/tls.js";
-import { attachRealtime } from "./realtime.js";
 
 /*
- * The Discord Activity server (docs/minigames.md): serves the minigames page Discord loads inside
- * the app, and its game API, on ACTIVITY_PORT. Put a public HTTPS hostname in front of it (Cloudflare
+ * The Discord Activity server (docs/activity.md): serves the full-screen music player Discord loads
+ * inside the app, and its API, on ACTIVITY_PORT. Put a public HTTPS hostname in front of it (Cloudflare
  * proxy, reverse proxy or tunnel) and set that as the Activity's URL mapping in the Developer Portal.
  * ACTIVITY_TLS=on serves HTTPS with a self-signed certificate kept in data/activity-tls/, for a proxy
  * that connects over HTTPS without checking the certificate (Cloudflare "Full"). Discord proxies
@@ -26,7 +22,8 @@ import { attachRealtime } from "./realtime.js";
 
 const log = getLogger("activity");
 
-const MAX_BODY = 4 * 1024;
+/** A queued track carries its encoded Lavalink data, so this is roomier than most APIs. */
+const MAX_BODY = 32 * 1024;
 
 /** Requests per key per minute, in a sliding minute bucket. */
 const buckets = new Map<string, { count: number; resetAt: number }>();
@@ -46,6 +43,18 @@ function send(res: http.ServerResponse, status: number, body: unknown): void {
   const data = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Content-Length": Buffer.byteLength(data) });
   res.end(data);
+}
+
+function sendPicture(res: http.ServerResponse, picture: Picture | null): void {
+  if (!picture) return send(res, 404, { error: "No picture." });
+  res.writeHead(200, {
+    "Content-Type": picture.type,
+    "Cache-Control": "public, max-age=86400",
+    "Content-Security-Policy": "default-src 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Length": picture.data.length,
+  });
+  res.end(picture.data);
 }
 
 function readBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
@@ -76,9 +85,6 @@ function clientIp(req: http.IncomingMessage): string {
   const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(",")[0]?.trim();
   return first || req.socket.remoteAddress || "unknown";
 }
-
-/** Every game's API routes. A new game adds its list here. */
-const ROUTES = routeTable(coreRoutes, wordlinerRoutes, altitudeRoutes, geodailyRoutes, partyRoutes);
 
 export async function startActivityServer(client: Client): Promise<void> {
   const port = Number(process.env.ACTIVITY_PORT);
@@ -111,6 +117,13 @@ export async function startActivityServer(client: Client): Promise<void> {
         }
 
         if (!path.startsWith("/api/")) return send(res, 404, { error: "Not found" });
+        // Pictures have their own limit: a queue or history page asks for a lot of artwork at once.
+        // They need no sign-in because an <img> can't send one; nothing private is served here.
+        if (method === "GET" && (path === "/api/picture" || path.startsWith("/api/radios/"))) {
+          if (limited(`picture:${ip}`, 900)) return send(res, 429, { error: "Slow down a little." });
+          return sendPicture(res, path === "/api/picture" ? await getPicture(url.searchParams.get("url") ?? "") : await getRadioPicture(path));
+        }
+
         if (limited(`ip:${ip}`, 240)) return send(res, 429, { error: "Slow down a little." });
 
         if (method === "POST" && path === "/api/token") {
@@ -135,35 +148,21 @@ export async function startActivityServer(client: Client): Promise<void> {
           return;
         }
 
-        const avatarMatch = /^\/api\/avatar\/(\d{17,20})$/.exec(path);
-        if (method === "GET" && avatarMatch) {
-          const avatar = await getAvatar(client, avatarMatch[1]);
-          if (avatar.status !== 200 || !avatar.data) return send(res, avatar.status, { error: "No avatar." });
-          res.writeHead(200, { "Content-Type": avatar.type ?? "image/png", "Cache-Control": "public, max-age=3600" });
-          res.end(avatar.data);
-          return;
-        }
-
-        const flagMatch = /^\/api\/geodaily\/flag\/([A-Za-z]{2})$/.exec(path);
-        if (method === "GET" && flagMatch) {
-          const svg = flagSvg(flagMatch[1]);
-          if (!svg) return send(res, 404, { error: "No flag." });
-          res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "Content-Length": svg.length });
-          res.end(svg);
-          return;
-        }
-
         const auth = req.headers.authorization ?? "";
         const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
         const user: ActivityUser | null = token ? await userForToken(token) : null;
-        if (!user) return send(res, 401, { error: "Sign in again: close the game and open it." });
+        if (!user) return send(res, 401, { error: "Sign in again: close the player and open it." });
         if (limited(`user:${user.id}`, 120)) return send(res, 429, { error: "Slow down a little." });
 
-        const route = ROUTES.get(`${method} ${path}`);
-        if (!route) return send(res, 404, { error: "Not found" });
-        if (route.limit && limited(`${route.limit.key}:${user.id}`, route.limit.perMinute)) return send(res, 429, { error: "Slow down a little." });
-        const body = method === "POST" ? await readBody(req) : {};
-        const result = await route.run({ client, user, query: url.searchParams, body });
+        const result = await handleApi({
+          client,
+          user,
+          method,
+          path,
+          query: url.searchParams,
+          readBody: () => readBody(req),
+          limited: (key, perMinute) => limited(`${key}:${user.id}`, perMinute),
+        });
         if (result.status >= 400 && path === "/api/session") {
           log.info(`Activity session refused for ${user.id} (${result.status}): ${JSON.stringify(result.body)}`);
         }
@@ -175,7 +174,6 @@ export async function startActivityServer(client: Client): Promise<void> {
     })();
   };
   const server = tls ? https.createServer({ cert: tls.cert, key: tls.key }, handler) : http.createServer(handler);
-  attachRealtime(server, client);
   server.headersTimeout = 30_000;
   server.requestTimeout = 20_000;
   server.on("error", (error) => log.error(`Activity server error on port ${port}:`, error));

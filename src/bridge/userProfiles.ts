@@ -15,9 +15,6 @@ import {
   birthdayWishes,
   userBirthdays,
   guildBirthdays,
-  wordlinerPlays,
-  altitudePlays,
-  minigamePartyStats,
   memberIdentity,
   reminders,
   reviews,
@@ -291,22 +288,6 @@ export async function previewUserPersonalData(userId: string): Promise<UserDataI
         "The birthday (and optional birth year and timezone) you set with /birthday, the servers you asked not to celebrate it in, past celebrations and the birthday wishes you sent.",
       total: countRows(() =>
         db.select({ total: count() }).from(userBirthdays).where(eq(userBirthdays.userId, userId)).get(),
-      ),
-    },
-    {
-      key: "wordliner",
-      label: "Wordliner",
-      description: "Your daily Wordliner games: your guesses, results, streaks and shares.",
-      total: countRows(() =>
-        db.select({ total: count() }).from(wordlinerPlays).where(eq(wordlinerPlays.userId, userId)).get(),
-      ),
-    },
-    {
-      key: "altitude",
-      label: "Altitude",
-      description: "Your daily Altitude climbs (answers, tiers, scores and shares) and your party mode wins in each server.",
-      total: countRows(() =>
-        db.select({ total: count() }).from(altitudePlays).where(eq(altitudePlays.userId, userId)).get(),
       ),
     },
     {
@@ -627,9 +608,6 @@ export async function deleteUserPersonalData(userId: string): Promise<DeleteUser
   );
   await wipe("birthday", db.delete(userBirthdays).where(eq(userBirthdays.userId, userId)).returning());
   await wipe("guild_birthdays", db.delete(guildBirthdays).where(eq(guildBirthdays.userId, userId)).returning());
-  await wipe("wordliner", db.delete(wordlinerPlays).where(eq(wordlinerPlays.userId, userId)).returning());
-  await wipe("altitude", db.delete(altitudePlays).where(eq(altitudePlays.userId, userId)).returning());
-  await wipe("altitude_party", db.delete(minigamePartyStats).where(eq(minigamePartyStats.userId, userId)).returning());
   await wipe(
     "birthday_optouts",
     db.delete(birthdayOptouts).where(eq(birthdayOptouts.userId, userId)).returning(),

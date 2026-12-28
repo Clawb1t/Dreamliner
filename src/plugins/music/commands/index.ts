@@ -8,6 +8,7 @@ import { playlistCommand } from "./playlist.js";
 import { musicConfigCommand } from "./config.js";
 import { autoplayCommand } from "./autoplay.js";
 import { radioCommand } from "./radio.js";
+import { playerCommand } from "./player.js";
 
 export const musicCommands: SlashCommandDefinition[] = [
   playCommand,
@@ -19,4 +20,5 @@ export const musicCommands: SlashCommandDefinition[] = [
   musicConfigCommand,
   autoplayCommand,
   radioCommand,
+  playerCommand,
 ];

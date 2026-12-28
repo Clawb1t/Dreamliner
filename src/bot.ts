@@ -136,7 +136,7 @@ import { loadDefaultConfig } from "./config/default.js";
 import type { BotContext, ContextMenuCommandDefinition, SlashCommandDefinition } from "./core/types.js";
 import { handleDreamCommandSlash, handleDreamCommandAutocomplete, handleDreamCommandComponent, isDreamCommandComponent } from "./plugins/dream_commands/index.js";
 import { startDashboardBridge } from "./bridge/dashboardBridge.js";
-import { MINIGAMES_PLAY_PREFIX, handleMinigamesPlayButton } from "./plugins/minigames/functions.js";
+import { OPEN_PLAYER_BUTTON, handleOpenPlayerButton } from "./plugins/music/functions/openPlayer.js";
 import { startActivityServer } from "./activity/server.js";
 import { setStatusInventory, startStatusMonitor } from "./core/statusMonitor.js";
 import { getLogger } from "./core/logger.js";
@@ -258,7 +258,7 @@ export async function createBot(configManager: ConfigManager, shardCount = 1): P
     log.info(`Dreamliner ready as ${c.user.tag}`);
     startStatusMonitor(c);
     startDashboardBridge(c, configManager);
-    // Minigames: the Discord Activity page and its API (only when ACTIVITY_PORT is set).
+    // The music player as a Discord Activity: its page and API (only when ACTIVITY_PORT is set).
     void startActivityServer(c);
     // Server Files: move uploads still in the older per-feature stores (page and card backgrounds,
     // character avatars) into Server Files and point their settings at the new links.
@@ -489,9 +489,9 @@ export async function createBot(configManager: ConfigManager, shardCount = 1): P
       return;
     }
     if (interaction.isButton()) {
-      if (interaction.customId.startsWith(MINIGAMES_PLAY_PREFIX)) {
-        const handled = await safeHandle(interaction, "Minigames play button", () => handleMinigamesPlayButton(interaction));
-        if (handled) return;
+      if (interaction.customId === OPEN_PLAYER_BUTTON) {
+        await safeHandle(interaction, "Open music player button", () => handleOpenPlayerButton(interaction));
+        return;
       }
       if (isDreamCommandComponent(interaction.customId)) {
         const handled = await safeHandle(interaction, "Custom command button", () => handleDreamCommandComponent(interaction));
@@ -1254,22 +1254,24 @@ async function handleSearchButtonInteraction(
   return handleSearchInteraction(interaction, guildConfig, guildMember);
 }
 
+const ENTRY_POINT_DESCRIPTION = "Open the Dreamliner music player.";
+
 /**
  * The Activity's Entry Point command (type 4, the "launch" button in Discord's App Launcher).
  * Discord makes one when Activities are turned on in the Developer Portal, and refuses a bulk
  * overwrite that leaves it out, so an existing one is always carried over. If none exists yet and
- * the Activity server is configured (ACTIVITY_PORT), one is added. Discord launches the Activity
+ * the Activity server is configured (ACTIVITY_PORT), one is added. Its description is always ours. Discord launches the Activity
  * itself for it (handler 2), so the bot never receives it as an interaction.
  */
 async function activityEntryPoint(rest: REST, clientId: string): Promise<Record<string, unknown> | null> {
   const existing = (await rest.get(Routes.applicationCommands(clientId)).catch(() => [])) as Array<Record<string, unknown>>;
   const current = Array.isArray(existing) ? existing.find((c) => c.type === 4) : undefined;
   if (current) {
-    const { id, name, description, handler, integration_types, contexts } = current;
-    return { id, name, description, type: 4, handler: handler ?? 2, integration_types, contexts };
+    const { id, name, handler, integration_types, contexts } = current;
+    return { id, name, description: ENTRY_POINT_DESCRIPTION, type: 4, handler: handler ?? 2, integration_types, contexts };
   }
   if (!process.env.ACTIVITY_PORT) return null;
-  return { name: "launch", description: "Open Dreamliner Minigames.", type: 4, handler: 2, integration_types: [0], contexts: [0] };
+  return { name: "launch", description: ENTRY_POINT_DESCRIPTION, type: 4, handler: 2, integration_types: [0], contexts: [0] };
 }
 
 export async function registerApplicationCommands(token: string, clientId: string) {

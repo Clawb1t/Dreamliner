@@ -126,6 +126,12 @@ shared across every Autopilot feature, enforced by `consumeAiGate` in `src/core/
 is required. Internal module/identifier names still say "ai" (e.g. `core/ai/`, `consumeAiGate`) — only the
 user-facing brand is "Autopilot".
 
+### Music player Activity (`src/activity/`, `activity/`)
+The website's music player also runs full screen inside Discord. `src/activity/` serves the page and an API with the
+same paths as the website (both use `src/bridge/musicApi.ts`). `activity/player/` is generated from the website repo
+by `npm run build:player` and committed: never edit it by hand, and rebuild it after changing the website's player.
+See `docs/activity.md`.
+
 ### Cross-cutting helpers worth knowing about (`src/core/`)
 - `responses.ts` — `resultReply`/`slashResultOptions`/`guildResultOptions` build the bot's consistent embed
   replies (title emoji from `guildConfig.emojis`, author always "Dreamliner").

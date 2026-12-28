@@ -21,7 +21,8 @@
     "typecheck": "tsc --noEmit && tsc -p activity/tsconfig.json --noEmit",
     "bench:leaderboards": "tsx src/scripts/benchLeaderboards.ts",
     "test": "tsx --test src/**/*.test.ts",
-    "build:activity": "tsx src/activity/build.ts"
+    "build:activity": "tsx src/activity/build.ts",
+    "build:player": "tsx scripts/build-activity-player.ts"
   },
   "engines": {
     "node": ">=22"
@@ -36,17 +37,13 @@
     "@twemoji/svg": "^15.0.0",
     "better-sqlite3": "^11.9.0",
     "chrono-node": "^2.10.1",
-    "countries-list": "^3.4.1",
-    "d3-geo": "^3.1.2",
     "discord.js": "^14.26.4",
     "dotenv": "^16.5.0",
     "drizzle-orm": "^0.43.1",
     "fast-xml-parser": "^5.11.2",
     "ffmpeg-static": "^5.3.0",
-    "flag-icons": "^7.6.0",
     "gifenc": "^1.0.3",
     "google-translate-api-x": "^10.7.3",
-    "i18n-iso-countries": "^7.14.0",
     "jsqr": "^1.4.0",
     "lavalink-client": "^2.11.0",
     "maxmind": "^5.0.7",
@@ -56,9 +53,7 @@
     "prism-media": "^1.3.5",
     "re2": "^1.24.1",
     "sharp": "^0.35.4",
-    "topojson-client": "^3.1.0",
     "undici": "6.24.1",
-    "world-atlas": "^2.0.2",
     "ws": "^8.23.1",
     "yaml": "^2.7.1",
     "zod": "^3.24.4"
@@ -67,15 +62,12 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
     "@types/better-sqlite3": "^7.6.13",
-    "@types/d3-geo": "^3.1.1",
     "@types/node": "^22.15.3",
-    "@types/topojson-client": "^3.1.5",
     "@types/ws": "^8.18.2",
     "drizzle-kit": "^0.31.1",
     "esbuild": "^0.28.2",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3",
-    "word-list": "^4.1.0",
     "zod-to-json-schema": "^3.25.2"
   }
 }

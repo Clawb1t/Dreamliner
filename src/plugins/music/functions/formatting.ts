@@ -1,10 +1,12 @@
 import { radioTag } from "../radio/tags.js";
 import type { Track, UnresolvedTrack } from "lavalink-client";
-import { ActionRowBuilder, type ButtonBuilder } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from "discord.js";
+import { activityEnabled } from "../../../activity/auth.js";
 import { baseEmbed, embedField, type ResultContainer } from "../../../core/embeds.js";
 import { linkButton, getGuildMusicPlayerUrl } from "../../../core/docsUrl.js";
 import type { MusicLoopMode } from "../../../config/schemas/music.js";
 import { MUSIC_EMOJI } from "./emojis.js";
+import { OPEN_PLAYER_BUTTON } from "./openPlayer.js";
 
 export function formatDuration(ms: number): string {
   if (!Number.isFinite(ms) || ms < 0) ms = 0;
@@ -77,16 +79,18 @@ export function buildTrackContainer(
   return { container, row };
 }
 
-/** "Manage this queue online" container - combined into the same message as a track container
+/** "Open the player" container (the Activity inside Discord, and the website) - combined into the same message as a track container
  *  (as a second top-level container, not a separate message) on the first track of a fresh
  *  playback session, and again whenever /nowplaying is checked. */
 export function buildWebPlayerAnnounceContainer(guildId: string): { container: ResultContainer; row: ActionRowBuilder<ButtonBuilder> } {
   const container = baseEmbed()
-    .setTitle(`${MUSIC_EMOJI.music} Manage this queue online`)
-    .setDescription("Queue tracks, see album art, and control playback from the web player.");
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    linkButton("Open web player", getGuildMusicPlayerUrl(guildId)),
-  );
+    .setTitle(`${MUSIC_EMOJI.music} Control the music together`)
+    .setDescription("Search, queue, follow the lyrics and control playback in the music player.");
+  const row = new ActionRowBuilder<ButtonBuilder>();
+  if (activityEnabled()) {
+    row.addComponents(new ButtonBuilder().setCustomId(OPEN_PLAYER_BUTTON).setLabel("Open player").setStyle(ButtonStyle.Primary));
+  }
+  row.addComponents(linkButton(activityEnabled() ? "Open on the website" : "Open web player", getGuildMusicPlayerUrl(guildId)));
   return { container, row };
 }
 

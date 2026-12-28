@@ -1,0 +1,86 @@
+/*
+ * The Activity's start-up screen and fonts. Everything else (colours, the player itself) is the
+ * website's own CSS, built into activity/player/player.css and loaded before this file.
+ */
+@import "@fontsource-variable/plus-jakarta-sans/wght.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+
+:root {
+  --font-sans-nf: "Plus Jakarta Sans Variable";
+  --font-mono-nf: "JetBrains Mono Variable";
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--dash-canvas);
+}
+
+.boot {
+  display: grid;
+  height: 100dvh;
+  place-items: center;
+  padding: 1.5rem;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+.boot-spinner {
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 3px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: boot-spin 0.8s linear infinite;
+}
+
+.boot-message {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  max-width: 24rem;
+  text-align: center;
+}
+
+.boot-message h1 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.boot-message p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.boot-message button {
+  min-height: 2.25rem;
+  margin-top: 0.4rem;
+  padding: 0 1.1rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@keyframes boot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-spinner {
+    animation-duration: 2.4s !important;
+    animation-iteration-count: infinite !important;
+  }
+}

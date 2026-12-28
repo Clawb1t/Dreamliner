@@ -7,8 +7,7 @@ import { ACTIVITY_DIR, ACTIVITY_DIST } from "./build.js";
 
 /*
  * The Activity page's files, held in memory once built: each one hashed (for its ETag and the
- * ?v= stamp in index.html) and, for text, compressed with Brotli and gzip ahead of time. The
- * bundle is mostly Discord's SDK, so this takes the first load from about 240 KB to about 70.
+ * ?v= stamp in index.html) and, for text, compressed with Brotli and gzip ahead of time.
  */
 
 const TYPES: Record<string, string> = {
@@ -49,7 +48,10 @@ export async function loadAssets(clientId: string): Promise<void> {
   }
   const js = assets.get("main.js");
   const css = assets.get("main.css");
+  const playerJs = assets.get("player.js");
+  const playerCss = assets.get("player.css");
   if (!js || !css) throw new Error("The Activity build is missing main.js or main.css");
+  if (!playerJs || !playerCss) throw new Error("The Activity's music player is missing: run `npm run build:player` and commit activity/player");
   // Preload the Latin cuts of the two fonts so text doesn't wait for the stylesheet to be parsed.
   const preloads = [...assets.keys()]
     .filter((n) => /^(plus-jakarta-sans|jetbrains-mono)-latin-wght-normal-[A-Z0-9]+\.woff2$/.test(n))
@@ -57,7 +59,9 @@ export async function loadAssets(clientId: string): Promise<void> {
     .join("\n    ");
   const html = (await readFile(join(ACTIVITY_DIR, "index.html"), "utf8"))
     .replace("__DISCORD_CLIENT_ID__", clientId)
-    .replace('<link rel="stylesheet" href="assets/main.css" />', `${preloads}\n    <link rel="stylesheet" href="assets/main.css?v=${css.version}" />`)
+    .replace('<link rel="stylesheet" href="assets/player.css" />', `${preloads}\n    <link rel="stylesheet" href="assets/player.css?v=${playerCss.version}" />`)
+    .replace('href="assets/main.css"', `href="assets/main.css?v=${css.version}"`)
+    .replaceAll("assets/player.js", `assets/player.js?v=${playerJs.version}`)
     .replace('src="assets/main.js"', `src="assets/main.js?v=${js.version}"`);
   index = makeAsset("index.html", Buffer.from(html, "utf8"));
 }

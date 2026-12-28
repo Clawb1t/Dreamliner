@@ -2,15 +2,17 @@
 <html lang="en-GB">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="dl-client-id" content="__DISCORD_CLIENT_ID__" />
-    <title>Dreamliner Minigames</title>
+    <title>Dreamliner Music</title>
+    <link rel="stylesheet" href="assets/player.css" />
     <link rel="stylesheet" href="assets/main.css" />
+    <link rel="modulepreload" href="assets/player.js" />
   </head>
   <body>
-    <main id="app" class="app" aria-live="polite">
-      <div class="dl-loading" role="status"><span class="dl-spinner" aria-hidden="true"></span><span>Loading…</span></div>
-    </main>
-    <script type="module" src="assets/main.js"></script>
+    <div id="app" class="boot" aria-live="polite">
+      <span class="boot-spinner" role="status" aria-label="Loading"></span>
+    </div>
+    <script type="module" src="assets/main.js" data-player="assets/player.js"></script>
   </body>
 </html>

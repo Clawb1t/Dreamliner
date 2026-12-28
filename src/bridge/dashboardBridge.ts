@@ -24,7 +24,6 @@ import { bridgeRateLimit, clipPasswordFailures } from "./rateLimit.js";
 import { getLogger } from "../core/logger.js";
 import { invalidateCached as dropCached } from "./responseCache.js";
 import { onGhostModeChange } from "../core/privacy/ghostMode.js";
-import type { WebMusicTrack } from "./webMusic.js";
 
 const log = getLogger("bridge");
 
@@ -3997,14 +3996,10 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         const incidentExtraMatch = /^\/bridge\/guilds\/(\d+)\/incidents\/(stats|bulk)$/.exec(url.pathname);
         const incidentUnlockMatch =
           /^\/bridge\/guilds\/(\d+)\/incidents\/lockdowns\/(\d+)\/unlock$/.exec(url.pathname);
-        const musicSearchMatch = /^\/bridge\/guilds\/(\d+)\/music\/search$/.exec(url.pathname);
-        const musicQueueMatch = /^\/bridge\/guilds\/(\d+)\/music\/queue$/.exec(url.pathname);
-        const musicQueueActionMatch = /^\/bridge\/guilds\/(\d+)\/music\/queue\/(remove|move|clear|playlist)$/.exec(url.pathname);
-        const musicActionMatch =
-          /^\/bridge\/guilds\/(\d+)\/music\/(skip|pause|stop|shuffle|loop|volume|filter|join|autoplay)$/.exec(url.pathname);
-        const musicMatch = /^\/bridge\/guilds\/(\d+)\/music$/.exec(url.pathname);
-        const musicHistoryMatch = /^\/bridge\/guilds\/(\d+)\/music\/history$/.exec(url.pathname);
-        const musicRadioMatch = /^\/bridge\/guilds\/(\d+)\/music\/(radios|radio\/tune|radio\/leave)$/.exec(url.pathname);
+        const musicMatch =
+          /^\/bridge\/guilds\/(\d+)\/music(?:\/(history|search|radios|radio\/tune|radio\/leave|queue|queue\/(?:remove|move|clear|playlist)|skip|pause|stop|shuffle|loop|volume|filter|join|autoplay))?$/.exec(
+            url.pathname,
+          );
         const guildMatch = /^\/bridge\/guilds\/(\d+)\/(config|entities|stats)$/.exec(
           url.pathname,
         );
@@ -4141,13 +4136,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           !incidentNoteOneMatch &&
           !incidentExtraMatch &&
           !incidentUnlockMatch &&
-          !musicSearchMatch &&
-          !musicQueueMatch &&
-          !musicQueueActionMatch &&
-          !musicActionMatch &&
           !musicMatch &&
-          !musicHistoryMatch &&
-          !musicRadioMatch &&
           !guildMatch &&
           !aiActionMatch &&
           !switchActionMatch
@@ -4288,13 +4277,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           incidentNoteOneMatch?.[1] ??
           incidentExtraMatch?.[1] ??
           incidentUnlockMatch?.[1] ??
-          musicSearchMatch?.[1] ??
-          musicQueueMatch?.[1] ??
-          musicQueueActionMatch?.[1] ??
-          musicActionMatch?.[1] ??
           musicMatch?.[1] ??
-          musicHistoryMatch?.[1] ??
-          musicRadioMatch?.[1] ??
           guildMatch?.[1] ??
           aiActionMatch?.[1] ??
           switchActionMatch?.[1]
@@ -7338,260 +7321,33 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
-        if (musicRadioMatch) {
-          const { getGuildRadios, webTuneRadio, webLeaveRadio } = await import("./webRadio.js");
-          const action = musicRadioMatch[2];
-          if (action === "radios" && req.method === "GET") {
-            const userId = url.searchParams.get("userId")?.trim();
-            if (!userId || !(await memberIsInGuild(guild, userId))) {
-              sendJson(res, 403, { error: "You need to be a member of this server." });
-              return;
-            }
-            sendJson(res, 200, await getGuildRadios(guild));
-            return;
-          }
-          if (req.method === "POST" && (action === "radio/tune" || action === "radio/leave")) {
-            let body: { userId?: string; stationId?: string };
+        // The web player: any member of the server can use it, not just Manage Server staff. It's a
+        // shared "control the music together" page for the room. The actions themselves live in
+        // musicApi.ts, which the Discord Activity uses too.
+        if (musicMatch) {
+          const { readMusicApi, writeMusicApi } = await import("./musicApi.js");
+          const action = musicMatch[2] ?? "";
+          let userId: string | undefined;
+          let body: Record<string, unknown> = {};
+          if (req.method === "GET") userId = url.searchParams.get("userId")?.trim();
+          else if (req.method === "POST") {
             try {
-              body = JSON.parse(await readBody(req)) as typeof body;
+              body = JSON.parse(await readBody(req)) as Record<string, unknown>;
             } catch {
               sendJson(res, 400, { error: "Invalid JSON body" });
               return;
             }
-            const userId = body.userId?.trim();
-            if (!userId) {
-              sendJson(res, 400, { error: "userId is required" });
-              return;
-            }
-            if (action === "radio/tune") {
-              const stationId = typeof body.stationId === "string" ? body.stationId.trim() : "";
-              if (!/^[a-z0-9]{8,32}$/.test(stationId)) {
-                sendJson(res, 400, { error: "stationId is required" });
-                return;
-              }
-              const result = await webTuneRadio(guild, userId, stationId);
-              if (!result.ok) sendJson(res, result.status, { error: result.error });
-              else sendJson(res, 200, result);
-              return;
-            }
-            const result = await webLeaveRadio(guild, userId);
-            if (!result.ok) sendJson(res, result.status, { error: result.error });
-            else sendJson(res, 200, result);
+            userId = typeof body?.userId === "string" ? body.userId.trim() : undefined;
+          } else {
+            sendJson(res, 405, { error: "Method not allowed" });
             return;
           }
-          sendJson(res, 405, { error: "Method not allowed" });
-          return;
-        }
-
-        if (musicMatch || musicHistoryMatch || musicSearchMatch || musicQueueMatch || musicQueueActionMatch || musicActionMatch) {
-          const {
-            getWebMusicState,
-            getWebMusicHistory,
-            searchWebMusic,
-            queueWebTrack,
-            webSkip,
-            webSetPaused,
-            stopWebPlayer,
-            setWebVolume,
-            setWebFilter,
-            setWebLoopMode,
-            setWebAutoplay,
-            shuffleWebQueue,
-            clearWebQueue,
-            removeWebQueueTrack,
-            moveWebQueueTrack,
-            joinWebVoiceSession,
-            queueWebPlaylist,
-          } = await import("./webMusic.js");
-
-          // Any actual member of the server can use the web player, not just Manage Server staff -
-          // this is meant to be a shared "control the music together" page for the room, not an
-          // admin tool.
-          if (musicMatch && req.method === "GET") {
-            const userId = url.searchParams.get("userId")?.trim();
-            if (!userId || !(await memberIsInGuild(guild, userId))) {
-              sendJson(res, 403, { error: "You need to be a member of this server." });
-              return;
-            }
-            sendJson(res, 200, await getWebMusicState(guild, userId));
+          if (!userId || !(await memberIsInGuild(guild, userId))) {
+            sendJson(res, 403, { error: "You need to be a member of this server." });
             return;
           }
-
-          // Server listening history (newest first, at most 50). Same viewer check as the state
-          // route above; rate limited per user like it (bridgeRateLimit's "read" bucket).
-          if (musicHistoryMatch && req.method === "GET") {
-            const userId = url.searchParams.get("userId")?.trim();
-            if (!userId || !(await memberIsInGuild(guild, userId))) {
-              sendJson(res, 403, { error: "You need to be a member of this server." });
-              return;
-            }
-            sendJson(res, 200, await getWebMusicHistory(guild));
-            return;
-          }
-
-          if (musicSearchMatch && req.method === "GET") {
-            const userId = url.searchParams.get("userId")?.trim();
-            if (!userId || !(await memberIsInGuild(guild, userId))) {
-              sendJson(res, 403, { error: "You need to be a member of this server." });
-              return;
-            }
-            const query = url.searchParams.get("q")?.trim() ?? "";
-            const result = await searchWebMusic(guild, userId, query);
-            if ("error" in result) {
-              sendJson(res, result.status, { error: result.error });
-              return;
-            }
-            sendJson(res, 200, result);
-            return;
-          }
-
-          if (musicQueueMatch && req.method === "POST") {
-            let body: { userId?: string; track?: WebMusicTrack };
-            try {
-              body = JSON.parse(await readBody(req)) as typeof body;
-            } catch {
-              sendJson(res, 400, { error: "Invalid JSON body" });
-              return;
-            }
-            const userId = body.userId?.trim();
-            if (!userId || !(await memberIsInGuild(guild, userId))) {
-              sendJson(res, 403, { error: "You need to be a member of this server." });
-              return;
-            }
-            if (!body.track?.encoded) {
-              sendJson(res, 400, { error: "track is required" });
-              return;
-            }
-            const result = await queueWebTrack(guild, userId, body.track);
-            if (!result.ok) {
-              sendJson(res, result.status, { error: result.error });
-              return;
-            }
-            // queueWebTrack already logs this itself (music_play, via logMusic) with richer
-            // track detail than a generic dashboard-action entry would carry.
-            sendJson(res, 200, { ok: true });
-            return;
-          }
-
-          if (musicActionMatch && req.method === "POST") {
-            let body: {
-              userId?: string;
-              paused?: boolean;
-              percent?: number;
-              preset?: string;
-              mode?: string;
-              enabled?: boolean;
-            };
-            try {
-              body = JSON.parse(await readBody(req)) as typeof body;
-            } catch {
-              sendJson(res, 400, { error: "Invalid JSON body" });
-              return;
-            }
-            const userId = body.userId?.trim();
-            if (!userId || !(await memberIsInGuild(guild, userId))) {
-              sendJson(res, 403, { error: "You need to be a member of this server." });
-              return;
-            }
-            const action = musicActionMatch[2];
-
-            if (action === "skip") {
-              const result = await webSkip(guild, userId);
-              if (!result.ok) {
-                sendJson(res, result.status, { error: result.error });
-                return;
-              }
-              sendJson(res, 200, result);
-              return;
-            }
-
-            const result = await (async () => {
-              switch (action) {
-                case "pause":
-                  return webSetPaused(guild, userId, Boolean(body.paused));
-                case "stop":
-                  return stopWebPlayer(guild, userId);
-                case "shuffle":
-                  return shuffleWebQueue(guild, userId);
-                case "volume":
-                  return setWebVolume(guild, userId, Number(body.percent));
-                case "filter":
-                  return setWebFilter(guild, userId, String(body.preset ?? ""));
-                case "loop":
-                  return setWebLoopMode(guild, userId, String(body.mode ?? ""));
-                case "join":
-                  return joinWebVoiceSession(guild, userId);
-                case "autoplay":
-                  return setWebAutoplay(guild, userId, Boolean(body.enabled));
-                default:
-                  return { ok: false as const, status: 405, error: "Method not allowed" };
-              }
-            })();
-            if (!result.ok) {
-              sendJson(res, result.status, { error: result.error });
-              return;
-            }
-            sendJson(res, 200, { ok: true });
-            return;
-          }
-
-          if (musicQueueActionMatch && req.method === "POST") {
-            let body: { userId?: string; position?: number; from?: number; to?: number; playlistName?: string };
-            try {
-              body = JSON.parse(await readBody(req)) as typeof body;
-            } catch {
-              sendJson(res, 400, { error: "Invalid JSON body" });
-              return;
-            }
-            const userId = body.userId?.trim();
-            if (!userId || !(await memberIsInGuild(guild, userId))) {
-              sendJson(res, 403, { error: "You need to be a member of this server." });
-              return;
-            }
-            const action = musicQueueActionMatch[2];
-
-            if (action === "playlist") {
-              const playlistName = body.playlistName?.trim();
-              if (!playlistName) {
-                sendJson(res, 400, { error: "playlistName is required" });
-                return;
-              }
-              const { getWebPlaylist } = await import("./webPlaylists.js");
-              const playlist = await getWebPlaylist(userId, playlistName);
-              if (!playlist) {
-                sendJson(res, 404, { error: "Playlist not found." });
-                return;
-              }
-              const result = await queueWebPlaylist(guild, userId, playlist.tracks);
-              if (!result.ok) {
-                sendJson(res, result.status, { error: result.error });
-                return;
-              }
-              sendJson(res, 200, result);
-              return;
-            }
-
-            const result = await (async () => {
-              switch (action) {
-                case "remove":
-                  return removeWebQueueTrack(guild, userId, Number(body.position));
-                case "move":
-                  return moveWebQueueTrack(guild, userId, Number(body.from), Number(body.to));
-                case "clear":
-                  return clearWebQueue(guild, userId);
-                default:
-                  return { ok: false as const, status: 405, error: "Method not allowed" };
-              }
-            })();
-            if (!result.ok) {
-              sendJson(res, result.status, { error: result.error });
-              return;
-            }
-            sendJson(res, 200, { ok: true });
-            return;
-          }
-
-          sendJson(res, 405, { error: "Method not allowed" });
+          const result = req.method === "GET" ? await readMusicApi(guild, userId, action, url.searchParams) : await writeMusicApi(guild, userId, action, body);
+          sendJson(res, result.status, result.body);
           return;
         }
 

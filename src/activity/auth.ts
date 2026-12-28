@@ -26,6 +26,11 @@ export function activityAuthConfigured(): boolean {
   return Boolean(activityClientId() && clientSecret());
 }
 
+/** Whether this bot serves the Activity, so messages and commands only offer it where it exists. */
+export function activityEnabled(): boolean {
+  return Boolean(process.env.ACTIVITY_PORT) && activityAuthConfigured();
+}
+
 /** Swaps the SDK's authorisation code for an access token. */
 export async function exchangeCode(code: string): Promise<{ accessToken: string } | { error: string }> {
   const clientId = activityClientId();

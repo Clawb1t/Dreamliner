@@ -8,7 +8,6 @@ import { zSuggestionsConfig } from "../config/schemas/suggestions.js";
 import { zTicketsConfig } from "../config/schemas/tickets.js";
 import { zGiveawaysConfig } from "../config/schemas/giveaways.js";
 import { zQuizzesConfig } from "../config/schemas/quizzes.js";
-import { zMinigamesConfig } from "../config/schemas/minigames.js";
 import { zScamProtectConfig } from "../config/schemas/scamProtect.js";
 import { zPassportConfig } from "../config/schemas/passport.js";
 import { zMusicConfig } from "../config/schemas/music.js";
@@ -95,7 +94,6 @@ export const pluginConfigSchemas: Record<string, ZodType> = {
   tickets: zTicketsConfig,
   giveaways: zGiveawaysConfig,
   quizzes: zQuizzesConfig,
-  minigames: zMinigamesConfig,
   tts: zTtsConfig,
   clipping: zClippingConfig,
   music: zMusicConfig,
