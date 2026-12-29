@@ -60,7 +60,7 @@ The Utility plugin provides server management, search, info, message tools, voic
 
 ## Trading cards
 
-Everyone can claim one random card every seven days with `/cards claim`. A card is a picture, a name and a rarity; collections are per user, not per server. `/cards trade` offers one card for one card: the other person accepts or declines with the buttons, and an unanswered offer expires after 24 hours. Superusers manage the catalogue on the website at `/dashboard/cards`.
+Everyone can claim one random card every seven days with `/cards claim`. A card is a picture, a name and a rarity; collections are per user, not per server. `/cards trade` offers one card for one card: the other person accepts or declines with the buttons, and an unanswered offer expires after 24 hours. Members claim and see cards in Discord only. Superusers manage the catalogue on the website at `/dashboard/cards`.
 
 ---
 

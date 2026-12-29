@@ -5,7 +5,17 @@ import { listMemberGuilds } from "../bridge/memberGuilds.js";
 import { MUSIC_API_READS, MUSIC_API_WRITES, readMusicApi, writeMusicApi } from "../bridge/musicApi.js";
 import { fetchMemberCached } from "../bridge/people.js";
 import { getActiveUserMusicSession } from "../bridge/webMusic.js";
-import { addWebPlaylistTrack, listWebPlaylists, type WebPlaylistTrackInput } from "../bridge/webPlaylists.js";
+import {
+  addWebPlaylistTrack,
+  createWebPlaylist,
+  deleteWebPlaylist,
+  getWebPlaylist,
+  listWebPlaylists,
+  removeWebPlaylistTrack,
+  renameWebPlaylist,
+  searchForPlaylist,
+  type WebPlaylistTrackInput,
+} from "../bridge/webPlaylists.js";
 import type { ActivityUser } from "./auth.js";
 import { findLyrics, rememberedLyrics } from "./lyrics.js";
 import { activitySiteUrl } from "./media.js";
@@ -75,13 +85,11 @@ async function getLyrics({ query, limited }: ApiRequest): Promise<ApiResult> {
 
 const text = (value: unknown, max: number): string | null => (typeof value === "string" && value ? value.slice(0, max) : null);
 
-/** POST /api/playlists/<name>/tracks { track }: saves a track to one of the member's playlists. */
-async function addToPlaylist(request: ApiRequest, name: string): Promise<ApiResult> {
-  if (request.limited("playlist", 30)) return SLOW_DOWN;
-  const track = (await request.readBody()).track as Record<string, unknown> | undefined;
+function playlistTrack(raw: unknown): WebPlaylistTrackInput | null {
+  const track = raw as Record<string, unknown> | null | undefined;
   const title = text(track?.title, 300);
-  if (!track || !title) return fail(400, "track is required");
-  const input: WebPlaylistTrackInput = {
+  if (!track || !title) return null;
+  return {
     encoded: text(track.encoded, 8000),
     title,
     author: text(track.author, 300),
@@ -89,12 +97,55 @@ async function addToPlaylist(request: ApiRequest, name: string): Promise<ApiResu
     artworkUrl: text(track.artworkUrl, 1000),
     durationMs: Number.isFinite(track.durationMs) ? Math.max(0, Number(track.durationMs)) : 0,
   };
-  const result = await addWebPlaylistTrack(request.user.id, name, input);
-  return result.ok ? ok({ playlist: result.playlist }) : fail(result.status, result.error);
+}
+
+/** More tracks than a playlist can hold, so asking for too many still gets the bot's own message. */
+const MAX_SENT_TRACKS = 500;
+
+const PLAYLIST_PATH = /^\/api\/playlists(?:\/([^/]+)(?:\/(tracks)(?:\/(\d{1,12}))?)?)?$/;
+
+/** `/api/playlists...`: the member's own saved playlists. Always theirs, because the owner is whoever signed in. */
+async function handlePlaylists(request: ApiRequest, match: RegExpExecArray): Promise<ApiResult> {
+  const { method, user, query, limited, readBody } = request;
+  let name = "";
+  try {
+    name = decodeURIComponent(match[1] ?? "");
+  } catch {
+    return fail(400, "Bad playlist name");
+  }
+  const [, , tracks, trackId] = match;
+  const done = (result: { ok: true; playlist?: unknown } | { ok: false; status: number; error: string }): ApiResult =>
+    result.ok ? ok("playlist" in result ? { playlist: result.playlist } : { ok: true }) : fail(result.status, result.error);
+
+  if (method === "GET") {
+    if (tracks) return fail(404, "Not found");
+    if (!name) return ok({ playlists: await listWebPlaylists(user.id) });
+    if (name === "search" && query.has("q")) {
+      if (limited("search", 40)) return SLOW_DOWN;
+      const found = await searchForPlaylist((query.get("q") ?? "").slice(0, 500));
+      return "error" in found ? fail(found.status, found.error) : ok(found);
+    }
+    const playlist = await getWebPlaylist(user.id, name);
+    return playlist ? ok({ playlist }) : fail(404, "Playlist not found.");
+  }
+
+  if (limited("playlist", 30)) return SLOW_DOWN;
+  if (method === "POST" && !name) {
+    const body = await readBody();
+    const sent = Array.isArray(body.tracks) ? body.tracks.slice(0, MAX_SENT_TRACKS) : [];
+    return done(await createWebPlaylist(user.id, text(body.name, 200) ?? "", sent.map(playlistTrack).filter((t) => t !== null)));
+  }
+  if (method === "POST" && tracks && !trackId) {
+    const track = playlistTrack((await readBody()).track);
+    return track ? done(await addWebPlaylistTrack(user.id, name, track)) : fail(400, "track is required");
+  }
+  if (method === "PATCH" && name && !tracks) return done(await renameWebPlaylist(user.id, name, text((await readBody()).name, 200) ?? ""));
+  if (method === "DELETE" && name && !tracks) return done(await deleteWebPlaylist(user.id, name));
+  if (method === "DELETE" && trackId) return done(await removeWebPlaylistTrack(user.id, name, Number(trackId)));
+  return fail(404, "Not found");
 }
 
 const MUSIC_PATH = /^\/api\/guilds\/(\d{17,20})\/music(?:\/([a-z/]+))?$/;
-const PLAYLIST_TRACKS_PATH = /^\/api\/playlists\/([^/]+)\/tracks$/;
 
 /** Answers one API call. */
 export async function handleApi(request: ApiRequest): Promise<ApiResult> {
@@ -116,6 +167,9 @@ export async function handleApi(request: ApiRequest): Promise<ApiResult> {
     return action === "history" && result.status === 200 ? ok({ available: true, ...(result.body as object) }) : result;
   }
 
+  const playlists = PLAYLIST_PATH.exec(path);
+  if (playlists) return handlePlaylists(request, playlists);
+
   if (read) {
     switch (path) {
       case "/api/session":
@@ -126,20 +180,8 @@ export async function handleApi(request: ApiRequest): Promise<ApiResult> {
         return ok(await getActiveUserMusicSession(client, user.id));
       case "/api/music/lyrics":
         return getLyrics(request);
-      case "/api/playlists":
-        return ok({ playlists: await listWebPlaylists(user.id) });
     }
   }
 
-  const playlist = method === "POST" ? PLAYLIST_TRACKS_PATH.exec(path) : null;
-  if (playlist) {
-    let name: string;
-    try {
-      name = decodeURIComponent(playlist[1]!);
-    } catch {
-      return fail(400, "Bad playlist name");
-    }
-    return addToPlaylist(request, name);
-  }
   return fail(404, "Not found");
 }

@@ -22,7 +22,9 @@ the website and the commands.
 - Discord only lets the page talk to its own address, so artwork and icons load through
   `/api/picture`, which fetches from a fixed list of hosts (`src/activity/media.ts`). A new music
   source whose artwork lives elsewhere needs its host added there.
-- Links (settings, playlists, a track's page) open in the browser.
+- Playlists are a section of the player, so they can be made and changed inside Discord too
+  (`/api/playlists`, always the signed-in member's own).
+- Links (settings, a track's page) open in the browser.
 
 ## After changing the player
 

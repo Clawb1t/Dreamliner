@@ -202,7 +202,7 @@ function profileViewerId(url: URL): string | null {
 
 /** Drops every cached public view of one user (all viewers), plus the shared boards they can be on. */
 function invalidatePublicProfileCaches(userId: string): void {
-  for (const prefix of ["pp", "pp-id", "pp-stats", "pp-act", "pp-hours", "pp-servers", "pp-cards"]) {
+  for (const prefix of ["pp", "pp-id", "pp-stats", "pp-act", "pp-hours", "pp-servers"]) {
     dropCached(`${prefix}:${userId}:`);
   }
   // Leaderboards drop Ghost Mode users on every response (presentBoard), cached and stored copies
@@ -2455,26 +2455,6 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           const viewerId = profileViewerId(url);
           const guilds = await cached(`pp-servers:${publicProfileServersMatch[1]!}:${viewerId ?? "anon"}`, 60_000, () => buildPublicProfileServers(client, publicProfileServersMatch[1]!, viewerId));
           sendJson(res, 200, { ok: true, guilds });
-          return;
-        }
-
-        // Trading cards: the signed-in user's collection and weekly claim (their id is in the path).
-        const userCardsMatch = /^\/bridge\/users\/(\d{15,22})\/cards(\/claim)?$/.exec(url.pathname);
-        if (userCardsMatch && req.method === (userCardsMatch[2] ? "POST" : "GET")) {
-          const { claimUserCard, userCards } = await import("./webCards.js");
-          if (!userCardsMatch[2]) {
-            sendJson(res, 200, { ok: true, ...userCards(userCardsMatch[1]!) });
-            return;
-          }
-          const result = claimUserCard(userCardsMatch[1]!);
-          sendJson(res, result.status, result.body);
-          return;
-        }
-
-        // Every card that can be collected, the same for everyone.
-        if (url.pathname === "/bridge/cards" && req.method === "GET") {
-          const { publicCards } = await import("./webCards.js");
-          sendJson(res, 200, { ok: true, cards: publicCards(Number(url.searchParams.get("limit")) || undefined) });
           return;
         }
 

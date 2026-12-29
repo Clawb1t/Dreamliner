@@ -192,15 +192,6 @@ describe("the buttons on an offer", () => {
 });
 
 describe("the website's side", () => {
-  it("shows a collection and claims once", () => {
-    const before = web.userCards(A);
-    assert.equal(before.nextClaimAt, null);
-    assert.equal(before.cards.length, 3);
-    assert.equal(web.claimUserCard(A).status, 200);
-    assert.equal(web.claimUserCard(A).status, 409);
-    assert.ok(web.userCards(A).nextClaimAt);
-  });
-
   it("checks cards that staff add or change", () => {
     const good = { name: "  New   card ", rarity: "rare", imageKey: "737.png" };
     const made = web.createAdminCard(good, "staff");

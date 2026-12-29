@@ -24,6 +24,8 @@ const log = getLogger("activity");
 
 /** A queued track carries its encoded Lavalink data, so this is roomier than most APIs. */
 const MAX_BODY = 32 * 1024;
+/** A new playlist arrives whole, with every one of its tracks. */
+const MAX_PLAYLIST_BODY = 1024 * 1024;
 
 /** Requests per key per minute, in a sliding minute bucket. */
 const buckets = new Map<string, { count: number; resetAt: number }>();
@@ -57,13 +59,13 @@ function sendPicture(res: http.ServerResponse, picture: Picture | null): void {
   res.end(picture.data);
 }
 
-function readBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+function readBody(req: http.IncomingMessage, max = MAX_BODY): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => {
       size += c.length;
-      if (size > MAX_BODY) {
+      if (size > max) {
         reject(new Error("too large"));
         req.destroy();
       } else chunks.push(c);
@@ -160,7 +162,7 @@ export async function startActivityServer(client: Client): Promise<void> {
           method,
           path,
           query: url.searchParams,
-          readBody: () => readBody(req),
+          readBody: () => readBody(req, method === "POST" && path === "/api/playlists" ? MAX_PLAYLIST_BODY : MAX_BODY),
           limited: (key, perMinute) => limited(`${key}:${user.id}`, perMinute),
         });
         if (result.status >= 400 && path === "/api/session") {

@@ -13,7 +13,6 @@ import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "../../db/client.js";
 import { hourlyActivityFor } from "../privacy/crossServer.js";
 import { getProgressionBadges } from "../progressionBadges/index.js";
-import { RARITIES } from "../../plugins/utility/functions/cards/store.js";
 import { flushCommandUsage } from "./commands.js";
 import { flushEmojiUsage } from "./emoji.js";
 import { busiestDay, longestStreak, monthlyTotals, sharePercent, topPercent, weekdayTotals, yearHeatmap, type Streak } from "./summary.js";
@@ -79,11 +78,6 @@ export type WrappedPayload = {
     topTracks: Array<{ title: string; author: string | null; uri: string | null; artwork: string | null; plays: number }>;
     topArtist: { name: string; plays: number } | null;
     topServer: { name: string; plays: number } | null;
-  } | null;
-  cards: {
-    collected: number;
-    rarities: Record<string, number>;
-    rarest: { name: string; rarity: string } | null;
   } | null;
   community: {
     quizzes: { taken: number; bestPercent: number | null } | null;
@@ -317,18 +311,13 @@ export async function buildWrapped(client: Client, userId: string, year: number,
   }
 
   // --- Trading cards (timestamps in seconds) ------------------------------------------------------
-  const cardRows = all<{ name: string; rarity: string }>(sql`
-    SELECT t.name AS name, t.rarity AS rarity
-    FROM trading_card_copies c JOIN trading_cards t ON t.id = c.card_id
-    WHERE c.user_id = ${userId} AND c.obtained_at >= ${b.startSec} AND c.obtained_at < ${b.endSec}
-  `);
-  let cards: WrappedPayload["cards"] = null;
-  if (cardRows.length) {
-    const rarities: Record<string, number> = {};
-    for (const card of cardRows) rarities[card.rarity] = (rarities[card.rarity] ?? 0) + 1;
-    const rank = (rarity: string) => (RARITIES as readonly string[]).indexOf(rarity);
-    cards = { collected: cardRows.length, rarities, rarest: cardRows.reduce((top, card) => (rank(card.rarity) > rank(top.rarity) ? card : top)) };
-  }
+  // Only counts towards the personality. The cards themselves are shown in Discord, never on the website.
+  const cardsCollected = num(
+    one<{ total: number }>(sql`
+      SELECT COUNT(*) AS total FROM trading_card_copies
+      WHERE user_id = ${userId} AND obtained_at >= ${b.startSec} AND obtained_at < ${b.endSec}
+    `)?.total,
+  );
 
   // --- Community --------------------------------------------------------------------------------
   const quizRow = one<{ taken: number; best: number | null }>(sql`
@@ -412,7 +401,7 @@ export async function buildWrapped(client: Client, userId: string, year: number,
     longestVoiceDay: voice?.longestDay ?? null,
     emojiTotal,
     musicPlays: music?.plays ?? 0,
-    cardsCollected: cards?.collected ?? 0,
+    cardsCollected,
     communityCount: (community.quizzes?.taken ?? 0) + (community.giveaways?.entered ?? 0) + (community.starboard?.posts ?? 0) + invites,
     commandRows: commandRows.map((row) => ({ name: row.name, uses: num(row.uses) })),
     pluginOf: options.pluginOf,
@@ -432,7 +421,6 @@ export async function buildWrapped(client: Client, userId: string, year: number,
     streaks,
     emoji,
     music,
-    cards,
     community: communityFilled > 0 ? community : null,
     commands,
     badges,
