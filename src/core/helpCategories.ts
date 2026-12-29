@@ -392,6 +392,12 @@ export const PLUGIN_DISPLAY: Record<string, EditorPluginMeta> = {
     description:
       "Hides the server from a member while staff review them: they get a private channel, staff get a review post, and Automod and other protection can send people there on their own.",
   },
+  consistency: {
+    key: "consistency",
+    name: "Consistency",
+    description:
+      "Compares every moderation decision with how similar cases were handled, so you can see whether people are treated the same whoever deals with them. Includes a penalty guide, cases that stand out, and each moderator's figures.",
+  },
   applications: {
     key: "applications",
     name: "Forms",
@@ -469,6 +475,7 @@ const PLUGIN_PRIMARY_CATEGORY: Record<string, string> = {
   infractions: "mod",
   appeals: "mod",
   quarantine: "mod",
+  consistency: "mod",
   team_control: "mod",
   slowmode: "mod",
   automod: "protect",

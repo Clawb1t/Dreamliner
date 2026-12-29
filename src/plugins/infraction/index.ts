@@ -57,6 +57,8 @@ export const infractionPlugin = definePlugin({
         const guildBan = ban as import("discord.js").GuildBan;
         const guildId = guildBan.guild.id;
         const userId = guildBan.user.id;
+        const { isRestoredBan } = await import("../../core/serverBackups/quietBans.js");
+        if (isRestoredBan(guildId, userId)) return;
         const { configManager } = await import("../../config/manager.js");
         const { getPluginSettings } = await import("../../core/permissionRoles.js");
         const settings = getPluginSettings(await configManager.getEffectiveConfig(guildId), "infractions") as { evidence_capture_enabled?: boolean };

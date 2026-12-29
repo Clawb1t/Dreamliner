@@ -199,7 +199,7 @@ export type SAPlan = {
   missingPermissions?: string[];
 };
 
-export type SAStepId = "backup" | "roles" | "categories" | "channels" | "permissions" | "order" | "cleanup" | "plugins" | "messages";
+export type SAStepId = "backup" | "roles" | "categories" | "channels" | "permissions" | "order" | "cleanup" | "plugins" | "messages" | "server" | "expressions" | "automod" | "events" | "members" | "bans";
 export type SAStepStatus = "pending" | "running" | "done" | "skipped" | "failed";
 export type SAStep = { id: SAStepId; label: string; status: SAStepStatus; done: number; total: number; note: string };
 
@@ -247,6 +247,12 @@ export const STEP_LABELS: Record<SAStepId, string> = {
   cleanup: "Cleaning up",
   plugins: "Dreamliner plugins",
   messages: "Starter messages",
+  server: "Server details",
+  expressions: "Emojis, stickers and sounds",
+  automod: "Discord AutoMod",
+  events: "Events",
+  members: "Giving roles back",
+  bans: "Bans",
 };
 
 export const TEXT_LIKE: ReadonlySet<SAChannelType> = new Set(["text", "announcement", "forum"]);

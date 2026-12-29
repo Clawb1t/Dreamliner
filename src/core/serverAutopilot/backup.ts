@@ -13,7 +13,7 @@ import {
   type ActorInfo,
   type PermName,
 } from "../actorPermissions.js";
-import { protectedChannelIds, roleEditable, structureOf, type GuildSnapshot, type SnapChannel, type SnapKind, type SnapOverwrite, type SnapRole } from "./snapshot.js";
+import { protectedChannelIds, roleEditable, structureOf, type GuildSnapshot, type SnapChannel, type SnapChannelExtra, type SnapKind, type SnapOverwrite, type SnapRole, type SnapRoleStyle } from "./snapshot.js";
 import type { SAStructure } from "./types.js";
 
 export type BackupRole = Omit<SnapRole, "members">;
@@ -97,6 +97,9 @@ export type RestoreRoleAction = {
   mentionable: boolean;
   permissions: string;
   position: number;
+  /** @everyone: only its permissions are restored. */
+  everyone?: boolean;
+  style?: SnapRoleStyle;
   changes: string[];
 };
 
@@ -115,7 +118,21 @@ export type RestoreChannelAction = {
   userLimit: number;
   position: number;
   overwrites: BackupOverwrite[];
+  extra?: SnapChannelExtra;
   changes: string[];
+};
+
+/** What `extra` holds, as `changes` names it. */
+export const EXTRA_WORDS: Record<keyof SnapChannelExtra, string> = {
+  archive: "thread archive time",
+  threadSlowmode: "thread slowmode",
+  region: "voice region",
+  video: "video quality",
+  tags: "tags",
+  reaction: "default reaction",
+  sort: "sort order",
+  layout: "forum layout",
+  requireTag: "required tags",
 };
 
 export type RestorePlan = {
@@ -186,9 +203,14 @@ export function computeRestorePlan(backup: SABackupStructure, snap: GuildSnapsho
   let skippedRoles = 0;
   let aboveActor = 0;
   for (const role of backup.roles) {
-    if (role.isEveryone || role.managed || role.isBooster) continue;
+    if (role.managed || role.isBooster) continue;
     const live = liveRoles.get(role.id);
-    const base = { backupId: role.id, name: role.name, color: role.color, hoist: role.hoist, mentionable: role.mentionable, position: role.position };
+    const base = { backupId: role.id, name: role.name, color: role.color, hoist: role.hoist, mentionable: role.mentionable, position: role.position, ...(role.style ? { style: role.style } : {}) };
+    if (role.isEveryone) {
+      const permissions = live && clampPermissions(BigInt(role.permissions), BigInt(live.permissions), botPerms, botAdmin);
+      if (live && permissions !== BigInt(live.permissions)) roles.push({ ...base, everyone: true, action: "update", roleId: live.id, permissions: permissions!.toString(), changes: ["permissions"] });
+      continue;
+    }
     if (!live) {
       roles.push({ ...base, action: "create", roleId: null, permissions: clampPermissions(BigInt(role.permissions), 0n, botPerms, botAdmin).toString(), changes: [] });
       continue;
@@ -210,6 +232,10 @@ export function computeRestorePlan(backup: SABackupStructure, snap: GuildSnapsho
     if (live.hoist !== role.hoist) changes.push("hoist");
     if (live.mentionable !== role.mentionable) changes.push("mentionable");
     if (BigInt(live.permissions) !== permissions) changes.push("permissions");
+    if (role.style && live.style) {
+      if (snap.perks?.gradients && (role.style.secondary !== live.style.secondary || role.style.tertiary !== live.style.tertiary)) changes.push("gradient");
+      if (snap.perks?.roleIcons && (role.style.icon !== live.style.icon || role.style.emoji !== live.style.emoji)) changes.push("icon");
+    }
     roles.push({ ...base, action: changes.length ? "update" : "skip", roleId: live.id, permissions: permissions.toString(), changes });
   }
   if (skippedRoles) warnings.push(`${skippedRoles} role${skippedRoles === 1 ? " is" : "s are"} above Dreamliner's role and can't be restored.`);
@@ -229,6 +255,7 @@ export function computeRestorePlan(backup: SABackupStructure, snap: GuildSnapsho
       bitrate: channel.bitrate,
       userLimit: channel.userLimit,
       position: channel.position,
+      ...(channel.extra ? { extra: channel.extra } : {}),
       overwrites: clampRestoreOverwrites(channel.overwrites, live?.overwrites ?? [], botPerms, botAdmin),
     };
     if (!live) return { ...base, action: "create", channelId: null, changes: [] };
@@ -238,6 +265,12 @@ export function computeRestorePlan(backup: SABackupStructure, snap: GuildSnapsho
     if (live.nsfw !== channel.nsfw) changes.push("nsfw");
     if (live.slowmode !== channel.slowmode) changes.push("slowmode");
     if (live.userLimit !== channel.userLimit) changes.push("user limit");
+    if (channel.bitrate && live.bitrate !== Math.min(channel.bitrate, snap.perks?.maxBitrate ?? channel.bitrate)) changes.push("bitrate");
+    if (channel.extra && live.extra) {
+      for (const key of Object.keys(EXTRA_WORDS) as Array<keyof SnapChannelExtra>) {
+        if (JSON.stringify(channel.extra[key]) !== JSON.stringify(live.extra[key])) changes.push(EXTRA_WORDS[key]);
+      }
+    }
     if ((live.parentId ?? null) !== (channel.parentId ?? null)) changes.push("move");
     const sig = (list: Array<{ id: string; allow: string; deny: string }>) => list.map((o) => `${o.id}:${o.allow}:${o.deny}`).sort().join("|");
     if (sig(live.overwrites) !== sig(base.overwrites)) changes.push("permissions");

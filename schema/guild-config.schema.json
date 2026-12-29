@@ -24299,6 +24299,673 @@
           "default": {},
           "title": "Quarantine"
         },
+        "consistency": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "Turn this plugin on or off for the server.",
+              "title": "Enabled"
+            },
+            "config": {
+              "type": "object",
+              "properties": {
+                "window_days": {
+                  "type": "integer",
+                  "minimum": 30,
+                  "maximum": 730,
+                  "default": 180,
+                  "description": "How far back to compare. Older cases are left out, so today's staff aren't held to how things used to be done.",
+                  "title": "Window Days"
+                },
+                "history_days": {
+                  "type": "integer",
+                  "minimum": 7,
+                  "maximum": 730,
+                  "default": 90,
+                  "description": "How long an earlier case counts as history when deciding whether two cases are alike.",
+                  "title": "History Days"
+                },
+                "history_counts": {
+                  "type": "string",
+                  "enum": [
+                    "all",
+                    "same_offence"
+                  ],
+                  "default": "all",
+                  "description": "Which earlier cases count as history. all: any case. same_offence: only ones for the same thing.",
+                  "title": "History Counts"
+                },
+                "sensitivity": {
+                  "type": "string",
+                  "enum": [
+                    "relaxed",
+                    "balanced",
+                    "strict"
+                  ],
+                  "default": "balanced",
+                  "description": "How different a punishment has to be before it stands out.",
+                  "title": "Sensitivity"
+                },
+                "count_automatic": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Also compare punishments Dreamliner gave by itself (Automod, escalation, Scam Protect and others). Off compares people's decisions only.",
+                  "title": "Count Automatic"
+                },
+                "exclude_overturned": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Leave out cases overturned on appeal, so a mistake never becomes what's usual.",
+                  "title": "Exclude Overturned"
+                },
+                "use_guide": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Compare with the penalty guide first, for offences that have one.",
+                  "title": "Use Guide"
+                },
+                "offences": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9_]{1,32}$",
+                        "title": "Id"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "description": "What staff call it, such as Spam.",
+                        "title": "Name"
+                      },
+                      "keywords": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 2,
+                          "maxLength": 60
+                        },
+                        "maxItems": 60,
+                        "default": [],
+                        "description": "Words and phrases in a case's reason that mean it was for this.",
+                        "title": "Keywords"
+                      },
+                      "guide": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "after": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 50,
+                              "description": "How many earlier cases the member has when this step starts to apply. 0 is the first time.",
+                              "title": "After"
+                            },
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "warn",
+                                "mute",
+                                "kick",
+                                "softban",
+                                "tempban",
+                                "ban"
+                              ],
+                              "description": "The punishment staff should give.",
+                              "title": "Type"
+                            },
+                            "duration_ms": {
+                              "type": "integer",
+                              "minimum": 60000,
+                              "maximum": 157680000000,
+                              "description": "How long, for a mute or a tempban.",
+                              "title": "Duration Ms",
+                              "x-dreamliner": {
+                                "kind": "ms",
+                                "setup": "Enter milliseconds. 1,000 = 1 second · 60,000 = 1 minute · 3,600,000 = 1 hour."
+                              }
+                            }
+                          },
+                          "required": [
+                            "after",
+                            "type"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 8,
+                        "default": [],
+                        "description": "What it should lead to, from the first time onwards. Leave empty to compare with past cases only.",
+                        "title": "Guide"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 40,
+                  "default": [
+                    {
+                      "id": "spam",
+                      "name": "Spam",
+                      "keywords": [
+                        "spam",
+                        "spamming",
+                        "spammed",
+                        "flood",
+                        "flooding",
+                        "mass mention",
+                        "mass ping",
+                        "ping spam",
+                        "caps",
+                        "repeated messages",
+                        "copypasta"
+                      ],
+                      "guide": []
+                    },
+                    {
+                      "id": "advertising",
+                      "name": "Advertising",
+                      "keywords": [
+                        "advertising",
+                        "advertisement",
+                        "advertised",
+                        "self promo",
+                        "self promotion",
+                        "promoting",
+                        "invite link",
+                        "server invite",
+                        "discord invite",
+                        "dm advertising"
+                      ],
+                      "guide": []
+                    },
+                    {
+                      "id": "harassment",
+                      "name": "Harassment and insults",
+                      "keywords": [
+                        "harassment",
+                        "harassing",
+                        "harassed",
+                        "bullying",
+                        "insult",
+                        "insults",
+                        "insulting",
+                        "toxic",
+                        "toxicity",
+                        "disrespect",
+                        "disrespectful",
+                        "being rude",
+                        "flaming",
+                        "personal attack"
+                      ],
+                      "guide": []
+                    },
+                    {
+                      "id": "hate",
+                      "name": "Hate speech",
+                      "keywords": [
+                        "hate speech",
+                        "slur",
+                        "slurs",
+                        "racism",
+                        "racist",
+                        "homophobia",
+                        "homophobic",
+                        "transphobia",
+                        "transphobic",
+                        "antisemitism",
+                        "antisemitic",
+                        "sexism",
+                        "sexist",
+                        "discrimination",
+                        "nazi"
+                      ],
+                      "guide": []
+                    },
+                    {
+                      "id": "threats",
+                      "name": "Threats and doxxing",
+                      "keywords": [
+                        "threat",
+                        "threats",
+                        "threatening",
+                        "dox",
+                        "doxx",
+                        "doxing",
+                        "doxxing",
+                        "doxxed",
+                        "personal information",
+                        "swatting",
+                        "blackmail"
+                      ],
+                      "guide": []
+                    },
+                    {
+                      "id": "adult",
+                      "name": "Adult or shocking content",
+                      "keywords": [
+                        "nsfw",
+                        "porn",
+                        "nudity",
+                        "nude",
+                        "sexual content",
+                        "sexual",
+                        "gore",
+                        "shock content",
+                        "inappropriate content"
+                      ],
+                      "guide": []
+                    },
+                    {
+                      "id": "scam",
+                      "name": "Scams",
+                      "keywords": [
+                        "scam",
+                        "scams",
+                        "scammer",
+                        "scamming",
+                        "phishing",
+                        "free nitro",
+                        "fake giveaway",
+                        "malware",
+                        "token grabber",
+                        "hacked account",
+                        "compromised account"
+                      ],
+                      "guide": []
+                    },
+                    {
+                      "id": "raid",
+                      "name": "Raiding",
+                      "keywords": [
+                        "raid",
+                        "raider",
+                        "raiding",
+                        "raided",
+                        "nuke",
+                        "nuking"
+                      ],
+                      "guide": []
+                    },
+                    {
+                      "id": "evasion",
+                      "name": "Getting round a punishment",
+                      "keywords": [
+                        "ban evasion",
+                        "mute evasion",
+                        "evading",
+                        "evasion",
+                        "bypass",
+                        "bypassing",
+                        "alt account",
+                        "alt of"
+                      ],
+                      "guide": []
+                    },
+                    {
+                      "id": "impersonation",
+                      "name": "Impersonation",
+                      "keywords": [
+                        "impersonation",
+                        "impersonating",
+                        "impersonated",
+                        "pretending to be",
+                        "fake staff"
+                      ],
+                      "guide": []
+                    },
+                    {
+                      "id": "underage",
+                      "name": "Under age",
+                      "keywords": [
+                        "underage",
+                        "under age",
+                        "under 13",
+                        "too young"
+                      ],
+                      "guide": []
+                    },
+                    {
+                      "id": "drama",
+                      "name": "Arguing and off-topic",
+                      "keywords": [
+                        "off topic",
+                        "off-topic",
+                        "offtopic",
+                        "wrong channel",
+                        "drama",
+                        "arguing",
+                        "argument",
+                        "backseat moderating",
+                        "mini modding",
+                        "minimodding",
+                        "trolling",
+                        "troll",
+                        "disruptive"
+                      ],
+                      "guide": []
+                    }
+                  ],
+                  "description": "The kinds of offence cases are sorted into, from the words in their reason.",
+                  "title": "Offences"
+                },
+                "nudge": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Privately tell a moderator, right after a command, when their punishment is far from what similar cases got. Nothing is undone.",
+                  "title": "Nudge"
+                },
+                "alerts": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "Post in a channel when a new case stands out.",
+                      "title": "Enabled"
+                    },
+                    "channel_id": {
+                      "type": "string",
+                      "description": "Where those posts go. Pick a channel only senior staff can see: they name the moderator. Paste a Discord channel ID (Developer Mode → right-click channel → Copy Channel ID).",
+                      "title": "Channel Id",
+                      "x-dreamliner": {
+                        "kind": "channel",
+                        "setup": "Enable Developer Mode in Discord (User Settings → Advanced), then right-click the channel → Copy Channel ID."
+                      }
+                    },
+                    "direction": {
+                      "type": "string",
+                      "enum": [
+                        "both",
+                        "harsher",
+                        "lighter"
+                      ],
+                      "default": "both",
+                      "description": "Which cases to post about.",
+                      "title": "Direction"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": {},
+                  "title": "Alerts"
+                },
+                "show_on_appeals": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Show appeal reviewers how similar cases were handled.",
+                  "title": "Show On Appeals"
+                },
+                "show_on_quarantine": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Show quarantine reviewers how similar cases were handled.",
+                  "title": "Show On Quarantine"
+                },
+                "show_on_team": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Show how a staff member's decisions compare on their Team Control profile.",
+                  "title": "Show On Team"
+                },
+                "can_view": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Allow members to see how consistent moderation is, including each moderator's figures.",
+                  "title": "View",
+                  "x-dreamliner": {
+                    "kind": "permission",
+                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
+                  }
+                },
+                "can_review": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Allow members to review cases that stand out and change what offence a case was for.",
+                  "title": "Review",
+                  "x-dreamliner": {
+                    "kind": "permission",
+                    "setup": "These are base permissions. Grant them to a Dreamliner Role on the Roles page instead of enabling them here directly."
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "default": {
+                "window_days": 180,
+                "history_days": 90,
+                "history_counts": "all",
+                "sensitivity": "balanced",
+                "count_automatic": false,
+                "exclude_overturned": true,
+                "use_guide": true,
+                "offences": [
+                  {
+                    "id": "spam",
+                    "name": "Spam",
+                    "keywords": [
+                      "spam",
+                      "spamming",
+                      "spammed",
+                      "flood",
+                      "flooding",
+                      "mass mention",
+                      "mass ping",
+                      "ping spam",
+                      "caps",
+                      "repeated messages",
+                      "copypasta"
+                    ],
+                    "guide": []
+                  },
+                  {
+                    "id": "advertising",
+                    "name": "Advertising",
+                    "keywords": [
+                      "advertising",
+                      "advertisement",
+                      "advertised",
+                      "self promo",
+                      "self promotion",
+                      "promoting",
+                      "invite link",
+                      "server invite",
+                      "discord invite",
+                      "dm advertising"
+                    ],
+                    "guide": []
+                  },
+                  {
+                    "id": "harassment",
+                    "name": "Harassment and insults",
+                    "keywords": [
+                      "harassment",
+                      "harassing",
+                      "harassed",
+                      "bullying",
+                      "insult",
+                      "insults",
+                      "insulting",
+                      "toxic",
+                      "toxicity",
+                      "disrespect",
+                      "disrespectful",
+                      "being rude",
+                      "flaming",
+                      "personal attack"
+                    ],
+                    "guide": []
+                  },
+                  {
+                    "id": "hate",
+                    "name": "Hate speech",
+                    "keywords": [
+                      "hate speech",
+                      "slur",
+                      "slurs",
+                      "racism",
+                      "racist",
+                      "homophobia",
+                      "homophobic",
+                      "transphobia",
+                      "transphobic",
+                      "antisemitism",
+                      "antisemitic",
+                      "sexism",
+                      "sexist",
+                      "discrimination",
+                      "nazi"
+                    ],
+                    "guide": []
+                  },
+                  {
+                    "id": "threats",
+                    "name": "Threats and doxxing",
+                    "keywords": [
+                      "threat",
+                      "threats",
+                      "threatening",
+                      "dox",
+                      "doxx",
+                      "doxing",
+                      "doxxing",
+                      "doxxed",
+                      "personal information",
+                      "swatting",
+                      "blackmail"
+                    ],
+                    "guide": []
+                  },
+                  {
+                    "id": "adult",
+                    "name": "Adult or shocking content",
+                    "keywords": [
+                      "nsfw",
+                      "porn",
+                      "nudity",
+                      "nude",
+                      "sexual content",
+                      "sexual",
+                      "gore",
+                      "shock content",
+                      "inappropriate content"
+                    ],
+                    "guide": []
+                  },
+                  {
+                    "id": "scam",
+                    "name": "Scams",
+                    "keywords": [
+                      "scam",
+                      "scams",
+                      "scammer",
+                      "scamming",
+                      "phishing",
+                      "free nitro",
+                      "fake giveaway",
+                      "malware",
+                      "token grabber",
+                      "hacked account",
+                      "compromised account"
+                    ],
+                    "guide": []
+                  },
+                  {
+                    "id": "raid",
+                    "name": "Raiding",
+                    "keywords": [
+                      "raid",
+                      "raider",
+                      "raiding",
+                      "raided",
+                      "nuke",
+                      "nuking"
+                    ],
+                    "guide": []
+                  },
+                  {
+                    "id": "evasion",
+                    "name": "Getting round a punishment",
+                    "keywords": [
+                      "ban evasion",
+                      "mute evasion",
+                      "evading",
+                      "evasion",
+                      "bypass",
+                      "bypassing",
+                      "alt account",
+                      "alt of"
+                    ],
+                    "guide": []
+                  },
+                  {
+                    "id": "impersonation",
+                    "name": "Impersonation",
+                    "keywords": [
+                      "impersonation",
+                      "impersonating",
+                      "impersonated",
+                      "pretending to be",
+                      "fake staff"
+                    ],
+                    "guide": []
+                  },
+                  {
+                    "id": "underage",
+                    "name": "Under age",
+                    "keywords": [
+                      "underage",
+                      "under age",
+                      "under 13",
+                      "too young"
+                    ],
+                    "guide": []
+                  },
+                  {
+                    "id": "drama",
+                    "name": "Arguing and off-topic",
+                    "keywords": [
+                      "off topic",
+                      "off-topic",
+                      "offtopic",
+                      "wrong channel",
+                      "drama",
+                      "arguing",
+                      "argument",
+                      "backseat moderating",
+                      "mini modding",
+                      "minimodding",
+                      "trolling",
+                      "troll",
+                      "disruptive"
+                    ],
+                    "guide": []
+                  }
+                ],
+                "nudge": true,
+                "alerts": {
+                  "enabled": false,
+                  "direction": "both"
+                },
+                "show_on_appeals": true,
+                "show_on_quarantine": true,
+                "show_on_team": true,
+                "can_view": false,
+                "can_review": false
+              },
+              "title": "Config"
+            }
+          },
+          "additionalProperties": false,
+          "default": {},
+          "title": "Consistency"
+        },
         "characters": {
           "type": "object",
           "properties": {

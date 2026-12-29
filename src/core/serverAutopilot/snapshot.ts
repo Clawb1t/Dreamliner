@@ -2,7 +2,7 @@
  * A plain-data picture of a guild's structure (channels, roles, the bot's standing), so plans,
  * backups and restores are computed by pure functions that tests can feed directly.
  */
-import { ChannelType, OverwriteType, PermissionFlagsBits, type Guild, type GuildBasedChannel } from "discord.js";
+import { ChannelFlags, ChannelType, OverwriteType, PermissionFlagsBits, type Guild, type GuildBasedChannel } from "discord.js";
 import type { SAExistingChannelType, SAStructure } from "./types.js";
 
 export type SnapKind = SAExistingChannelType | "category";
@@ -24,6 +24,21 @@ export type SnapChannel = {
   userLimit: number;
   hasMessages: boolean;
   overwrites: SnapOverwrite[];
+  /** Settings only backups care about. Missing in backups from before they were saved. */
+  extra?: SnapChannelExtra;
+};
+
+export type SnapTag = { name: string; moderated: boolean; emojiId: string | null; emojiName: string | null };
+export type SnapChannelExtra = {
+  archive: number | null;
+  threadSlowmode: number;
+  region: string | null;
+  video: number | null;
+  tags: SnapTag[];
+  reaction: { emojiId: string | null; emojiName: string | null } | null;
+  sort: number | null;
+  layout: number;
+  requireTag: boolean;
 };
 
 export type SnapRole = {
@@ -38,7 +53,11 @@ export type SnapRole = {
   isEveryone: boolean;
   isBooster: boolean;
   members: number;
+  /** A gradient's other colours, and the role's icon. Missing in backups from before they were saved. */
+  style?: SnapRoleStyle;
 };
+
+export type SnapRoleStyle = { secondary: number | null; tertiary: number | null; icon: string | null; iconFile?: string; emoji: string | null };
 
 export type GuildSnapshot = {
   id: string;
@@ -54,6 +73,8 @@ export type GuildSnapshot = {
   bot: { userId: string; roleId: string | null; highestPosition: number; permissions: string; administrator: boolean };
   /** Channels currently used as a Dreamliner log channel. */
   logChannelIds: string[];
+  /** Boost perks that decide whether a role's icon or gradient can be set. */
+  perks?: { roleIcons: boolean; gradients: boolean; maxBitrate: number };
 };
 
 export function kindOf(type: ChannelType): SnapKind {
@@ -86,6 +107,15 @@ function snapChannel(channel: GuildBasedChannel): SnapChannel | null {
     userLimit?: number;
     lastMessageId?: string | null;
     rawPosition?: number;
+    defaultAutoArchiveDuration?: number | null;
+    defaultThreadRateLimitPerUser?: number | null;
+    rtcRegion?: string | null;
+    videoQualityMode?: number | null;
+    availableTags?: Array<{ name: string; moderated: boolean; emoji: { id: string | null; name: string | null } | null }>;
+    defaultReactionEmoji?: { id: string | null; name: string | null } | null;
+    defaultSortOrder?: number | null;
+    defaultForumLayout?: number;
+    flags?: { has(flag: ChannelFlags): boolean };
     permissionOverwrites?: { cache: Map<string, { id: string; type: OverwriteType; allow: { bitfield: bigint }; deny: { bitfield: bigint } }> };
   };
   return {
@@ -107,6 +137,17 @@ function snapChannel(channel: GuildBasedChannel): SnapChannel | null {
       allow: o.allow.bitfield.toString(),
       deny: o.deny.bitfield.toString(),
     })),
+    extra: {
+      archive: c.defaultAutoArchiveDuration ?? null,
+      threadSlowmode: c.defaultThreadRateLimitPerUser ?? 0,
+      region: c.rtcRegion ?? null,
+      video: c.videoQualityMode ?? null,
+      tags: (c.availableTags ?? []).map((tag) => ({ name: tag.name, moderated: tag.moderated, emojiId: tag.emoji?.id ?? null, emojiName: tag.emoji?.id ? null : (tag.emoji?.name ?? null) })),
+      reaction: c.defaultReactionEmoji ? { emojiId: c.defaultReactionEmoji.id ?? null, emojiName: c.defaultReactionEmoji.id ? null : (c.defaultReactionEmoji.name ?? null) } : null,
+      sort: c.defaultSortOrder ?? null,
+      layout: c.defaultForumLayout ?? 0,
+      requireTag: Boolean(c.flags?.has(ChannelFlags.RequireTag)),
+    },
   };
 }
 
@@ -126,6 +167,13 @@ export function snapshotGuild(guild: Guild, logChannelIds: string[] = []): Guild
     isEveryone: role.id === guild.id,
     isBooster: Boolean(role.tags?.premiumSubscriberRole),
     members: role.members.size,
+    style: {
+      secondary: role.colors.secondaryColor ?? null,
+      tertiary: role.colors.tertiaryColor ?? null,
+      icon: role.icon ?? null,
+      ...(role.icon ? { iconFile: `role-${role.icon}.png` } : {}),
+      emoji: role.unicodeEmoji ?? null,
+    },
   }));
   const botPerms = me?.permissions.bitfield ?? 0n;
   return {
@@ -147,6 +195,11 @@ export function snapshotGuild(guild: Guild, logChannelIds: string[] = []): Guild
       administrator: (botPerms & PermissionFlagsBits.Administrator) !== 0n,
     },
     logChannelIds: [...new Set(logChannelIds.filter(Boolean))],
+    perks: {
+      roleIcons: guild.features.includes("ROLE_ICONS"),
+      gradients: (guild.features as string[]).includes("ENHANCED_ROLE_COLORS"),
+      maxBitrate: guild.maximumBitrate,
+    },
   };
 }
 

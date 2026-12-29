@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, isNotNull, like, lte, or, sql } from "drizzle-orm";
 import type { ActionRowBuilder, Client, Guild, GuildMember, MessageActionRowComponentBuilder, User } from "discord.js";
 import { getDb } from "../../../db/client.js";
-import { appeals, modCases } from "../../../db/schema.js";
+import { appeals, consistencyReviews, modCases } from "../../../db/schema.js";
 import type { InfractionConfig } from "../../../config/schemas/infraction.js";
 import type { GuildConfig } from "../../../config/schemas/guild.js";
 import type { InfractionType } from "../../../config/schemas/infraction.js";
@@ -94,6 +94,7 @@ export async function createInfraction(input: {
   void captureEvidenceOnCase(input.guildId, input.userId, row.id, input.modId).catch((err) =>
     log.error("Evidence capture error:", err),
   );
+  void import("../../consistency/functions/live.js").then(({ onCaseCreated }) => onCaseCreated(row.guildId, row.id)).catch((err) => log.error("Consistency check error:", err));
 
   return rowToRecord(row);
 }
@@ -298,6 +299,7 @@ export async function updateInfractionDuration(
 export async function deleteInfraction(guildId: string, id: number) {
   const db = getDb();
   await db.delete(modCases).where(and(eq(modCases.guildId, guildId), eq(modCases.id, id)));
+  await db.delete(consistencyReviews).where(and(eq(consistencyReviews.guildId, guildId), eq(consistencyReviews.caseId, id)));
 }
 
 export async function getExpiredActiveInfractions(): Promise<InfractionRecord[]> {

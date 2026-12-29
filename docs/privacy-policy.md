@@ -66,6 +66,7 @@ When administrators use the dashboard, `/config`, or related commands, we store:
 Depending on which plugins a server has enabled, we may create and store:
 
 - **Moderation cases** (type, reason, moderator and target IDs, timestamps, expiry, and structured metadata about how the case was created)
+- **Consistency reviews** (only on servers that use Consistency: what staff said about how a case compares with similar ones, any note they wrote, who wrote it and when)
 - **Automod strike counts and hit history**
 - **Message log cache** used for edit/delete logging (author ID, username, channel name, and message content, time-limited; see section 7)
 - **Message archives** produced by tools like `/clean` or `/source` (author tags, message content, and attachment URLs, kept until an operator deletes them)
@@ -220,6 +221,7 @@ Retention depends on the feature involved and on whether administrators or membe
 | **Evidence mode captures** (`/evidence add`, or auto-captured when a moderation case is created) | **42 days** from capture, regardless of the server's content retention setting |
 | **Guild configuration** | Until overwritten, deleted by operators, or the server is removed from our systems |
 | **Moderation cases & strikes** | Kept until deleted by authorized commands/operators; expired actions may remain as inactive history |
+| **Consistency reviews** | Kept until staff clear them or the case is deleted |
 | **Clean/source archives** | Kept until deleted by operators (no automatic short TTL); message *content* inside them is redacted per the server's content retention setting above |
 | **Name / username history** | Kept while the related plugins remain in use and records are not cleared |
 | **Birthdays** | Until the member removes it with `/birthday remove` or erases their data. Celebration records are kept per server until the member erases their data |

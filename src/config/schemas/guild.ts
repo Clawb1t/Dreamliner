@@ -12,6 +12,7 @@ import { zQuizzesPluginSection } from "./quizzes.js";
 import { zScamProtectPluginSection } from "./scamProtect.js";
 import { zPassportPluginSection } from "./passport.js";
 import { zAppealsPluginSection } from "./appeals.js";
+import { zConsistencyPluginSection } from "./consistency.js";
 import { zQuarantinePluginSection } from "./quarantine.js";
 import { zCharactersPluginSection } from "./characters.js";
 import { zIncidentResponsePluginSection } from "./incidentResponse.js";
@@ -356,6 +357,7 @@ export const zGuildConfig = z.strictObject({
       applications: zApplicationsPluginSection.default({}),
       appeals: zAppealsPluginSection.default({}),
       quarantine: zQuarantinePluginSection.default({}),
+      consistency: zConsistencyPluginSection.default({}),
       characters: zCharactersPluginSection.default({}),
     })
     .default({}),

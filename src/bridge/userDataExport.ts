@@ -18,6 +18,7 @@ import {
   guildStatsUserDaily,
   guildUserTrail,
   memberIdentity,
+  consistencyReviews,
   modCases,
   modStrikes,
   nameHistory,
@@ -492,6 +493,11 @@ export async function exportUserPersonalData(userId: string): Promise<UserDataEx
       label: "Quarantine messages",
       description: "Messages you wrote in a private quarantine channel. Deleted 42 days after the quarantine is decided.",
       rows: serializable(await db.select().from(quarantineMessages).where(eq(quarantineMessages.authorId, userId)).all()),
+    },
+    consistency_reviews: {
+      label: "Case comparisons you reviewed",
+      description: "What you said, as staff, about how a case compares with similar ones.",
+      rows: serializable(await db.select().from(consistencyReviews).where(eq(consistencyReviews.reviewedBy, userId)).all()),
     },
     quarantine_events: {
       label: "Quarantine timeline entries",

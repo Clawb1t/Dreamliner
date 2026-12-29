@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-28T15:20:19.020Z",
+  "generatedAt": "2026-12-29T19:58:49.824Z",
   "templatePath": "config/default.server.yaml",
   "schemaPath": "schema/guild-config.schema.json",
   "categories": [
@@ -23,6 +23,11 @@
           "key": "quarantine",
           "name": "Quarantine",
           "description": "Hides the server from a member while staff review them: they get a private channel, staff get a review post, and Automod and other protection can send people there on their own."
+        },
+        {
+          "key": "consistency",
+          "name": "Consistency",
+          "description": "Compares every moderation decision with how similar cases were handled, so you can see whether people are treated the same whoever deals with them. Includes a penalty guide, cases that stand out, and each moderator's figures."
         },
         {
           "key": "team_control",
@@ -377,6 +382,13 @@
       "key": "quarantine",
       "name": "Quarantine",
       "description": "Hides the server from a member while staff review them: they get a private channel, staff get a review post, and Automod and other protection can send people there on their own.",
+      "category": "Moderation",
+      "categoryId": "mod"
+    },
+    {
+      "key": "consistency",
+      "name": "Consistency",
+      "description": "Compares every moderation decision with how similar cases were handled, so you can see whether people are treated the same whoever deals with them. Includes a penalty guide, cases that stand out, and each moderator's figures.",
       "category": "Moderation",
       "categoryId": "mod"
     },

@@ -3917,8 +3917,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         // Message Kits: kits[/:id[/duplicate|versions[/:v[/restore]]|send|sync|test]], validate, posts[/adopt|/:id],
         // import, schedules[/:id[/run]], assets[/:id[/file]], context.
         const messageKitsMatch = /^\/bridge\/guilds\/(\d+)\/message-kits\/([a-z]+(?:\/[a-z0-9]{1,32}){0,4})$/.exec(url.pathname);
-        // Server Autopilot: scan, generate, generations[/:id], plan, build, builds[/:id[/cancel]],
-        // backups[/:id[/restore]].
+        // Server Autopilot: scan, generate, generations[/:id], plan, build, builds[/:id[/cancel]].
         const evidencePagesMatch = /^\/bridge\/guilds\/(\d+)\/evidence\/((?:events|investigations)(?:\/[a-zA-Z0-9-]{1,64}(?:\/[a-z]{1,20})?)?)$/.exec(url.pathname);
         const serverAutopilotMatch = /^\/bridge\/guilds\/(\d+)\/server-autopilot\/([a-z]+(?:\/[a-z0-9]{1,20}){0,2})$/.exec(url.pathname);
         // First-run setup (webOnboarding.ts): state (GET/PUT) and "Create one for me" (POST create).
@@ -3950,11 +3949,11 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         const permissionRolesMatch =
           /^\/bridge\/guilds\/(\d+)\/permission-roles(?:\/(\d+)(?:\/(targets|grants))?)?$/.exec(url.pathname);
         const permissionCatalogMatch = /^\/bridge\/guilds\/(\d+)\/permission-catalog$/.exec(url.pathname);
-        const snapshotsMatch = /^\/bridge\/guilds\/(\d+)\/snapshots(?:\/(\d+)(?:\/(rollback|download))?)?$/.exec(
-          url.pathname,
-        );
-        const snapshotsImportMatch = /^\/bridge\/guilds\/(\d+)\/snapshots\/import$/.exec(url.pathname);
-        const snapshotScheduleMatch = /^\/bridge\/guilds\/(\d+)\/snapshots\/schedule$/.exec(url.pathname);
+        // Snapshots: list/save, import, :id[/download|/rollback|/undo]. Backups: list/create,
+        // :id[/restore], restores/:id.
+        const snapshotsMatch = /^\/bridge\/guilds\/(\d+)\/snapshots(?:\/(import|\d{1,12}(?:\/(?:rollback|undo|download))?))?$/.exec(url.pathname);
+        const consistencyMatch = /^\/bridge\/guilds\/(\d+)\/consistency(?:\/(usual|decisions(?:\/\d{1,12}(?:\/review)?)?|moderators\/\d{15,22}))?$/.exec(url.pathname);
+        const backupsMatch = /^\/bridge\/guilds\/(\d+)\/backups(?:\/(restores\/\d{1,12}|\d{1,12}(?:\/restore)?))?$/.exec(url.pathname);
         const botProfileRequestImageMatch = /^\/bridge\/guilds\/(\d+)\/bot-profile\/requests\/(\d+)\/image$/.exec(
           url.pathname,
         );
@@ -4111,8 +4110,8 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           !permissionRolesMatch &&
           !permissionCatalogMatch &&
           !snapshotsMatch &&
-          !snapshotsImportMatch &&
-          !snapshotScheduleMatch &&
+          !backupsMatch &&
+          !consistencyMatch &&
           !botProfileRequestImageMatch &&
           !botProfileRequestCancelMatch &&
           !botProfileMediaMatch &&
@@ -4252,8 +4251,8 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           permissionRolesMatch?.[1] ??
           permissionCatalogMatch?.[1] ??
           snapshotsMatch?.[1] ??
-          snapshotsImportMatch?.[1] ??
-          snapshotScheduleMatch?.[1] ??
+          backupsMatch?.[1] ??
+          consistencyMatch?.[1] ??
           botProfileRequestImageMatch?.[1] ??
           botProfileRequestCancelMatch?.[1] ??
           botProfileMediaMatch?.[1] ??
@@ -5665,7 +5664,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
-        if (serverAutopilotMatch || evidencePagesMatch) {
+        if (serverAutopilotMatch || evidencePagesMatch || snapshotsMatch || backupsMatch) {
           const method = req.method ?? "GET";
           if (!["GET", "POST", "DELETE"].includes(method)) {
             sendJson(res, 405, { error: "Method not allowed" });
@@ -5696,6 +5695,18 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           if (evidencePagesMatch) {
             const { handleEvidenceBridge } = await import("./webEvidenceEvents.js");
             const result = await handleEvidenceBridge(client, guild, method, evidencePagesMatch[2]!.split("/"), url.searchParams, body, userId);
+            sendJson(res, result.status, result.json);
+            return;
+          }
+          if (snapshotsMatch) {
+            const { handleSnapshotsBridge } = await import("./webSnapshots.js");
+            const result = await handleSnapshotsBridge(client, guild, method, (snapshotsMatch[2] ?? "").split("/").filter(Boolean), url.searchParams, body, userId);
+            sendJson(res, result.status, result.json);
+            return;
+          }
+          if (backupsMatch) {
+            const { handleBackupsBridge } = await import("./webBackups.js");
+            const result = await handleBackupsBridge(client, guild, method, (backupsMatch[2] ?? "").split("/").filter(Boolean), body, userId);
             sendJson(res, result.status, result.json);
             return;
           }
@@ -6272,219 +6283,6 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           }
           const { getPermissionCatalogForWeb } = await import("./webPermissionRoles.js");
           sendJson(res, 200, await getPermissionCatalogForWeb());
-          return;
-        }
-
-        if (snapshotsImportMatch) {
-          const { importWebSnapshot } = await import("./webSnapshots.js");
-          if (req.method !== "POST") {
-            sendJson(res, 405, { error: "Method not allowed" });
-            return;
-          }
-          let body: { userId?: string; label?: string; configJson?: string };
-          try {
-            body = JSON.parse(await readBody(req)) as typeof body;
-          } catch {
-            sendJson(res, 400, { error: "Invalid JSON body" });
-            return;
-          }
-          const userId = body.userId?.trim();
-          if (!userId || !(await memberCanManage(guild, userId))) {
-            sendJson(res, 403, { error: "Missing Manage Server permission." });
-            return;
-          }
-          if (typeof body.configJson !== "string" || !body.configJson.trim()) {
-            sendJson(res, 400, { error: "configJson is required" });
-            return;
-          }
-          const label = typeof body.label === "string" ? body.label.trim().slice(0, 100) || null : null;
-          const result = await importWebSnapshot(guildId, userId, label, body.configJson);
-          if (!result.ok) {
-            sendJson(res, 400, { error: result.error });
-            return;
-          }
-          trackDashboardAction(client, guildId, userId, {
-            eventType: "dashboard_config",
-            title: "Snapshot imported",
-            summary: "A configuration snapshot was imported from an uploaded file.",
-            details: [`Snapshot: #${result.snapshot.id}`],
-            payload: { snapshotId: result.snapshot.id },
-          });
-          sendJson(res, 200, { ok: true, snapshot: result.snapshot });
-          return;
-        }
-
-        if (snapshotsMatch) {
-          const snapshotId = snapshotsMatch[2] ? Number(snapshotsMatch[2]) : null;
-          const isRollback = snapshotsMatch[3] === "rollback";
-          const isDownload = snapshotsMatch[3] === "download";
-          const { createWebSnapshot, deleteWebSnapshot, getWebSnapshotConfig, listWebSnapshots, rollbackWebSnapshot } =
-            await import("./webSnapshots.js");
-
-          if (snapshotId && isDownload && req.method === "GET") {
-            const userId = url.searchParams.get("userId")?.trim();
-            if (!userId || !(await memberCanManage(guild, userId))) {
-              sendJson(res, 403, { error: "Missing Manage Server permission." });
-              return;
-            }
-            const configJson = await getWebSnapshotConfig(guildId, snapshotId);
-            if (!configJson) {
-              sendJson(res, 404, { error: "Snapshot not found" });
-              return;
-            }
-            sendJson(res, 200, { ok: true, configJson });
-            return;
-          }
-
-          if (!snapshotId && req.method === "GET") {
-            const userId = url.searchParams.get("userId")?.trim();
-            if (!userId || !(await memberCanManage(guild, userId))) {
-              sendJson(res, 403, { error: "Missing Manage Server permission." });
-              return;
-            }
-            sendJson(res, 200, { ok: true, snapshots: await listWebSnapshots(guildId) });
-            return;
-          }
-
-          if (!snapshotId && req.method === "POST") {
-            let body: { userId?: string; label?: string };
-            try {
-              body = JSON.parse(await readBody(req)) as typeof body;
-            } catch {
-              sendJson(res, 400, { error: "Invalid JSON body" });
-              return;
-            }
-            const userId = body.userId?.trim();
-            if (!userId || !(await memberCanManage(guild, userId))) {
-              sendJson(res, 403, { error: "Missing Manage Server permission." });
-              return;
-            }
-            const label = typeof body.label === "string" ? body.label.trim().slice(0, 100) || null : null;
-            const snapshot = await createWebSnapshot(guildId, userId, label);
-            trackDashboardAction(client, guildId, userId, {
-              eventType: "dashboard_config",
-              title: "Snapshot saved",
-              summary: "A configuration snapshot was saved from the dashboard.",
-              details: [`Snapshot: #${snapshot.id}`],
-              payload: { snapshotId: snapshot.id },
-            });
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-
-          if (snapshotId && isRollback && req.method === "POST") {
-            let body: { userId?: string };
-            try {
-              body = JSON.parse(await readBody(req)) as typeof body;
-            } catch {
-              sendJson(res, 400, { error: "Invalid JSON body" });
-              return;
-            }
-            const userId = body.userId?.trim();
-            if (!userId || !(await memberCanManage(guild, userId))) {
-              sendJson(res, 403, { error: "Missing Manage Server permission." });
-              return;
-            }
-            const result = await rollbackWebSnapshot(guildId, snapshotId, userId);
-            if (!result.ok) {
-              sendJson(res, 400, { error: result.error });
-              return;
-            }
-            trackDashboardAction(client, guildId, userId, {
-              eventType: "dashboard_config",
-              title: "Configuration rolled back",
-              summary: `Rolled back the configuration to snapshot #${result.snapshot.id} from the dashboard.`,
-              details: [`Safety snapshot: #${result.safetySnapshot.id}`],
-              payload: { snapshotId: result.snapshot.id, safetySnapshotId: result.safetySnapshot.id },
-            });
-            sendJson(res, 200, result);
-            return;
-          }
-
-          if (snapshotId && !isRollback && !isDownload && req.method === "DELETE") {
-            let body: { userId?: string };
-            try {
-              body = JSON.parse(await readBody(req)) as typeof body;
-            } catch {
-              sendJson(res, 400, { error: "Invalid JSON body" });
-              return;
-            }
-            const userId = body.userId?.trim();
-            if (!userId || !(await memberCanManage(guild, userId))) {
-              sendJson(res, 403, { error: "Missing Manage Server permission." });
-              return;
-            }
-            const deleted = await deleteWebSnapshot(guildId, snapshotId);
-            sendJson(res, deleted ? 200 : 404, { ok: deleted, error: deleted ? undefined : "Snapshot not found" });
-            return;
-          }
-
-          sendJson(res, 405, { error: "Method not allowed" });
-          return;
-        }
-
-        if (snapshotScheduleMatch) {
-          const { deleteWebSnapshotSchedule, getWebSnapshotSchedule, setWebSnapshotSchedule } = await import(
-            "./webSnapshots.js"
-          );
-
-          if (req.method === "GET") {
-            const userId = url.searchParams.get("userId")?.trim();
-            if (!userId || !(await memberCanManage(guild, userId))) {
-              sendJson(res, 403, { error: "Missing Manage Server permission." });
-              return;
-            }
-            sendJson(res, 200, { ok: true, schedule: await getWebSnapshotSchedule(guildId) });
-            return;
-          }
-
-          if (req.method === "PUT") {
-            let body: { userId?: string; intervalMinutes?: number; enabled?: boolean };
-            try {
-              body = JSON.parse(await readBody(req)) as typeof body;
-            } catch {
-              sendJson(res, 400, { error: "Invalid JSON body" });
-              return;
-            }
-            const userId = body.userId?.trim();
-            if (!userId || !(await memberCanManage(guild, userId))) {
-              sendJson(res, 403, { error: "Missing Manage Server permission." });
-              return;
-            }
-            if (typeof body.intervalMinutes !== "number" || typeof body.enabled !== "boolean") {
-              sendJson(res, 400, { error: "intervalMinutes and enabled are required" });
-              return;
-            }
-            const result = await setWebSnapshotSchedule(guildId, userId, body.intervalMinutes, body.enabled);
-            if (!result.ok) {
-              sendJson(res, 400, { error: result.error });
-              return;
-            }
-            trackDashboardAction(client, guildId, userId, {
-              eventType: "dashboard_config",
-              title: "Automatic snapshots updated",
-              summary: result.schedule.enabled
-                ? `Automatic snapshots set to every ${result.schedule.intervalMinutes} minutes.`
-                : "Automatic snapshots turned off.",
-              details: [],
-              payload: { intervalMinutes: result.schedule.intervalMinutes, enabled: result.schedule.enabled },
-            });
-            sendJson(res, 200, { ok: true, schedule: result.schedule });
-            return;
-          }
-
-          if (req.method === "DELETE") {
-            const userId = url.searchParams.get("userId")?.trim();
-            if (!userId || !(await memberCanManage(guild, userId))) {
-              sendJson(res, 403, { error: "Missing Manage Server permission." });
-              return;
-            }
-            await deleteWebSnapshotSchedule(guildId);
-            sendJson(res, 200, { ok: true });
-            return;
-          }
-
-          sendJson(res, 405, { error: "Method not allowed" });
           return;
         }
 
@@ -8349,6 +8147,33 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
             return;
           }
           sendJson(res, 405, { error: "Method not allowed" });
+          return;
+        }
+
+        if (consistencyMatch) {
+          let body: Record<string, unknown> = {};
+          if (req.method === "POST") {
+            try {
+              const parsed: unknown = JSON.parse((await readBody(req)) || "{}");
+              if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
+            } catch {
+              sendJson(res, 400, { error: "Invalid JSON body" });
+              return;
+            }
+          }
+          const viewerId = (url.searchParams.get("userId") ?? (typeof body.userId === "string" ? body.userId : "")).trim();
+          if (!viewerId) {
+            sendJson(res, 400, { error: "userId is required" });
+            return;
+          }
+          const isReview = consistencyMatch[2]?.endsWith("/review") ?? false;
+          if (req.method !== (isReview ? "POST" : "GET")) {
+            sendJson(res, 405, { error: "Method not allowed" });
+            return;
+          }
+          const { handleConsistencyBridge } = await import("./webConsistency.js");
+          const result = await handleConsistencyBridge(client, guild, req.method, (consistencyMatch[2] ?? "").split("/").filter(Boolean), url.searchParams, body, viewerId, await memberCanManage(guild, viewerId));
+          sendJson(res, result.status, result.json);
           return;
         }
 

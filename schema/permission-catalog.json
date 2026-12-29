@@ -147,6 +147,27 @@
     ]
   },
   {
+    "plugin": "consistency",
+    "pluginName": "Consistency",
+    "pluginDescription": "Compares every moderation decision with how similar cases were handled, so you can see whether people are treated the same whoever deals with them. Includes a penalty guide, cases that stand out, and each moderator's figures.",
+    "entries": [
+      {
+        "plugin": "consistency",
+        "permission": "can_review",
+        "grantKey": "consistency.can_review",
+        "title": "Review",
+        "description": "Allow members to review cases that stand out and change what offence a case was for."
+      },
+      {
+        "plugin": "consistency",
+        "permission": "can_view",
+        "grantKey": "consistency.can_view",
+        "title": "View",
+        "description": "Allow members to see how consistent moderation is, including each moderator's figures."
+      }
+    ]
+  },
+  {
     "plugin": "counting",
     "pluginName": "Counting",
     "pluginDescription": "A fun counting game for your server. Members count up together one message at a time, with milestones to celebrate, custom messages and reactions, and full control over who's allowed to play.",

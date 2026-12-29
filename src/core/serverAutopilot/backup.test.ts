@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { backupCounts, backupStructureView, computeRestorePlan, parseBackupStructure, serializeBackup } from "./backup.js";
 import { resolveMentions, starterDocument, buttonParts } from "./messages.js";
 import { GUILD_ID, channel, role, snapshot } from "./testSupport.js";
+import { compareBackup } from "../../bridge/webBackups.js";
 
 function server() {
   const mods = role("Mods", { position: 5, permissions: "8192", color: 0xff0000 });
@@ -96,6 +97,30 @@ describe("computeRestorePlan", () => {
     const plan = computeRestorePlan(backup, live, false);
     assert.equal(plan.roles.find((r) => r.backupId === s.mods.id)!.action, "skip");
     assert.ok(plan.warnings.length > 0);
+  });
+});
+
+describe("compareBackup", () => {
+  it("finds nothing to say about a server that hasn't changed", () => {
+    const s = server();
+    const compare = compareBackup(serializeBackup(s.snap, new Date()), s.snap);
+    assert.equal(Object.values(compare).flat().length, 0);
+  });
+
+  it("names what is gone, changed and new", () => {
+    const s = server();
+    const backup = serializeBackup(s.snap, new Date());
+    const live = snapshot({
+      channels: [s.cat, { ...s.general, topic: "Something else" }, channel("extra", "text", { position: 3 })],
+      roles: [role("Helpers", { position: 4, color: 0x00ff00 })],
+    });
+    const compare = compareBackup(backup, live);
+    assert.deepEqual(compare.missingRoles, [{ name: "Mods", color: 0xff0000, changes: [] }]);
+    assert.deepEqual(compare.missingChannels, [{ name: "Lounge", kind: "voice", changes: [] }]);
+    assert.equal(compare.changedChannels[0]!.name, "general");
+    assert.ok(compare.changedChannels[0]!.changes.includes("topic"));
+    assert.deepEqual(compare.addedRoles, [{ name: "Helpers", color: 0x00ff00, changes: [] }]);
+    assert.deepEqual(compare.addedChannels, [{ name: "extra", kind: "text", changes: [] }]);
   });
 });
 

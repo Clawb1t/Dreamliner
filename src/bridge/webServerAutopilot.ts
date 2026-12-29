@@ -2,33 +2,27 @@ import { PermissionFlagsBits, type Client, type Guild } from "discord.js";
 import { AI_ONE_REQUIRED, consumeAiGate } from "../core/ai/gate.js";
 import { AI_FREE_USES_LIMIT, getAiGateStatus } from "../core/ai/usage.js";
 import { getLogger } from "../core/logger.js";
-import { ACTOR_UNRESOLVED_MESSAGE, actorHas, resolveActor, type ActorInfo } from "../core/actorPermissions.js";
+import { actorHas, type ActorInfo } from "../core/actorPermissions.js";
 import { parseAnswers } from "../core/serverAutopilot/answers.js";
-import { backupCounts, backupStructureView, computeRestorePlan, parseBackupStructure } from "../core/serverAutopilot/backup.js";
-import { createBackup, freshSnapshot, initialSteps, isGuildBusy, runBuildJob } from "../core/serverAutopilot/build.js";
+import { freshSnapshot, initialSteps, isGuildBusy, runBuildJob } from "../core/serverAutopilot/build.js";
 import { detectNaming } from "../core/serverAutopilot/detect.js";
 import { runGeneration } from "../core/serverAutopilot/generate.js";
 import { computePlan } from "../core/serverAutopilot/plan.js";
 import { structureOf, type GuildSnapshot } from "../core/serverAutopilot/snapshot.js";
 import {
   activeBuild,
-  deleteBackup,
-  getBackup,
   getBuild,
   getGeneration,
   insertBuild,
   insertGeneration,
-  listBackups,
   listBuilds,
   listGenerations,
   runningGeneration,
   updateBuild,
-  type BuildRow,
 } from "../core/serverAutopilot/store.js";
 import { normalizeTemplate, parseTemplateInput } from "../core/serverAutopilot/template.js";
-import { SA_LIMITS, SA_MODES, type SABuild, type SAMode, type SAPerson, type SATemplate } from "../core/serverAutopilot/types.js";
-import { trackDashboardAction } from "./dashboardAudit.js";
-import { SlidingWindowLimiter } from "./rateLimit.js";
+import { SA_LIMITS, SA_MODES, type SAMode, type SATemplate } from "../core/serverAutopilot/types.js";
+import { SABridgeError, actorFor, audit, buildLimiter, confirmMatches, generateLimiter, limited, ok, personOf, resolvePeople, safeJson, toBuild, type SABridgeResponse } from "./serverAutopilotShared.js";
 
 // Response shapes are the bot ⇄ website contract for Server Autopilot (see the spec mirrored in
 // the website's src/lib/serverAutopilot.ts). Every route answers fast: generations and builds are
@@ -36,96 +30,7 @@ import { SlidingWindowLimiter } from "./rateLimit.js";
 
 const log = getLogger("server_autopilot");
 
-export type SABridgeResponse = { status: number; json: Record<string, unknown> };
-
-class SABridgeError extends Error {
-  constructor(
-    message: string,
-    readonly status = 400,
-    readonly extra: Record<string, unknown> = {},
-  ) {
-    super(message);
-  }
-}
-
-const ok = (json: Record<string, unknown> = {}, status = 200): SABridgeResponse => ({ status, json: { ok: true, ...json } });
-
-/** Abuse limits per server (free and One alike): 6 generations and 6 builds/restores an hour. */
-const HOUR = 60 * 60_000;
-const generateLimiter = new SlidingWindowLimiter(6, HOUR);
-const buildLimiter = new SlidingWindowLimiter(6, HOUR);
-
-function limited(limiter: SlidingWindowLimiter, guildId: string, what: string): void {
-  const result = limiter.take(guildId);
-  if (!result.ok) {
-    const minutes = Math.max(1, Math.ceil(result.retryAfterMs / 60_000));
-    throw new SABridgeError(`That's a lot of ${what} for one hour. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`, 429, { code: "rate_limited" });
-  }
-}
-
-// ── People ──────────────────────────────────────────────────────────────────
-
-async function resolvePeople(guild: Guild, ids: Iterable<string | null | undefined>): Promise<Map<string, SAPerson>> {
-  const unique = [...new Set([...ids].filter((id): id is string => Boolean(id) && /^\d{15,25}$/.test(id!)))];
-  const people = new Map<string, SAPerson>();
-  const missing = unique.filter((id) => !guild.members.cache.has(id));
-  if (missing.length) await guild.members.fetch({ user: missing.slice(0, 100) }).catch(() => null);
-  for (const id of unique) {
-    const member = guild.members.cache.get(id);
-    if (member) {
-      people.set(id, { userId: id, name: member.displayName, avatarUrl: member.displayAvatarURL({ size: 64, extension: "png" }) });
-      continue;
-    }
-    const user = guild.client.users.cache.get(id) ?? (await guild.client.users.fetch(id).catch(() => null));
-    people.set(id, {
-      userId: id,
-      name: user?.displayName ?? user?.username ?? `Unknown user (${id.slice(-4)})`,
-      avatarUrl: user?.displayAvatarURL({ size: 64, extension: "png" }) ?? null,
-    });
-  }
-  return people;
-}
-
-const personOf = (people: Map<string, SAPerson>, id: string | null) => (id ? (people.get(id) ?? null) : null);
-const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null);
-
-function safeJson<T>(text: string | null | undefined, fallback: T): T {
-  if (!text) return fallback;
-  try {
-    return JSON.parse(text) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-function toBuild(row: BuildRow, people: Map<string, SAPerson>): SABuild {
-  return {
-    id: row.id,
-    kind: row.kind === "restore" ? "restore" : "build",
-    status: row.status as SABuild["status"],
-    mode: (row.mode as SAMode | null) ?? null,
-    templateName: row.templateName,
-    steps: safeJson(row.steps, initialSteps()),
-    errors: safeJson(row.errors, []),
-    backupId: row.backupId,
-    createdBy: personOf(people, row.createdBy),
-    createdAt: row.createdAt.toISOString(),
-    finishedAt: iso(row.finishedAt),
-    result: safeJson(row.result, null),
-  };
-}
-
 // ── Actor ───────────────────────────────────────────────────────────────────
-
-/**
- * The dashboard user as a member of this guild, from the live cache. Builds and restores are
- * limited to what they could do themselves in Discord; Manage Server alone only opens the page.
- */
-async function actorFor(guild: Guild, userId: string): Promise<ActorInfo> {
-  const actor = await resolveActor(guild, userId);
-  if (!actor) throw new SABridgeError(ACTOR_UNRESOLVED_MESSAGE, 403, { code: "actor_unresolved" });
-  return actor;
-}
 
 /** What the scan page shows about the member's own permissions (the bot re-checks on build). */
 function actorSummary(actor: ActorInfo) {
@@ -167,14 +72,6 @@ function keepInGuild(snap: GuildSnapshot, keep: { channelIds: string[]; roleIds:
   const channels = new Set(snap.channels.map((c) => c.id));
   const roles = new Set(snap.roles.map((r) => r.id));
   return { channelIds: keep.channelIds.filter((id) => channels.has(id)), roleIds: keep.roleIds.filter((id) => roles.has(id)) };
-}
-
-function confirmMatches(guild: Guild, value: unknown): boolean {
-  return typeof value === "string" && value.trim().toLowerCase() === guild.name.trim().toLowerCase();
-}
-
-function audit(client: Client, guildId: string, userId: string, title: string, summary: string, payload: Record<string, unknown>): void {
-  trackDashboardAction(client, guildId, userId, { eventType: "dashboard_config", title, summary, details: [], payload });
 }
 
 // ── Routes ──────────────────────────────────────────────────────────────────
@@ -334,106 +231,6 @@ function cancelRoute(guild: Guild, id: number): SABridgeResponse {
   return ok();
 }
 
-async function backupsRoute(guild: Guild): Promise<SABridgeResponse> {
-  const rows = listBackups(guild.id);
-  const people = await resolvePeople(guild, rows.map((r) => r.createdBy));
-  return ok({
-    backups: rows.map((row) => ({
-      id: row.id,
-      reason: row.reason,
-      createdAt: row.createdAt.toISOString(),
-      createdBy: personOf(people, row.createdBy),
-      roles: row.roleCount,
-      channels: row.channelCount,
-      buildId: row.buildId,
-    })),
-  });
-}
-
-async function backupSummary(guild: Guild, row: { id: number; reason: string; createdAt: Date; createdBy: string | null; roleCount: number; channelCount: number; buildId: number | null }) {
-  const people = await resolvePeople(guild, [row.createdBy]);
-  return {
-    id: row.id,
-    reason: row.reason,
-    createdAt: row.createdAt.toISOString(),
-    createdBy: personOf(people, row.createdBy),
-    roles: row.roleCount,
-    channels: row.channelCount,
-    buildId: row.buildId,
-  };
-}
-
-async function createBackupRoute(client: Client, guild: Guild, userId: string): Promise<SABridgeResponse> {
-  if (isGuildBusy(guild.id)) throw new SABridgeError("Wait for the running build to finish first.", 409, { code: "busy" });
-  const row = await createBackup(guild, { reason: "manual", buildId: null, userId });
-  audit(client, guild.id, userId, "Server Autopilot backup created", `Saved a structure backup (${row.roleCount} roles, ${row.channelCount} channels).`, { backupId: row.id });
-  return ok({ backup: await backupSummary(guild, row) });
-}
-
-async function backupOneRoute(guild: Guild, id: number): Promise<SABridgeResponse> {
-  const row = getBackup(guild.id, id);
-  const structure = row ? parseBackupStructure(row.structure) : null;
-  if (!row || !structure) throw new SABridgeError("That backup doesn't exist.", 404);
-  const me = guild.members.me;
-  const bot = {
-    userId: me?.id ?? guild.client.user.id,
-    roleId: me?.roles.botRole?.id ?? null,
-    highestPosition: me?.roles.highest.position ?? 0,
-    permissions: (me?.permissions.bitfield ?? 0n).toString(),
-    administrator: Boolean(me?.permissions.has(PermissionFlagsBits.Administrator)),
-  };
-  return ok({ backup: { ...(await backupSummary(guild, row)), ...backupCounts(structure) }, structure: backupStructureView(structure, bot) });
-}
-
-async function restoreRoute(client: Client, guild: Guild, id: number, body: Record<string, unknown>, userId: string): Promise<SABridgeResponse> {
-  const row = getBackup(guild.id, id);
-  if (!row || !parseBackupStructure(row.structure)) throw new SABridgeError("That backup doesn't exist.", 404);
-  if (activeBuild(guild.id) || isGuildBusy(guild.id)) throw new SABridgeError("A build is already running on this server.", 409, { code: "busy" });
-  const removeAdded = body.removeAdded === true;
-  const restoreConfig = body.restoreConfig === true;
-  // Same checks as a build: the member's own permissions, re-checked again when it runs.
-  const actor = await actorFor(guild, userId);
-  const restorePlan = computeRestorePlan(parseBackupStructure(row.structure)!, await freshSnapshot(guild), removeAdded, actor);
-  if (restorePlan.blockers.length) {
-    throw new SABridgeError(restorePlan.blockers[0]!, 403, {
-      code: "missing_permissions",
-      missing: restorePlan.permissions.filter((p) => !p.met).map((p) => p.label),
-      permissions: restorePlan.permissions,
-      blockers: restorePlan.blockers,
-    });
-  }
-  if (removeAdded && !confirmMatches(guild, body.confirmName)) {
-    throw new SABridgeError("Removing what was added deletes channels and roles. Type the server name to confirm.", 400, { code: "confirm_required" });
-  }
-  limited(buildLimiter, guild.id, "builds");
-  const build = insertBuild({
-    guildId: guild.id,
-    kind: "restore",
-    status: "queued",
-    mode: null,
-    templateName: null,
-    options: JSON.stringify({ backupId: row.id, removeAdded, restoreConfig }),
-    steps: JSON.stringify(initialSteps()),
-    errors: "[]",
-    idMap: "{}",
-    backupId: row.id,
-    createdBy: userId,
-    createdAt: new Date(),
-  });
-  runBuildJob(client, guild, build.id);
-  audit(client, guild.id, userId, "Server Autopilot restore started", `Restoring the backup from ${row.createdAt.toISOString().slice(0, 10)}${removeAdded ? ", removing what was added since" : ""}${restoreConfig ? ", with Dreamliner settings" : ""}.`, {
-    backupId: row.id,
-    buildId: build.id,
-  });
-  return ok({ buildId: build.id }, 202);
-}
-
-function deleteBackupRoute(client: Client, guild: Guild, id: number, userId: string): SABridgeResponse {
-  if (!deleteBackup(guild.id, id)) throw new SABridgeError("That backup doesn't exist.", 404);
-  audit(client, guild.id, userId, "Server Autopilot backup deleted", `Deleted backup #${id}.`, { backupId: id });
-  return ok();
-}
-
 /**
  * Routes under /bridge/guilds/:guildId/server-autopilot/. The bridge has already checked
  * Manage Server for `userId`; that only opens the page. Plans, builds and restores are limited to
@@ -473,13 +270,11 @@ export async function handleServerAutopilotBridge(
         if (method === "GET" && id !== null && !action) return await buildOneRoute(guild, id);
         if (method === "POST" && id !== null && action === "cancel") return cancelRoute(guild, id);
         break;
-      case "backups":
-        if (method === "GET" && id === null) return await backupsRoute(guild);
-        if (method === "POST" && id === null) return await createBackupRoute(client, guild, userId);
-        if (method === "GET" && id !== null && !action) return await backupOneRoute(guild, id);
-        if (method === "POST" && id !== null && action === "restore") return await restoreRoute(client, guild, id, body, userId);
-        if (method === "DELETE" && id !== null && !action) return deleteBackupRoute(client, guild, id, userId);
-        break;
+      case "backups": {
+        // Moved to /bridge/guilds/:guildId/backups (webBackups.ts); kept while older dashboards call it here.
+        const { handleBackupsBridge } = await import("./webBackups.js");
+        return await handleBackupsBridge(client, guild, method, segments.slice(1), body, userId);
+      }
     }
     throw new SABridgeError("Not found", 404);
   } catch (error) {

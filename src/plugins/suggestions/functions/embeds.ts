@@ -168,12 +168,13 @@ export function buildSuggestionEmbed(options: {
     for (const field of rendered.reverse()) embed.addFields(embedField(field.label, field.value));
   }
 
+  // The server's own number, which every /suggestion command takes; the row id means nothing to staff.
   if (suggestion.anonymous) {
     embed.setFooter({
-      text: t("suggestions.footer.anonymous", "ID {id} · Anonymous submission", { id: suggestion.id }),
+      text: t("suggestions.footer.anonymous", "ID {id} · Anonymous submission", { id: suggestion.suggestionNumber }),
     });
   } else {
-    embed.setFooter({ text: t("suggestions.footer.id", "ID {id}", { id: suggestion.id }) });
+    embed.setFooter({ text: t("suggestions.footer.id", "ID {id}", { id: suggestion.suggestionNumber }) });
   }
 
   return embed;

@@ -107,9 +107,9 @@ type Bucket = keyof typeof USER_BUCKETS;
  *  channels), syncs (up to 100 edits), test DMs, "run now", link imports and adopts. */
 const MESSAGE_KITS_HEAVY = /\/message-kits\/(?:kits\/\d+\/(?:send|sync|test)|schedules\/\d+\/run|import|posts\/adopt)$/;
 
-/** Server Autopilot jobs: generating templates (AI) and builds/restores (many Discord calls). */
+/** Server Autopilot and Backups jobs: generating templates (AI), builds, backups and restores (many Discord calls). */
 const SERVER_AUTOPILOT_AI = /\/server-autopilot\/generate$/;
-const SERVER_AUTOPILOT_HEAVY = /\/server-autopilot\/(?:build|backups(?:\/\d+\/restore)?)$/;
+const SERVER_AUTOPILOT_HEAVY = /\/(?:server-autopilot\/build|backups(?:\/\d+\/restore)?)$/;
 
 export function bucketFor(method: string, pathname: string): Bucket {
   // Clips v2: a view is counted on every page load (deduped per viewer), so it's limited like a read.

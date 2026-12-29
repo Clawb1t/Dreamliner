@@ -16,6 +16,7 @@ import {
   type GuildBasedChannel,
   type NonThreadGuildBasedChannel,
 } from "discord.js";
+import { isRestoredBan } from "../../../core/serverBackups/quietBans.js";
 import { configManager } from "../../../config/manager.js";
 import { findAuditExecutor, findKickOrBanReason } from "../../../core/logging/audit.js";
 import { getLogger } from "../../../core/logger.js";
@@ -770,7 +771,8 @@ export async function handleThreadDelete(thread: AnyThreadChannel): Promise<void
 }
 
 export async function handleGuildBanAdd(ban: GuildBan): Promise<void> {
-  if (ban.user.bot) return;
+  // Put back by a server backup: it was logged when it first happened.
+  if (ban.user.bot || isRestoredBan(ban.guild.id, ban.user.id)) return;
   const guildConfig = await configManager.getEffectiveConfig(ban.guild.id);
   const detail = await findKickOrBanReason(ban.guild, AuditLogEvent.MemberBanAdd, ban.user.id);
   await sendServerLog(

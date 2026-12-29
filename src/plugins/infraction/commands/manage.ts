@@ -62,6 +62,13 @@ export const manageCommands: SlashCommandDefinition[] = [
       )
       .addSubcommand((sub) =>
         sub
+          .setName("similar")
+          .setDescription("See how similar cases were handled, before you decide")
+          .addStringOption((o) => o.setName("reason").setDescription("What it's for").setRequired(true).setMaxLength(400).setAutocomplete(true))
+          .addUserOption((o) => o.setName("user").setDescription("The member, to take their history into account")),
+      )
+      .addSubcommand((sub) =>
+        sub
           .setName("duration")
           .setDescription("Edit an infraction duration")
           .addIntegerOption((o) => o.setName("id").setDescription("Infraction ID").setRequired(true))
@@ -112,6 +119,17 @@ export const manageCommands: SlashCommandDefinition[] = [
           ctx.interaction,
           embedReply(buildInfractionListEmbed(records, title, ctx.client, ctx.guildConfig.emojis, ctx.t), ctx.ephemeral),
         );
+        return;
+      }
+
+      if (sub === "similar") {
+        const auth = await requireInfractionPermission(ctx, "can_view");
+        if (!auth) return;
+        // Always private: it's about what someone might be about to get.
+        await ctx.interaction.deferReply(deferReplyOptions(true));
+        const { similarReply } = await import("../../consistency/functions/lookup.js");
+        const { title, body, tone } = await similarReply(ctx.client, guildId, ctx.interaction.options.getString("reason", true), ctx.interaction.options.getUser("user"));
+        await replyOrEdit(ctx.interaction, resultReply(title, body, true, slashResultOptions(ctx, tone ? { tone } : { emoji: "<:icons_search:1544417406640726168>" })));
         return;
       }
 

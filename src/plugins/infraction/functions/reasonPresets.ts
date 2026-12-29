@@ -26,6 +26,7 @@ const SOURCES: Record<string, { type: ReasonPresetType | null; plugin?: string; 
   "quarantine add": { type: "quarantine", plugin: "quarantine", permission: "can_quarantine" },
   // Changing an existing case's reason: it could be for anything, so all of them are offered.
   "infraction reason": { type: null, permission: "can_edit_reason" },
+  "infraction similar": { type: null, permission: "can_view" },
 };
 
 export const REASON_COMMANDS: ReadonlySet<string> = new Set(Object.keys(SOURCES).map((key) => key.split(" ")[0]!));

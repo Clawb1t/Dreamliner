@@ -139,6 +139,29 @@ export class PermissionRoleManager {
     return { success: true, data: (await this.loadDetail(roleId))! };
   }
 
+  /** Points Dreamliner Roles at Discord roles that were made again with a new id (old id → new id). Returns how many moved. */
+  followRemadeRoles(guildId: string, remade: Readonly<Record<string, string>>): number {
+    const db = getDb();
+    const targets = db
+      .select({ roleId: guildPermissionRoleTargets.roleId, targetId: guildPermissionRoleTargets.targetId })
+      .from(guildPermissionRoleTargets)
+      .innerJoin(guildPermissionRoles, eq(guildPermissionRoles.id, guildPermissionRoleTargets.roleId))
+      .where(and(eq(guildPermissionRoles.guildId, guildId), eq(guildPermissionRoleTargets.targetType, "role")))
+      .all()
+      .filter((target) => Object.hasOwn(remade, target.targetId));
+    if (!targets.length) return 0;
+    db.transaction((tx) => {
+      for (const { roleId, targetId } of targets) {
+        tx.delete(guildPermissionRoleTargets)
+          .where(and(eq(guildPermissionRoleTargets.roleId, roleId), eq(guildPermissionRoleTargets.targetType, "role"), eq(guildPermissionRoleTargets.targetId, targetId)))
+          .run();
+        tx.insert(guildPermissionRoleTargets).values({ roleId, targetType: "role", targetId: remade[targetId]! }).onConflictDoNothing().run();
+      }
+    });
+    this.notifyChange(guildId);
+    return targets.length;
+  }
+
   async deleteRole(guildId: string, roleId: number, _updatedBy: string): Promise<{ success: true } | { success: false; error: string }> {
     const db = getDb();
     const role = db.select().from(guildPermissionRoles).where(eq(guildPermissionRoles.id, roleId)).get();

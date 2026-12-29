@@ -224,6 +224,9 @@ export const BUILT_IN_ROLE_GRANTS: Record<BuiltInTier, string[]> = {
     // message_kits
     "message_kits.can_manage",
     "message_kits.can_send",
+    // consistency (migration 0203 granted these to existing Admin roles)
+    "consistency.can_view",
+    "consistency.can_review",
     // team_control
     "team_control.can_shift",
     "team_control.can_request_leave",

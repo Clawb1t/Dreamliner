@@ -45,6 +45,7 @@ const LABELS: Partial<Record<PermName, string>> = {
   ManageRoles: "Manage Roles",
   ManageWebhooks: "Manage Webhooks",
   ManageGuildExpressions: "Manage Expressions",
+  CreateGuildExpressions: "Create Expressions",
   ManageMessages: "Manage Messages",
   ManageNicknames: "Manage Nicknames",
   ManageThreads: "Manage Threads",

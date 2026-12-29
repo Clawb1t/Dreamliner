@@ -12,7 +12,8 @@ const client = {
 
 function suggestion(content: string): Suggestion {
   return {
-    id: 5,
+    // Row ids count across every server, so they rarely match the server's own number.
+    id: 905,
     guildId: "1",
     suggestionNumber: 5,
     authorId: "2",
@@ -27,7 +28,7 @@ function suggestion(content: string): Suggestion {
 }
 
 function comment(id: number, content: string): SuggestionComment {
-  return { id, suggestionId: 5, authorId: "300000000000000003", content, anonymous: false, createdAt: new Date() } as unknown as SuggestionComment;
+  return { id, suggestionId: 905, authorId: "300000000000000003", content, anonymous: false, createdAt: new Date() } as unknown as SuggestionComment;
 }
 
 /** Every TextDisplay's content in a top-level component tree. */
@@ -52,7 +53,7 @@ test("a post with a long suggestion and many long comments stays inside Discord'
     comments,
     commentCount: comments.length,
   });
-  const payload = containerEdit(embed, feedActionRows(5, config, { up: 3, mid: 0, down: 1, net: 2 }));
+  const payload = containerEdit(embed, feedActionRows(905, config, { up: 3, mid: 0, down: 1, net: 2 }));
   const length = textLength(payload.components);
   assert.ok(length <= 4000, `post text is ${length} characters`);
   // The newest comment is kept and the count still says all 20.
@@ -70,4 +71,14 @@ test("short comments all show, oldest first", () => {
   const first = text.indexOf("Comment #1");
   const third = text.indexOf("Comment #3");
   assert.ok(first > -1 && third > first);
+});
+
+test("the ID on a post is the number /suggestion commands take, never the row id", () => {
+  const config = zSuggestionsConfig.parse({});
+  for (const anonymous of [false, true]) {
+    const embed = buildSuggestionEmbed({ client, suggestion: { ...suggestion("Add a music channel"), anonymous }, config });
+    const text = JSON.stringify(containerEdit(embed, []).components);
+    assert.ok(text.includes("ID 5"), text);
+    assert.ok(!text.includes("905"), text);
+  }
 });

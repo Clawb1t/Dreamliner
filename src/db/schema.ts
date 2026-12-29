@@ -12,13 +12,10 @@ export const guildConfigs = sqliteTable("guild_configs", {
 });
 
 /**
- * Point-in-time backups of a guild's full config, for the dashboard's Snapshots page (a
- * config-management feature, not a bot plugin — see src/config/snapshots.ts). Captured verbatim
- * from `guildConfigs`: the merged `configJson` for display/inspection, plus the raw
- * `userConfigJson` overrides diff (what rollback actually restores, through the normal
- * validate/repair/merge save path). Since this stores the whole config blob rather than
- * per-plugin fields, every plugin's settings are captured automatically — nothing here needs to
- * change when a new plugin is added.
+ * A guild's settings at one moment, for the dashboard's Snapshots page (src/config/snapshots.ts): one
+ * per settings change, plus any saved by hand. What's kept is `userConfigJson`, the overrides on top
+ * of the defaults (packed), and for a change the list of what it changed. `configJson` is empty on
+ * rows made since migration 0200; the full settings are worked out from the overrides.
  */
 export const guildSnapshots = sqliteTable(
   "guild_snapshots",
@@ -26,27 +23,22 @@ export const guildSnapshots = sqliteTable(
     id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
     guildId: text("guild_id").notNull(),
     label: text("label"),
-    // "manual" | "pre_rollback" | "auto" | "server_autopilot"
+    /** See SnapshotReason in src/config/snapshots.ts. */
     reason: text("reason").notNull().default("manual"),
     createdBy: text("created_by"),
     createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
     configJson: text("config_json").notNull(),
     userConfigJson: text("user_config_json"),
+    /** member | server-autopilot | snapshot-rollback | one of the bot's own jobs (premium, ...). */
+    source: text("source"),
+    /** JSON SettingChange[] (src/config/history.ts). */
+    changes: text("changes"),
+    changeCount: integer("change_count", { mode: "number" }).notNull().default(0),
+    /** JSON list of the plugin keys that changed, or "server". */
+    areas: text("areas").notNull().default("[]"),
   },
   (table) => [index("guild_snapshots_guild_created").on(table.guildId, table.createdAt)],
 );
-
-/** Per-guild automatic-snapshot schedule, configured from the dashboard's Snapshots page — a
- *  periodic sweep (see src/config/snapshotSchedule.ts) takes a snapshot for every guild whose
- *  interval has elapsed since `lastRunAt`. */
-export const guildSnapshotSchedules = sqliteTable("guild_snapshot_schedules", {
-  guildId: text("guild_id").primaryKey(),
-  intervalMinutes: integer("interval_minutes", { mode: "number" }).notNull(),
-  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
-  lastRunAt: integer("last_run_at", { mode: "timestamp" }),
-  updatedBy: text("updated_by"),
-  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
-});
 
 // --- Permission roles ----------------------------------------------------------
 // Replaces the old level+override permission model: named, Discord-role-style
@@ -3849,7 +3841,7 @@ export const serverAutopilotBuilds = sqliteTable(
   (table) => [index("server_autopilot_builds_guild").on(table.guildId, table.createdAt), index("server_autopilot_builds_status").on(table.status)],
 );
 
-/** Structure backups (roles, channels, overwrites) taken before every build, or by hand. Newest 10 kept. */
+/** Server backups (roles, channels, overwrites, a settings snapshot, and the parts below) taken by hand or before a Server Autopilot build. Newest 10 of each kept. */
 export const serverAutopilotBackups = sqliteTable(
   "server_autopilot_backups",
   {
@@ -3857,6 +3849,7 @@ export const serverAutopilotBackups = sqliteTable(
     guildId: text("guild_id").notNull(),
     /** auto | manual */
     reason: text("reason").notNull(),
+    label: text("label"),
     structure: text("structure").notNull(),
     roleCount: integer("role_count", { mode: "number" }).notNull().default(0),
     channelCount: integer("channel_count", { mode: "number" }).notNull().default(0),
@@ -3864,8 +3857,26 @@ export const serverAutopilotBackups = sqliteTable(
     buildId: integer("build_id", { mode: "number" }),
     createdBy: text("created_by"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    /** ContentsSummary JSON: how much of each part it holds, and what couldn't be saved. */
+    contents: text("contents"),
   },
   (table) => [index("server_autopilot_backups_guild").on(table.guildId, table.createdAt)],
+);
+
+/**
+ * The rest of a server backup, one row per part (core/serverBackups/contents.ts): server, emojis,
+ * stickers, sounds, automod, events, members (who had which role), bans, and `files` (the saved
+ * files it uses). Members are removed from here when they erase their data.
+ */
+export const serverBackupParts = sqliteTable(
+  "server_backup_parts",
+  {
+    backupId: integer("backup_id", { mode: "number" }).notNull(),
+    guildId: text("guild_id").notNull(),
+    kind: text("kind").notNull(),
+    data: text("data").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.backupId, table.kind] }), index("server_backup_parts_guild").on(table.guildId)],
 );
 
 /**
@@ -4562,3 +4573,20 @@ export const quarantineSetup = sqliteTable("quarantine_setup", {
   autoSince: integer("auto_since", { mode: "timestamp_ms" }),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+/** What staff said about a case on the Consistency page (migration 0202): what it was really for, and
+ * whether treating it differently was right. */
+export const consistencyReviews = sqliteTable(
+  "consistency_reviews",
+  {
+    caseId: integer("case_id", { mode: "number" }).primaryKey(),
+    guildId: text("guild_id").notNull(),
+    offence: text("offence"),
+    /** "justified" or "unfair". */
+    verdict: text("verdict"),
+    note: text("note"),
+    reviewedBy: text("reviewed_by").notNull(),
+    reviewedAt: integer("reviewed_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [index("consistency_reviews_guild").on(table.guildId)],
+);

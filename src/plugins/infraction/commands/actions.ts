@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import type { SlashCommandDefinition } from "../../../core/types.js";
 import { resultReply, embedReply, slashResultOptions, deferReplyOptions, replyOrEdit } from "../../../core/responses.js";
 import { buildResultEmbed } from "../../../core/embeds.js";
@@ -85,6 +85,11 @@ async function finishAction(
       ctx.ephemeral,
     ),
   );
+
+  // Only the moderator sees this, whatever the server's reply setting.
+  const { nudgeFor } = await import("../../consistency/functions/live.js");
+  const nudge = await nudgeFor(ctx.client, record.guildId, record.id).catch(() => null);
+  if (nudge) await ctx.interaction.followUp({ content: nudge, flags: MessageFlags.Ephemeral }).catch(() => null);
 }
 
 export const actionCommands: SlashCommandDefinition[] = [

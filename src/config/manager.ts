@@ -16,6 +16,7 @@ import { migrateLegacyEmojisInGuildConfig, migrateLegacyEmojisInObject } from ".
 import { getLogger } from "../core/logger.js";
 import { actorFromUpdatedBy, addedGrantableRoleIds } from "./grantableRoleFields.js";
 import { addedManagedChannelIds } from "./managedChannelFields.js";
+import { recordSettingsChange, type SaveNote } from "./snapshots.js";
 const log = getLogger("config");
 
 const cache = new Map<string, GuildConfig>();
@@ -300,7 +301,8 @@ export class ConfigManager {
     return cache.has(guildId);
   }
 
-  async saveGuildConfig(guildId: string, userYaml: string, updatedBy: string): Promise<SaveResult> {
+  /** Saves a server's settings. Every change is kept as a snapshot (snapshots.ts); `note` says what it was. */
+  async saveGuildConfig(guildId: string, userYaml: string, updatedBy: string, note?: SaveNote): Promise<SaveResult> {
     const result = validateMergedConfig(userYaml);
     if (!result.success) {
       return result;
@@ -333,6 +335,8 @@ export class ConfigManager {
     const userConfigJson = JSON.stringify(parsedUser);
     const configJson = JSON.stringify(result.data);
 
+    const previousOverrides = await this.loadUserOverrides(guildId);
+
     const db = getDb();
     await db
       .insert(guildConfigs)
@@ -357,6 +361,19 @@ export class ConfigManager {
 
     cache.set(guildId, result.data);
     this.guildsWithoutStoredConfig.delete(guildId);
+    try {
+      recordSettingsChange({
+        guildId,
+        updatedBy,
+        previous: previous ?? loadDefaultConfig(),
+        next: result.data,
+        previousOverrides: previousOverrides.success ? (previousOverrides.data as Record<string, unknown>) : {},
+        nextOverrides: parsedUser,
+        note,
+      });
+    } catch (error) {
+      log.error(`[dreamliner] Couldn't save a settings snapshot for ${guildId}:`, error);
+    }
     this.notifySave(guildId, result.data, previous);
     return { success: true, data: result.data };
   }
@@ -432,8 +449,14 @@ export class ConfigManager {
     return { success: true, data: {} };
   }
 
-  private async saveUserOverrides(guildId: string, userOverrides: Record<string, unknown>, updatedBy: string): Promise<SaveResult> {
-    return this.saveGuildConfig(guildId, YAML.stringify(userOverrides), updatedBy);
+  private async saveUserOverrides(guildId: string, userOverrides: Record<string, unknown>, updatedBy: string, note?: SaveNote): Promise<SaveResult> {
+    return this.saveGuildConfig(guildId, YAML.stringify(userOverrides), updatedBy, note);
+  }
+
+  /** Only what this server has set itself, on top of the defaults. */
+  async getUserOverrides(guildId: string): Promise<Record<string, unknown>> {
+    const loaded = await this.loadUserOverrides(guildId);
+    return loaded.success ? (loaded.data as Record<string, unknown>) : {};
   }
 
   /** Merge top-level keys into the guild's user overrides and save. */
@@ -482,21 +505,22 @@ export class ConfigManager {
   }
 
   /**
-   * Edits the guild's saved overrides in place with `edit` (which returns whether it changed
-   * anything) and saves them. For system rewrites such as repointing moved uploads. Null when
-   * there was nothing to change.
+   * Edits the guild's saved overrides in place with `edit` (given the full settings too, and
+   * returning whether it changed anything) and saves them. For rewrites such as repointing moved
+   * uploads or undoing one change. Null when there was nothing to change.
    */
   async rewriteUserOverrides(
     guildId: string,
-    edit: (overrides: Record<string, unknown>) => boolean,
+    edit: (overrides: Record<string, unknown>, current: GuildConfig) => boolean,
     updatedBy: string,
+    note?: SaveNote,
   ): Promise<SaveResult | null> {
     return this.runSerialized(guildId, async () => {
       const loaded = await this.loadUserOverrides(guildId);
       if (!loaded.success) return loaded;
       const overrides = structuredClone(loaded.data);
-      if (!edit(overrides)) return null;
-      return this.saveUserOverrides(guildId, overrides, updatedBy);
+      if (!edit(overrides, await this.getEffectiveConfig(guildId))) return null;
+      return this.saveUserOverrides(guildId, overrides, updatedBy, note);
     });
   }
 

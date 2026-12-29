@@ -1859,6 +1859,191 @@ plugins:
       can_quarantine: false
       can_review: false
       can_view: false
+  consistency:
+    enabled: false
+    config:
+      window_days: 180
+      history_days: 90
+      history_counts: all
+      sensitivity: balanced
+      count_automatic: false
+      exclude_overturned: true
+      use_guide: true
+      offences:
+        - id: spam
+          name: Spam
+          keywords:
+            - spam
+            - spamming
+            - spammed
+            - flood
+            - flooding
+            - mass mention
+            - mass ping
+            - ping spam
+            - caps
+            - repeated messages
+            - copypasta
+          guide: []
+        - id: advertising
+          name: Advertising
+          keywords:
+            - advertising
+            - advertisement
+            - advertised
+            - self promo
+            - self promotion
+            - promoting
+            - invite link
+            - server invite
+            - discord invite
+            - dm advertising
+          guide: []
+        - id: harassment
+          name: Harassment and insults
+          keywords:
+            - harassment
+            - harassing
+            - harassed
+            - bullying
+            - insult
+            - insults
+            - insulting
+            - toxic
+            - toxicity
+            - disrespect
+            - disrespectful
+            - being rude
+            - flaming
+            - personal attack
+          guide: []
+        - id: hate
+          name: Hate speech
+          keywords:
+            - hate speech
+            - slur
+            - slurs
+            - racism
+            - racist
+            - homophobia
+            - homophobic
+            - transphobia
+            - transphobic
+            - antisemitism
+            - antisemitic
+            - sexism
+            - sexist
+            - discrimination
+            - nazi
+          guide: []
+        - id: threats
+          name: Threats and doxxing
+          keywords:
+            - threat
+            - threats
+            - threatening
+            - dox
+            - doxx
+            - doxing
+            - doxxing
+            - doxxed
+            - personal information
+            - swatting
+            - blackmail
+          guide: []
+        - id: adult
+          name: Adult or shocking content
+          keywords:
+            - nsfw
+            - porn
+            - nudity
+            - nude
+            - sexual content
+            - sexual
+            - gore
+            - shock content
+            - inappropriate content
+          guide: []
+        - id: scam
+          name: Scams
+          keywords:
+            - scam
+            - scams
+            - scammer
+            - scamming
+            - phishing
+            - free nitro
+            - fake giveaway
+            - malware
+            - token grabber
+            - hacked account
+            - compromised account
+          guide: []
+        - id: raid
+          name: Raiding
+          keywords:
+            - raid
+            - raider
+            - raiding
+            - raided
+            - nuke
+            - nuking
+          guide: []
+        - id: evasion
+          name: Getting round a punishment
+          keywords:
+            - ban evasion
+            - mute evasion
+            - evading
+            - evasion
+            - bypass
+            - bypassing
+            - alt account
+            - alt of
+          guide: []
+        - id: impersonation
+          name: Impersonation
+          keywords:
+            - impersonation
+            - impersonating
+            - impersonated
+            - pretending to be
+            - fake staff
+          guide: []
+        - id: underage
+          name: Under age
+          keywords:
+            - underage
+            - under age
+            - under 13
+            - too young
+          guide: []
+        - id: drama
+          name: Arguing and off-topic
+          keywords:
+            - off topic
+            - off-topic
+            - offtopic
+            - wrong channel
+            - drama
+            - arguing
+            - argument
+            - backseat moderating
+            - mini modding
+            - minimodding
+            - trolling
+            - troll
+            - disruptive
+          guide: []
+      nudge: true
+      alerts:
+        enabled: false
+        direction: both
+      show_on_appeals: true
+      show_on_quarantine: true
+      show_on_team: true
+      can_view: false
+      can_review: false
   characters:
     enabled: false
     config:

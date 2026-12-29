@@ -331,15 +331,6 @@ export async function createBot(configManager: ConfigManager, shardCount = 1): P
         log.error("[automod] Native AutoMod boot resync failed.", error);
       }),
     );
-    // Dashboard-configured automatic Snapshots (src/config/snapshotSchedule.ts) — no Discord
-    // client access needed, so a plain interval is enough.
-    void import("./config/snapshotSchedule.js").then(({ runDueSnapshotSchedules }) => {
-      setInterval(() => {
-        runDueSnapshotSchedules().catch((error) => {
-          log.error("[snapshots] Automatic snapshot sweep failed.", error);
-        });
-      }, 60_000);
-    });
     // "Erase my data" grace period: erases accounts whose recovery window has passed. Once at
     // boot (catches anything that came due while offline), then hourly.
     void import("./core/dataDeletion/accountErasure.js").then(({ runDueErasures }) => {

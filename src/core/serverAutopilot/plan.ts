@@ -91,7 +91,8 @@ export type ResolvedPlan = {
   messages: SAMessage[];
 };
 
-export type IdMap = { roles: Record<string, string>; channels: Record<string, string> };
+/** `items` is for restores: emojis, rules, events and images made again, old id or hash → new. */
+export type IdMap = { roles: Record<string, string>; channels: Record<string, string>; items?: Record<string, string> };
 
 export type PlanInput = {
   template: SATemplate;

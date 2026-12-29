@@ -274,6 +274,12 @@ export function statsDashboardLinkRow(guildId: string): ActionRowBuilder<ButtonB
   return siteLinkRow(...buttons.slice(0, 5));
 }
 
+/** The dashboard's Consistency page, optionally opened on one case. */
+export function getGuildConsistencyDashboardUrl(guildId: string, caseId?: number | null): string {
+  const id = positiveId(caseId);
+  return `${getGuildDashboardUrl(guildId)}?section=${encodeURIComponent("plugin:consistency/decisions")}${id ? `&decision=${id}` : ""}`;
+}
+
 /** The dashboard's quarantine list, optionally opened on one quarantine. */
 export function getGuildQuarantineDashboardUrl(guildId: string, quarantineId?: number | string | null): string {
   const id = positiveId(quarantineId);

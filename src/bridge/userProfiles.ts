@@ -353,6 +353,12 @@ export async function previewUserPersonalData(userId: string): Promise<UserDataI
       ),
     },
     {
+      key: "server_backup_roles",
+      label: "Server backups",
+      description: "Server backups that remember which roles you had, or channel permissions set just for you.",
+      total: import("../core/serverAutopilot/store.js").then(({ countBackupsWithMember }) => countBackupsWithMember(userId)),
+    },
+    {
       key: "reminders",
       label: "Reminders",
       description: "Pending and past reminders you created.",
@@ -654,6 +660,7 @@ export async function deleteUserPersonalData(userId: string): Promise<DeleteUser
     "member_identity",
     db.delete(memberIdentity).where(eq(memberIdentity.userId, userId)).returning(),
   );
+  deleted.server_backup_roles = (await import("../core/serverAutopilot/store.js")).removeMemberFromBackups(userId);
   await wipe(
     "reminders",
     db.delete(reminders).where(eq(reminders.userId, userId)).returning(),

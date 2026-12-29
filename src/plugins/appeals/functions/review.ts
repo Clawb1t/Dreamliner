@@ -67,7 +67,15 @@ export type ReviewContext = {
   /** The latest staff question and the user's latest reply, when there's been a back-and-forth. */
   question: string | null;
   reply: string | null;
+  /** How the punishment compares with similar cases, when the server shares that with reviewers. */
+  similar?: string | null;
 };
+
+async function similarForReview(appeal: AppealRecord): Promise<string | null> {
+  if (!appeal.caseId) return null;
+  const { caseSummary } = await import("../../consistency/functions/lookup.js");
+  return caseSummary(appeal.guildId, appeal.caseId, "show_on_appeals");
+}
 
 export async function loadReviewContext(appeal: AppealRecord): Promise<ReviewContext> {
   const question = latestQuestion(appeal.id);
@@ -81,6 +89,7 @@ export async function loadReviewContext(appeal: AppealRecord): Promise<ReviewCon
     pastAppeals: listUserAppeals(appeal.guildId, appeal.userId).filter((item) => item.id !== appeal.id),
     question: question?.body ?? null,
     reply: replies.at(-1)?.body ?? null,
+    similar: await similarForReview(appeal).catch(() => null),
   };
 }
 
@@ -140,6 +149,8 @@ export function buildAppealReview(
       embedField("History", `${context.otherInfractions} other infraction${context.otherInfractions === 1 ? "" : "s"} on file\n${summary}`),
     );
   }
+
+  if (context.similar) container.addFields(embedField("Similar cases", context.similar));
 
   container.addFields(embedField("Status", statusLine(appeal)));
   return container.setFooter({ text: `Appeal #${appeal.id} · ${appeal.userId}` });

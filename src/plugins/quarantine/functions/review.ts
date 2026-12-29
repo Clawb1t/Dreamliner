@@ -108,6 +108,12 @@ export async function buildReview(guild: Guild, config: QuarantineConfig, record
     container.addFields(embedField("History", lines.join("\n")));
   }
 
+  if (record.status === "active") {
+    const { decisionHint } = await import("../../consistency/functions/lookup.js");
+    const hint = await decisionHint(record.guildId, record.reason, record.userId).catch(() => null);
+    if (hint) container.addFields(embedField("Similar cases", hint));
+  }
+
   container.addFields(embedField("Status", statusLine(record)));
   return container.setFooter({ text: `Quarantine #${record.id}` });
 }

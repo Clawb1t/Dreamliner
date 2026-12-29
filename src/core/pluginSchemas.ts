@@ -23,6 +23,7 @@ import { zApplicationsConfig } from "../config/schemas/applications.js";
 import { zSocialConfig } from "../config/schemas/social.js";
 import { zBlueskyConfig } from "../config/schemas/bluesky.js";
 import { zCharactersConfig } from "../config/schemas/characters.js";
+import { zConsistencyConfig } from "../config/schemas/consistency.js";
 import { zQuarantineConfig } from "../config/schemas/quarantine.js";
 import {
   zAutomodConfig,
@@ -107,6 +108,7 @@ export const pluginConfigSchemas: Record<string, ZodType> = {
   bluesky: zBlueskyConfig,
   characters: zCharactersConfig,
   quarantine: zQuarantineConfig,
+  consistency: zConsistencyConfig,
 };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

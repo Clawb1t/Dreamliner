@@ -106,7 +106,7 @@ async function resolvePerson(guild: Guild, userId: string): Promise<WebPerson> {
   };
 }
 
-async function resolvePeopleMap(guild: Guild, ids: string[]): Promise<Map<string, WebPerson>> {
+export async function resolvePeopleMap(guild: Guild, ids: string[]): Promise<Map<string, WebPerson>> {
   const unique = [...new Set(ids.filter(Boolean))];
   const entries = await Promise.all(unique.map(async (id) => [id, await resolvePerson(guild, id)] as const));
   return new Map(entries);
