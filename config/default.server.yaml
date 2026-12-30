@@ -2044,6 +2044,11 @@ plugins:
       show_on_team: true
       can_view: false
       can_review: false
+  connections:
+    enabled: false
+    config:
+      automations: []
+      connections: []
   characters:
     enabled: false
     config:

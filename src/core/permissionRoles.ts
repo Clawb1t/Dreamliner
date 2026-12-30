@@ -34,6 +34,11 @@ permissionRoleManager.onChange((guildId) => {
   guildRoleCache.delete(guildId);
 });
 
+/** Whether having this Discord role puts someone in a Dreamliner Role with more than everyone gets. */
+export async function givesDreamlinerPowers(guildId: string, discordRoleId: string): Promise<boolean> {
+  return (await loadGuildRoles(guildId)).some((role) => role.builtIn !== "member" && role.grantKeys.size > 0 && role.targets.some((target) => target.type === "role" && target.id === discordRoleId));
+}
+
 async function loadGuildRoles(guildId: string): Promise<GuildRoleCacheEntry[]> {
   const cached = guildRoleCache.get(guildId);
   if (cached) return cached;

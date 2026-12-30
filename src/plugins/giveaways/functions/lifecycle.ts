@@ -24,7 +24,8 @@ import {
   messageUrl,
   type GiveawayPayload,
 } from "./message.js";
-import { nextOccurrence } from "./recurrence.js";
+import { lateAllowanceMs, nextStart, runEnd } from "./recurrence.js";
+import { MAX_FAILED_RUNS, finishedReason, nextRuns, runAfterEnding, seriesRule, skipPassed } from "./series.js";
 import * as store from "./store.js";
 import type { Giveaway } from "./store.js";
 
@@ -40,7 +41,7 @@ function ts(date: Date): string {
   return `<t:${Math.floor(date.getTime() / 1000)}:R>`;
 }
 
-async function recordError(giveaway: Giveaway, error: string | null): Promise<void> {
+export async function recordError(giveaway: Giveaway, error: string | null): Promise<void> {
   if (giveaway.lastError === error) return;
   giveaway.lastError = error;
   await store.updateGiveaway(giveaway.id, { lastError: error }).catch(() => null);
@@ -125,6 +126,7 @@ async function log_(client: Client, giveaway: Giveaway, title: string, informati
       ...(actorId ? { actorId } : {}),
       channelId: giveaway.channelId,
       messageId: giveaway.messageId,
+      payload: { giveawayId: giveaway.id, ...(giveaway.status === "cancelled" ? { cancelled: true } : {}) },
     },
   ).catch(() => null);
 }
@@ -139,12 +141,17 @@ async function endedSummary(giveaway: Giveaway) {
 /**
  * Posts a giveaway whose start has come, and flips it to "active". Claims the start first
  * (scheduled -> active) so two ticks can't post twice; if posting fails it goes back to
- * scheduled, except when the channel is gone, which cancels it.
+ * scheduled, except when the channel is gone, which cancels it. A repeating giveaway is kept so
+ * staff can pick a new channel; the scheduler moves it on, and stops it if that keeps happening.
  */
 export async function startGiveaway(guild: Guild, giveaway: Giveaway): Promise<Giveaway | null> {
   const channel = await fetchGuildTextChannel(guild.client, guild.id, giveaway.channelId);
   if (!channel) {
     const exists = await fetchGuildChannel(guild.client, guild.id, giveaway.channelId);
+    if (!exists && seriesRule(giveaway)) {
+      await recordError(giveaway, "The giveaway's channel was deleted or Dreamliner can't see it. Edit the giveaway to pick another.");
+      return null;
+    }
     if (!exists) {
       const cancelled = await store.transitionGiveaway(giveaway.id, ["scheduled"], {
         status: "cancelled",
@@ -158,21 +165,31 @@ export async function startGiveaway(guild: Guild, giveaway: Giveaway): Promise<G
     return null;
   }
 
-  const claimed = await store.transitionGiveaway(giveaway.id, ["scheduled"], { status: "active" });
+  // Only while it still has the start this was called for, so one that was just skipped isn't posted.
+  const claimed = await store.moveScheduledGiveaway(giveaway, { status: "active" });
   if (!claimed) return null;
+  if (claimed.channelId !== giveaway.channelId) {
+    await store.transitionGiveaway(giveaway.id, ["active"], { status: "scheduled" });
+    return null;
+  }
 
   const message = await channel.send(livePayload(claimed, 0, guild, { ping: true }) as Parameters<typeof channel.send>[0]).catch((error) => {
     log.warn(`Could not post giveaway #${giveaway.id}:`, error);
     return null;
   });
   if (!message) {
-    await store.updateGiveaway(giveaway.id, { status: "scheduled" });
+    // Cancelled or ended while it was being posted: it stays that way.
+    if (!(await store.transitionGiveaway(giveaway.id, ["active"], { status: "scheduled" }))) return null;
     await recordError(claimed, "Dreamliner couldn't post the giveaway. Check its permissions in that channel.");
     return null;
   }
   if (claimed.entryMethod === "reaction") await message.react(claimed.reactionEmoji).catch(() => null);
 
-  const updated = (await store.updateGiveaway(giveaway.id, { messageId: message.id, lastError: null })) ?? { ...claimed, messageId: message.id };
+  const updated = (await store.updateGiveaway(giveaway.id, { messageId: message.id, lastError: null, recurrenceFailures: 0 })) ?? { ...claimed, messageId: message.id };
+  if (updated.status !== "active") {
+    await refreshGiveawayMessage(guild, updated);
+    return updated;
+  }
   await store.addEvent(giveaway.id, "started").catch(() => null);
   await log_(
     guild.client,
@@ -204,7 +221,7 @@ export async function refreshGiveawayMessage(guild: Guild, giveaway: Giveaway): 
 /**
  * Draws (once), marks the giveaway ended (once), then edits the post, announces the winners, DMs
  * and logs. Only the caller that moves it from "ending" to "ended" announces, so a restart or a
- * race never pings twice. Also schedules the next occurrence of a recurring giveaway.
+ * race never pings twice. Also schedules the next run of a repeating giveaway.
  */
 export async function finishGiveaway(client: Client, giveaway: Giveaway, actorId: string | null = null): Promise<Giveaway> {
   const result = await drawWinners(giveaway, actorId);
@@ -217,13 +234,6 @@ export async function finishGiveaway(client: Client, giveaway: Giveaway, actorId
     const announcement = await postInChannel(client, ended, buildAnnouncementV2(ended, result.winnerIds, "draw", messageUrl(ended)));
     if (announcement) await store.updateGiveaway(ended.id, { announceMessageId: announcement.id });
     else if (!ended.lastError) await recordError(ended, "Dreamliner couldn't post the winners in the giveaway's channel.");
-
-    if (ended.dmWinner && result.winnerIds.length) await dmUsers(client, result.winnerIds, winnerDm(ended, guild.name, "draw"));
-    if (ended.dmNonWinners) {
-      const winnerSet = new Set(result.winnerIds);
-      const losers = (await store.listEntries(ended.id)).map((e) => e.userId).filter((id) => !winnerSet.has(id));
-      await dmUsers(client, losers, `The giveaway for **${ended.prize.slice(0, 200)}** in **${guild.name}** has ended. You didn't win this time.`);
-    }
   }
 
   await store.addEvent(ended.id, "ended", actorId, result.winnerIds.length ? `${result.winnerIds.length} winner(s)` : "No eligible entrants").catch(() => null);
@@ -241,59 +251,158 @@ export async function finishGiveaway(client: Client, giveaway: Giveaway, actorId
     actorId,
   );
 
-  await spawnNextOccurrence(ended).catch((error) => log.error(`Couldn't schedule the next occurrence of giveaway #${ended.id}:`, error));
+  await spawnNextOccurrence(ended).catch((error) => log.error(`Couldn't schedule the next run of giveaway #${ended.id}:`, error));
+  // Hundreds of DMs take minutes, so nothing waits for them: other giveaways may be due.
+  if (guild) void dmResults(client, ended, guild.name, result.winnerIds).catch((error) => log.warn(`Couldn't send the DMs of giveaway #${ended.id}:`, error));
   return (await store.getGiveaway(ended.guildId, ended.id)) ?? ended;
 }
 
-/** Schedules the next copy of a recurring giveaway, once. */
+async function dmResults(client: Client, ended: Giveaway, guildName: string, winnerIds: string[]): Promise<void> {
+  if (ended.dmWinner && winnerIds.length) await dmUsers(client, winnerIds, winnerDm(ended, guildName, "draw"));
+  if (!ended.dmNonWinners) return;
+  const winners = new Set(winnerIds);
+  const losers = (await store.listEntries(ended.id)).map((e) => e.userId).filter((id) => !winners.has(id));
+  await dmUsers(client, losers, `The giveaway for **${ended.prize.slice(0, 200)}** in **${guildName}** has ended. You didn't win this time.`);
+}
+
+/** Schedules the next run of a repeating giveaway that has ended, once. Null when there isn't one. */
 export async function spawnNextOccurrence(giveaway: Giveaway, now: Date = new Date()): Promise<Giveaway | null> {
   if (giveaway.recurrence === "none" || giveaway.recurrenceNextId) return null;
-  const next = nextOccurrence(giveaway.startsAt, giveaway.endsAt, giveaway.recurrence, now);
-  if (!next) return null;
-  const created = await store.createGiveaway({
-    guildId: giveaway.guildId,
-    channelId: giveaway.channelId,
-    title: giveaway.title,
-    prize: giveaway.prize,
-    status: "scheduled",
-    entryMethod: giveaway.entryMethod,
-    reactionEmoji: giveaway.reactionEmoji,
-    buttonLabel: giveaway.buttonLabel,
-    buttonEmoji: giveaway.buttonEmoji,
-    buttonStyle: giveaway.buttonStyle,
-    embedConfig: giveaway.embedConfig,
-    winnerCount: giveaway.winnerCount,
-    requireRoleIds: giveaway.requireRoleIds,
-    requireRoleMode: giveaway.requireRoleMode,
-    blacklistRoleIds: giveaway.blacklistRoleIds,
-    bypassRoleIds: giveaway.bypassRoleIds,
-    minAccountAgeDays: giveaway.minAccountAgeDays,
-    minJoinAgeDays: giveaway.minJoinAgeDays,
-    requirePassport: giveaway.requirePassport,
-    bonusRoleWeights: giveaway.bonusRoleWeights,
-    boosterBonusWeight: giveaway.boosterBonusWeight,
-    pingRoleId: giveaway.pingRoleId,
-    dmWinner: giveaway.dmWinner,
-    dmNonWinners: giveaway.dmNonWinners,
-    claimWindowMinutes: giveaway.claimWindowMinutes,
-    startsAt: next.startsAt,
-    endsAt: next.endsAt,
-    createdBy: giveaway.createdBy,
-    minMessages: giveaway.minMessages,
-    messageRequirement: giveaway.messageRequirement,
-    hostId: giveaway.hostId,
-    sponsor: giveaway.sponsor,
-    recurrence: giveaway.recurrence,
-    recurrenceParentId: giveaway.id,
-    messageFormat: "v2",
+  const result = store.createNextRun(giveaway.id, (ended) => {
+    const next = runAfterEnding(ended, now);
+    if (!next) return { stop: finishedReason(ended) };
+    return {
+      guildId: ended.guildId,
+      channelId: ended.channelId,
+      title: ended.title,
+      prize: ended.prize,
+      status: "scheduled",
+      entryMethod: ended.entryMethod,
+      reactionEmoji: ended.reactionEmoji,
+      buttonLabel: ended.buttonLabel,
+      buttonEmoji: ended.buttonEmoji,
+      buttonStyle: ended.buttonStyle,
+      embedConfig: ended.embedConfig,
+      winnerCount: ended.winnerCount,
+      requireRoleIds: ended.requireRoleIds,
+      requireRoleMode: ended.requireRoleMode,
+      blacklistRoleIds: ended.blacklistRoleIds,
+      bypassRoleIds: ended.bypassRoleIds,
+      minAccountAgeDays: ended.minAccountAgeDays,
+      minJoinAgeDays: ended.minJoinAgeDays,
+      requirePassport: ended.requirePassport,
+      bonusRoleWeights: ended.bonusRoleWeights,
+      boosterBonusWeight: ended.boosterBonusWeight,
+      pingRoleId: ended.pingRoleId,
+      dmWinner: ended.dmWinner,
+      dmNonWinners: ended.dmNonWinners,
+      claimWindowMinutes: ended.claimWindowMinutes,
+      startsAt: next.startsAt,
+      endsAt: next.endsAt,
+      createdBy: ended.createdBy,
+      minMessages: ended.minMessages,
+      messageRequirement: ended.messageRequirement,
+      hostId: ended.hostId,
+      sponsor: ended.sponsor,
+      recurrence: ended.recurrence,
+      recurrenceParentId: ended.id,
+      repeat: ended.repeat,
+      recurrenceRun: next.run,
+      messageFormat: "v2",
+    };
   });
-  if (!(await store.linkNextOccurrence(giveaway.id, created.id))) {
-    // Someone else scheduled it first.
-    await store.deleteGiveaway(created.id);
+  if (!result) return null;
+  if ("stopped" in result) {
+    await store.addEvent(giveaway.id, "series_stopped", null, result.stopped).catch(() => null);
     return null;
   }
-  await store.addEvent(created.id, "created", null, `Next ${giveaway.recurrence} occurrence of #${giveaway.id}`).catch(() => null);
-  return created;
+  await store.addEvent(result.created.id, "created", null, `Follows giveaway #${giveaway.id}`).catch(() => null);
+  return result.created;
+}
+
+/**
+ * A scheduled run whose start is long past: the bot was offline, the plugin was off, or it couldn't
+ * be posted (`lastError`). It moves on to the next start instead of posting late, so there's still
+ * only one of it. After a few failures in a row, or with no dates left, the series stops.
+ */
+export async function moveMissedRun(client: Client, giveaway: Giveaway, now: Date = new Date()): Promise<Giveaway | null> {
+  const rule = seriesRule(giveaway);
+  if (!rule) return null;
+  const failures = giveaway.lastError ? giveaway.recurrenceFailures + 1 : 0;
+  const next = failures >= MAX_FAILED_RUNS ? null : nextStart(rule, giveaway.startsAt, new Date(now.getTime() - lateAllowanceMs(rule)));
+  if (next) {
+    const moved = await store.moveScheduledGiveaway(giveaway, { startsAt: next, endsAt: runEnd(rule, next), lastError: null, recurrenceFailures: failures });
+    if (moved) {
+      // The error is cleared above, so a start missed for another reason doesn't count as a failure too.
+      const detail = failures ? `It couldn't be posted: ${giveaway.lastError} (${failures} in a row, the series stops at ${MAX_FAILED_RUNS}).` : "Its start was missed while Dreamliner or Giveaways was off.";
+      await store.addEvent(moved.id, "skipped", null, `${detail} Moved to the next date.`).catch(() => null);
+    }
+    return moved;
+  }
+  const reason =
+    failures >= MAX_FAILED_RUNS
+      ? `Stopped repeating: ${failures} runs in a row couldn't be posted. ${giveaway.lastError}`
+      : "Stopped repeating: the last start was missed and the series has no dates left.";
+  const stopped = await store.moveScheduledGiveaway(giveaway, {
+    status: "cancelled",
+    cancelledAt: now,
+    lastError: reason,
+    recurrenceFailures: failures,
+    recurrenceStopped: reason,
+  });
+  if (!stopped) return null;
+  await store.addEvent(stopped.id, "series_stopped", null, reason).catch(() => null);
+  await log_(
+    client,
+    stopped,
+    "Repeating giveaway stopped",
+    [`**Prize:** ${stopped.prize}`, `**Channel:** <#${stopped.channelId}>`, `**Reason:** ${reason}`],
+    "giveaway_end",
+    `${stopped.title || stopped.prize}: ${reason}`,
+    null,
+  );
+  return stopped;
+}
+
+/**
+ * Leaves out one run of a series. A scheduled giveaway moves to the start after its own; a running
+ * one carries on and leaves out the start after it, which can be undone until it ends.
+ */
+export async function skipNextRun(giveaway: Giveaway, actorId: string | null, skip = true): Promise<ActionResult> {
+  const rule = seriesRule(giveaway);
+  if (!rule) return { ok: false, error: "This giveaway doesn't repeat." };
+  if (giveaway.status === "scheduled") {
+    if (!skip) return { ok: false, error: "This run has already moved to its next date. Edit it to change the start." };
+    const next = nextStart(rule, giveaway.startsAt, new Date());
+    if (!next) return { ok: false, error: "There's no date after this one. Cancel it instead." };
+    const moved = await store.moveScheduledGiveaway(giveaway, { startsAt: next, endsAt: runEnd(rule, next), lastError: null, recurrenceFailures: 0 });
+    if (!moved) return { ok: false, error: "This giveaway changed while you were skipping it. Try again." };
+    await store.addEvent(moved.id, "skipped", actorId, "Moved to the next date.").catch(() => null);
+    return { ok: true, giveaway: moved };
+  }
+  if (giveaway.status !== "active" && giveaway.status !== "paused") return { ok: false, error: "This run is over. Open the next one to skip it." };
+  if (skip && !nextRuns(giveaway, 1, new Date(), 1).length) return { ok: false, error: "There's no date after the next one. Stop repeating instead." };
+  if (giveaway.recurrenceSkip === skip) return { ok: true, giveaway };
+  const updated = await store.transitionGiveaway(giveaway.id, ["active", "paused"], { recurrenceSkip: skip });
+  if (!updated) return { ok: false, error: "This giveaway ended while you were changing it." };
+  await store.addEvent(updated.id, skip ? "skipped" : "unskipped", actorId, skip ? "The start after this giveaway is left out." : null).catch(() => null);
+  return { ok: true, giveaway: updated };
+}
+
+/** Ends the series but not the giveaway: one that's scheduled or running still finishes as normal. */
+export async function stopRepeating(guild: Guild, giveaway: Giveaway, actorId: string | null): Promise<ActionResult> {
+  if (giveaway.recurrence === "none") return { ok: false, error: "This giveaway doesn't repeat." };
+  const updated = await store.transitionGiveaway(giveaway.id, ["scheduled", "active", "paused"], {
+    recurrence: "none",
+    repeat: null,
+    recurrenceSkip: false,
+    recurrenceFailures: 0,
+    recurrenceStopped: null,
+  });
+  if (!updated) return { ok: false, error: "This run is over. Open the next one to stop it repeating." };
+  await store.addEvent(updated.id, "series_stopped", actorId, "This giveaway still finishes as normal.").catch(() => null);
+  if (updated.messageId) await refreshGiveawayMessage(guild, updated);
+  return { ok: true, giveaway: updated };
 }
 
 export async function endGiveawayNow(client: Client, giveaway: Giveaway, actorId: string | null): Promise<ActionResult> {
@@ -315,13 +424,19 @@ export async function pauseGiveaway(guild: Guild, giveaway: Giveaway, actorId: s
   return { ok: true, giveaway: paused };
 }
 
+/** Moves one run's end. The series keeps its own length, which older ones only had in their first run's times. */
+function laterEnd(giveaway: Giveaway, endsAt: Date): Pick<store.GiveawayPatch, "endsAt" | "repeat" | "recurrenceSkip"> {
+  const rule = giveaway.repeat ? null : seriesRule(giveaway);
+  return { endsAt, ...(rule ? { repeat: rule } : {}), ...(skipPassed(giveaway, endsAt) ? { recurrenceSkip: false } : {}) };
+}
+
 /** Resumes and pushes the end back by however long it was paused. */
 export async function resumeGiveaway(guild: Guild, giveaway: Giveaway, actorId: string | null): Promise<ActionResult> {
   const pausedMs = giveaway.pausedAt ? Math.max(0, Date.now() - giveaway.pausedAt.getTime()) : 0;
   const resumed = await store.transitionGiveaway(giveaway.id, ["paused"], {
     status: "active",
     pausedAt: null,
-    endsAt: new Date(giveaway.endsAt.getTime() + pausedMs),
+    ...laterEnd(giveaway, new Date(giveaway.endsAt.getTime() + pausedMs)),
   });
   if (!resumed) return { ok: false, error: "Only a paused giveaway can be resumed." };
   await store.addEvent(resumed.id, "resumed", actorId, pausedMs >= 60_000 ? `Paused for ${formatMinutes(pausedMs / 60_000)}` : null).catch(() => null);
@@ -343,7 +458,7 @@ export async function extendGiveaway(guild: Guild, giveaway: Giveaway, minutes: 
     return { ok: false, error: "Only a giveaway that hasn't ended can be extended." };
   }
   const base = Math.max(giveaway.endsAt.getTime(), giveaway.status === "scheduled" ? giveaway.startsAt.getTime() : Date.now());
-  const extended = await store.transitionGiveaway(giveaway.id, ["active", "paused", "scheduled"], { endsAt: new Date(base + add * 60_000) });
+  const extended = await store.transitionGiveaway(giveaway.id, ["active", "paused", "scheduled"], laterEnd(giveaway, new Date(base + add * 60_000)));
   if (!extended) return { ok: false, error: "This giveaway changed while you were extending it. Try again." };
   await store.addEvent(extended.id, "extended", actorId, `+${formatMinutes(add)}`).catch(() => null);
   await refreshGiveawayMessage(guild, extended);

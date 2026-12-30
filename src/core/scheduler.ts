@@ -36,6 +36,8 @@ export function registerIntervalTask(task: ScheduledTask): void {
 
 let globalClient: Client | null = null;
 
+export const schedulerClient = (): Client | null => globalClient;
+
 export function setSchedulerClient(client: Client): void {
   globalClient = client;
 }

@@ -235,6 +235,7 @@ export async function createTicketForMember(opts: {
       eventType: "ticket_open",
       actorId: member.id,
       channelId: container.channelId,
+      payload: { ticketId: ticket.id },
       caseLogOverride: pluginConfig.log_channel_id,
     },
   );
@@ -445,6 +446,7 @@ export async function performClose(
       guildId: ticket.guildId,
       eventType: "ticket_close",
       actorId,
+      payload: { ticketId: ticket.id },
       channelId: ticket.channelId,
       caseLogOverride: pluginConfig.log_channel_id,
     },

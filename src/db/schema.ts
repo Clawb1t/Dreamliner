@@ -2360,8 +2360,11 @@ export const musicPlaylists = sqliteTable(
     name: text("name").notNull(),
     createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+    /** In the playlist's share link. Null while it isn't shared. */
+    shareCode: text("share_code"),
   },
   (table) => [
+    uniqueIndex("music_playlists_share_code").on(table.shareCode),
     uniqueIndex("music_playlists_owner_name").on(table.ownerId, table.name),
     index("music_playlists_owner").on(table.ownerId),
   ],
@@ -2559,11 +2562,21 @@ export const giveaways = sqliteTable(
     hostId: text("host_id"),
     /** Optional sponsor line ("Sponsored by ..."). */
     sponsor: text("sponsor").notNull().default(""),
-    /** none | daily | weekly: a fresh copy is scheduled when this one ends. */
+    /** none | daily | weekly | monthly: a fresh copy is scheduled when this one ends. */
     recurrence: text("recurrence").notNull().default("none"),
     recurrenceParentId: integer("recurrence_parent_id", { mode: "number" }),
     /** Set once the next occurrence exists, so it's never scheduled twice. */
     recurrenceNextId: integer("recurrence_next_id", { mode: "number" }),
+    /** JSON: RepeatRule. Null on rows from before 0209 and /giveaway start: every 1 or 7 days in UTC. */
+    recurrenceRule: text("recurrence_rule"),
+    /** This giveaway's number in its series, from 1 (null is 1). */
+    recurrenceRun: integer("recurrence_run", { mode: "number" }),
+    /** Staff chose to skip the start after this one. */
+    recurrenceSkip: integer("recurrence_skip", { mode: "boolean" }),
+    /** Starts in a row that couldn't be posted; the series stops after a few. */
+    recurrenceFailures: integer("recurrence_failures", { mode: "number" }),
+    /** Why the series ended here. Null while it's still going. */
+    recurrenceStopped: text("recurrence_stopped"),
     /** embed (posted before 0150) | v2 (Components V2). Decides how the post is edited. */
     messageFormat: text("message_format").notNull().default("embed"),
     /** The winners announcement posted under the giveaway when it ends. */
@@ -4589,4 +4602,139 @@ export const consistencyReviews = sqliteTable(
     reviewedAt: integer("reviewed_at", { mode: "timestamp" }).notNull(),
   },
   (table) => [index("consistency_reviews_guild").on(table.guildId)],
+);
+
+/** Setup problems in the server inbox that staff chose to ignore (bridge/serverIssues.ts). Removed once fixed. Migration 0205. */
+export const inboxIgnored = sqliteTable(
+  "inbox_ignored",
+  {
+    guildId: text("guild_id").notNull(),
+    issueKey: text("issue_key").notNull(),
+    ignoredBy: text("ignored_by").notNull(),
+    ignoredAt: integer("ignored_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.guildId, table.issueKey] })],
+);
+
+/** Connections: secret addresses and live state (plugins/connections). Settings are in the guild config. Migration 0206. */
+export const connections = sqliteTable(
+  "connections",
+  {
+    guildId: text("guild_id").notNull(),
+    connectionId: text("connection_id").notNull(),
+    /** SHA-256 of the secret part of the address: what a request is looked up by. */
+    tokenHash: text("token_hash").notNull(),
+    /** The same secret, encrypted, so the dashboard can show the address again. */
+    tokenSealed: text("token_sealed").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
+    received: integer("received").notNull().default(0),
+    lastPayload: text("last_payload"),
+    lastReceivedAt: integer("last_received_at", { mode: "timestamp_ms" }),
+    status: text("status", { enum: ["new", "up", "down"] }).notNull().default("new"),
+    statusSince: integer("status_since", { mode: "timestamp_ms" }),
+    alertedAt: integer("alerted_at", { mode: "timestamp_ms" }),
+    alertChannelId: text("alert_channel_id"),
+    alertMessageId: text("alert_message_id"),
+    mutedUntil: integer("muted_until", { mode: "timestamp_ms" }),
+    lastError: text("last_error"),
+    lastErrorAt: integer("last_error_at", { mode: "timestamp_ms" }),
+    /** Taken out of the settings. Kept for a while, so undoing that keeps the same address. */
+    removedAt: integer("removed_at", { mode: "timestamp_ms" }),
+    /** The message with only its buttons on it, when one has been posted. */
+    panelChannelId: text("panel_channel_id"),
+    panelMessageId: text("panel_message_id"),
+  },
+  (table) => [primaryKey({ columns: [table.guildId, table.connectionId] }), uniqueIndex("connections_token").on(table.tokenHash)],
+);
+
+export const connectionMessages = sqliteTable(
+  "connection_messages",
+  {
+    guildId: text("guild_id").notNull(),
+    connectionId: text("connection_id").notNull(),
+    groupKey: text("group_key").notNull(),
+    channelId: text("channel_id").notNull(),
+    messageId: text("message_id").notNull(),
+    /** Who sent it and in which message format: a change of either needs a new message. */
+    shape: text("shape").notNull(),
+    hash: text("hash").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.guildId, table.connectionId, table.groupKey] })],
+);
+
+export const connectionEvents = sqliteTable(
+  "connection_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    guildId: text("guild_id").notNull(),
+    connectionId: text("connection_id").notNull(),
+    at: integer("at", { mode: "timestamp_ms" }).notNull(),
+    kind: text("kind", { enum: ["posted", "updated", "skipped", "failed", "down", "back", "sent"] }).notNull(),
+    summary: text("summary").notNull(),
+    payload: text("payload"),
+    channelId: text("channel_id"),
+    messageId: text("message_id"),
+  },
+  (table) => [index("connection_events_recent").on(table.guildId, table.connectionId, table.id), index("connection_events_at").on(table.at)],
+);
+
+/** Where a connection's buttons send to. `sealed` holds the address, headers and body, encrypted. */
+export const connectionActions = sqliteTable(
+  "connection_actions",
+  {
+    guildId: text("guild_id").notNull(),
+    connectionId: text("connection_id").notNull(),
+    actionId: text("action_id").notNull(),
+    sealed: text("sealed").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    lastPressedAt: integer("last_pressed_at", { mode: "timestamp_ms" }),
+    lastResult: text("last_result"),
+  },
+  (table) => [primaryKey({ columns: [table.guildId, table.connectionId, table.actionId] })],
+);
+
+/** When each connection automation last ran. `slot` is the day a daily one last ran for. */
+export const connectionAutomations = sqliteTable(
+  "connection_automations",
+  {
+    guildId: text("guild_id").notNull(),
+    automationId: text("automation_id").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    lastRunAt: integer("last_run_at", { mode: "timestamp_ms" }),
+    lastOk: integer("last_ok", { mode: "boolean" }),
+    lastResult: text("last_result"),
+    runs: integer("runs").notNull().default(0),
+    slot: text("slot"),
+  },
+  (table) => [primaryKey({ columns: [table.guildId, table.automationId] })],
+);
+
+/** What automations are still to send: tried again for a day, then dropped. */
+export const connectionOutbox = sqliteTable(
+  "connection_outbox",
+  {
+    id: text("id").primaryKey(),
+    guildId: text("guild_id").notNull(),
+    connectionId: text("connection_id").notNull(),
+    actionId: text("action_id").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    dueAt: integer("due_at", { mode: "timestamp_ms" }).notNull(),
+    tries: integer("tries").notNull().default(0),
+    body: text("body").notNull(),
+  },
+  (table) => [index("connection_outbox_due").on(table.dueAt)],
+);
+
+export const connectionDowntime = sqliteTable(
+  "connection_downtime",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    guildId: text("guild_id").notNull(),
+    connectionId: text("connection_id").notNull(),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    endedAt: integer("ended_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [index("connection_downtime_recent").on(table.guildId, table.connectionId, table.startedAt)],
 );

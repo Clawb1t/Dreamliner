@@ -115,6 +115,7 @@ export async function claimWinner(giveaway: Giveaway, userId: string): Promise<C
   if (!(await store.claimWinnerRow(winner.id, new Date()))) return { ok: false, reason: "already_claimed" };
 
   await store.addEvent(giveaway.id, "claimed", userId).catch(() => null);
+  void import("../../connections/functions/automations.js").then(({ fromClaim }) => fromClaim(giveaway, userId)).catch(() => null);
   return { ok: true };
 }
 

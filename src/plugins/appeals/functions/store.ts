@@ -241,6 +241,8 @@ export type AppealsQuery = {
   q: string;
   limit: number;
   offset: number;
+  /** Newest first unless asked otherwise. */
+  oldestFirst?: boolean;
 };
 
 export function listAppeals(
@@ -276,7 +278,7 @@ export function listAppeals(
     .select()
     .from(appeals)
     .where(where)
-    .orderBy(desc(appeals.id))
+    .orderBy(query.oldestFirst ? asc(appeals.id) : desc(appeals.id))
     .limit(query.limit)
     .offset(query.offset)
     .all()

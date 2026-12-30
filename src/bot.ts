@@ -42,6 +42,7 @@ import { handleSearchInteraction, SEARCH_PREFIX } from "./plugins/utility/functi
 import { handleRoleButtonInteraction, ROLE_BUTTON_PREFIX } from "./plugins/role_buttons/index.js";
 import { IMAGE_ALERT_PREFIX, handleImageAlertButton } from "./plugins/automod/functions/images/alerts.js";
 import { handleReasonAutocomplete, REASON_COMMANDS } from "./plugins/infraction/functions/reasonPresets.js";
+import { CONNECTION_PREFIX, handleConnectionButton } from "./plugins/connections/functions/press.js";
 import { handleMultiButton, MULTI_PREFIX } from "./plugins/infraction/functions/multi.js";
 import { GIVE_ALL_PREFIX, handleGiveAllButton } from "./plugins/roles/functions/giveAll.js";
 import { handleRolePanelButtonInteraction, ROLE_PANEL_PREFIX } from "./plugins/role_panels/index.js";
@@ -592,6 +593,10 @@ export async function createBot(configManager: ConfigManager, shardCount = 1): P
       }
       if (interaction.customId.startsWith(IMAGE_ALERT_PREFIX)) {
         const handled = await safeHandle(interaction, "Image alert button", () => handleImageAlertButton(interaction));
+        if (handled) return;
+      }
+      if (interaction.customId.startsWith(CONNECTION_PREFIX)) {
+        const handled = await safeHandle(interaction, "Connection button", () => handleConnectionButton(interaction));
         if (handled) return;
       }
       if (interaction.customId.startsWith(MULTI_PREFIX)) {

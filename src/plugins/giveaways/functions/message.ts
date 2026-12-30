@@ -26,6 +26,7 @@ import {
   buildGiveawayEmbed,
   buildGiveawayEndedEmbed,
 } from "./embeds.js";
+import { nextRuns, repeatLabel } from "./series.js";
 import type { Giveaway, GiveawayDraw, GiveawayWinner } from "./store.js";
 
 export const GIVEAWAY_EMOJI = {
@@ -204,7 +205,7 @@ export function buildLiveV2(giveaway: Giveaway, entryCount: number, guild: Guild
   facts.push(`${GIVEAWAY_EMOJI.trophy} **Winners:** ${giveaway.winnerCount.toLocaleString("en-US")}`);
   facts.push(`${GIVEAWAY_EMOJI.people} **Entries:** ${Math.max(0, entryCount || 0).toLocaleString("en-US")}`);
   facts.push(...hostLines(giveaway));
-  if (giveaway.recurrence !== "none") facts.push(`${GIVEAWAY_EMOJI.loop} Runs again ${giveaway.recurrence === "daily" ? "every day" : "every week"}`);
+  if (nextRuns(giveaway, 1).length) facts.push(`${GIVEAWAY_EMOJI.loop} Runs again ${repeatLabel(giveaway)}`);
 
   const reqs = requirementLines(giveaway);
   const bonus = bonusLines(giveaway);

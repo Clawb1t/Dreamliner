@@ -8,6 +8,25 @@
  * ever catch scripts.
  */
 
+/** Counts exactly, by remembering when each hit was. For small limits that must never be passed, even by one. */
+export class ExactLimiter {
+  private readonly hits = new Map<string, number[]>();
+
+  constructor(
+    private readonly limit: number,
+    private readonly windowMs: number,
+  ) {}
+
+  take(key: string, now = Date.now()): { ok: true } | { ok: false; retryAfterMs: number } {
+    const recent = (this.hits.get(key) ?? []).filter((at) => at > now - this.windowMs);
+    if (recent.length >= this.limit) return { ok: false, retryAfterMs: Math.max(1000, recent[0]! + this.windowMs - now) };
+    if (this.hits.size > 10_000) for (const [other, list] of this.hits) if (list.at(-1)! <= now - this.windowMs) this.hits.delete(other);
+    recent.push(now);
+    this.hits.set(key, recent);
+    return { ok: true };
+  }
+}
+
 type Window = { start: number; count: number; previous: number };
 
 export class SlidingWindowLimiter {
@@ -116,6 +135,8 @@ export function bucketFor(method: string, pathname: string): Bucket {
   if (method === "POST" && /^\/bridge\/clips\/[a-zA-Z0-9-]+\/view$/.test(pathname)) return "read";
   if (method !== "GET" && method !== "HEAD" && /^\/bridge\/(?:clips\/[a-zA-Z0-9-]+\/|users\/\d+\/clips\/)/.test(pathname)) return "clips";
   if (/^\/bridge\/users\/\d+\/ghost-mode\/people$/.test(pathname)) return "search";
+  // Importing a playlist has the music server read the whole list from YouTube.
+  if (/^\/bridge\/users\/\d+\/playlist-import$/.test(pathname)) return "send";
   if (/^\/bridge\/users\/\d+\/wrapped$/.test(pathname)) return "wrapped";
   if (method === "POST" && /^\/bridge\/users\/\d+\/billing\/one\/session$/.test(pathname)) return "billing";
   if (method !== "GET" && SERVER_AUTOPILOT_AI.test(pathname)) return "ai";
@@ -149,6 +170,8 @@ export function bucketFor(method: string, pathname: string): Bucket {
   // Notifications: a test send posts in Discord; a source preview only reads (it has its own
   // per-user limiter in feeds.ts on top, since it fetches other sites).
   if (method !== "GET" && /\/feeds\/\d+\/test$/.test(pathname)) return "send";
+  // Connections: the same. A new address is a plain write.
+  if (method !== "GET" && /\/connections\/test$/.test(pathname)) return "send";
   // Daily images: a test posts in Discord; previews (one per pause in typing) are plain writes.
   if (method !== "GET" && /\/daily-images\/test$/.test(pathname)) return "send";
   if (method === "POST" && /\/feeds\/preview$/.test(pathname)) return "read";
@@ -167,7 +190,7 @@ export function bridgeRateLimit(method: string, url: URL): number | null {
   // Ghost Mode, dashboard pin and billing routes carry the signed-in user in the path (/bridge/users/:id/ghost-mode),
   // not the query.
   const userId =
-    url.searchParams.get("userId")?.trim() || /^\/bridge\/users\/(\d{15,22})\/(?:ghost-mode|dashboard-pins|wrapped|notifications|billing|clips)(?:\/|$)/.exec(url.pathname)?.[1];
+    url.searchParams.get("userId")?.trim() || /^\/bridge\/users\/(\d{15,22})\/(?:ghost-mode|dashboard-pins|wrapped|notifications|billing|clips|playlists|playlist-import)(?:\/|$)/.exec(url.pathname)?.[1];
   if (userId && /^\d{15,22}$/.test(userId)) {
     const result = USER_BUCKETS[bucket].take(userId);
     return result.ok ? null : Math.ceil(result.retryAfterMs / 1000);

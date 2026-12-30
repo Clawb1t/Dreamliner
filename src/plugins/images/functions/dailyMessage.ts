@@ -27,6 +27,9 @@ const TEXT_BUDGET = 3_700;
 
 export type DailyPostButton = { label: string; url: string; emoji: string };
 
+/** A button that does something in Discord, rather than opening a link. */
+export type DailyPostAction = { customId: string; label: string; emoji: string; style: "primary" | "secondary" | "success" | "danger" };
+
 export type DailyPost = {
   style: DailyImageMessage["style"];
   content: string;
@@ -48,6 +51,8 @@ export type DailyPost = {
   credit: string;
   divider: boolean;
   buttons: DailyPostButton[];
+  /** In a row of their own, above the links. */
+  actions?: DailyPostAction[];
   /** Where several images in one embed link to (Discord groups them by a shared link). */
   galleryUrl: string;
 };
@@ -208,6 +213,16 @@ function titleLine(post: DailyPost): string {
   return `**${text}**`;
 }
 
+const ACTION_STYLES = { primary: ButtonStyle.Primary, secondary: ButtonStyle.Secondary, success: ButtonStyle.Success, danger: ButtonStyle.Danger } as const;
+
+function buttonRows(post: DailyPost) {
+  const actions = (post.actions ?? []).slice(0, 5).map(({ customId, label, style, emoji: raw }) => {
+    const emoji = raw ? parseComponentEmoji(raw) : undefined;
+    return { type: ComponentType.Button as const, style: ACTION_STYLES[style], customId, label, ...(emoji ? { emoji: typeof emoji === "string" ? { name: emoji } : emoji } : {}) };
+  });
+  return [...(actions.length ? [{ type: ComponentType.ActionRow as const, components: actions }] : []), ...(post.buttons.length ? [buttonRow(post.buttons)] : [])];
+}
+
 function gallery(post: DailyPost): ComponentInContainerData {
   return {
     type: ComponentType.MediaGallery,
@@ -255,7 +270,7 @@ function cardChildren(post: DailyPost): ComponentInContainerData[] {
   if (small) {
     children.push({ type: ComponentType.Separator, divider: post.divider, spacing: SeparatorSpacingSize.Small }, text(subtext(small)));
   }
-  if (post.buttons.length) children.push(buttonRow(post.buttons));
+  children.push(...buttonRows(post));
   return children;
 }
 
@@ -305,7 +320,7 @@ export function dailyPostPayload(
     return {
       ...(top ? { content: top.slice(0, 2_000) } : {}),
       embeds: embeds(post),
-      components: post.buttons.length ? [buttonRow(post.buttons)] : [],
+      components: buttonRows(post),
       allowedMentions,
       flags: quiet,
     };
@@ -324,7 +339,7 @@ export function dailyPostPayload(
     const words = top ? [text(top)] : [];
     components.push(...(post.imagePosition === "top" ? [...images, ...words] : [...words, ...images]));
     if (post.credit) components.push(text(subtext(post.credit)));
-    if (post.buttons.length) components.push(buttonRow(post.buttons));
+    components.push(...buttonRows(post));
   }
   return { components, allowedMentions, flags: MessageFlags.IsComponentsV2 | quiet };
 }

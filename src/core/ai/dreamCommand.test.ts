@@ -259,6 +259,12 @@ describe("structured-output schema", () => {
     assert.match(prompt, /roll/);
   });
 
+  it("says what there is to pick from, and to leave a step out when there's nothing", () => {
+    const build = (picks?: Record<string, { value: string; label: string }[]>) => dc.buildDreamCommandPrompt({ ctx, allowedTypes: ["connection_press"], questionsAsked: 0, current: null, takenNames: [], picks });
+    assert.match(build({ connection_button: [{ value: "abc:def", label: 'My "server": Restart' }] }), /never another: abc:def = "My \\"server\\": Restart"/);
+    assert.match(build(), /none yet, so don't use this step/);
+  });
+
   it("shows a draft being refined in the answer format, and survives a half-built one", () => {
     const t = TEMPLATES[0]!;
     const prompt = dc.buildDreamCommandPrompt({ ctx, allowedTypes: ["reply"], questionsAsked: 0, current: { name: t.commandName, program: t.program }, takenNames: [] });

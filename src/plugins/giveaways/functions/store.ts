@@ -12,7 +12,7 @@ import {
 } from "../../../db/schema.js";
 import { zPersistEmbedConfig, type PersistEmbedConfig } from "../../../config/schemas/persist.js";
 import type { TicketButtonStyle } from "../../../config/schemas/tickets.js";
-import type { GiveawayRecurrence } from "./recurrence.js";
+import { isRecurrence, readRule, type GiveawayRecurrence, type RepeatRule } from "./recurrence.js";
 import { forgetMessageGoals } from "./messageProgress.js";
 
 export type GiveawayStatus = "scheduled" | "active" | "ending" | "ended" | "cancelled" | "paused";
@@ -34,6 +34,9 @@ export type GiveawayEventKind =
   | "claimed"
   | "cancelled"
   | "entrant_removed"
+  | "skipped"
+  | "unskipped"
+  | "series_stopped"
   | "error";
 
 export type BonusRoleWeight = { roleId: string; weight: number };
@@ -81,6 +84,13 @@ export type Giveaway = {
   recurrence: GiveawayRecurrence;
   recurrenceParentId: number | null;
   recurrenceNextId: number | null;
+  /** The schedule. Null when it doesn't repeat, or repeats the old way (see ruleOf). */
+  repeat: RepeatRule | null;
+  /** Its number in the series, from 1. */
+  recurrenceRun: number;
+  recurrenceSkip: boolean;
+  recurrenceFailures: number;
+  recurrenceStopped: string | null;
   messageFormat: GiveawayMessageFormat;
   announceMessageId: string | null;
   lastError: string | null;
@@ -167,7 +177,19 @@ function safeJsonObject(raw: string): Record<string, unknown> {
   }
 }
 
+function safeRule(raw: string | null): RepeatRule | null {
+  try {
+    return raw ? readRule(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
 function mapGiveaway(row: typeof giveaways.$inferSelect): Giveaway {
+  const repeat = safeRule(row.recurrenceRule);
+  const recurrence = isRecurrence(row.recurrence) ? row.recurrence : "none";
+  // A schedule that can't be read stops the series rather than guessing at one.
+  const unreadable = recurrence !== "none" && !repeat && (Boolean(row.recurrenceRule) || recurrence === "monthly");
   return {
     id: row.id,
     guildId: row.guildId,
@@ -207,9 +229,14 @@ function mapGiveaway(row: typeof giveaways.$inferSelect): Giveaway {
     messageRequirement: row.messageRequirement ?? 0,
     hostId: row.hostId ?? null,
     sponsor: row.sponsor ?? "",
-    recurrence: row.recurrence === "daily" || row.recurrence === "weekly" ? row.recurrence : "none",
+    recurrence,
     recurrenceParentId: row.recurrenceParentId ?? null,
     recurrenceNextId: row.recurrenceNextId ?? null,
+    repeat,
+    recurrenceRun: Math.max(1, row.recurrenceRun ?? 1),
+    recurrenceSkip: row.recurrenceSkip ?? false,
+    recurrenceFailures: Math.max(0, row.recurrenceFailures ?? 0),
+    recurrenceStopped: row.recurrenceStopped ?? (unreadable ? "The repeat schedule couldn't be read, so it stopped repeating." : null),
     messageFormat: row.messageFormat === "v2" ? "v2" : "embed",
     announceMessageId: row.announceMessageId ?? null,
     lastError: row.lastError ?? null,
@@ -308,6 +335,8 @@ export type NewGiveawayInput = {
   sponsor?: string;
   recurrence?: GiveawayRecurrence;
   recurrenceParentId?: number | null;
+  repeat?: RepeatRule | null;
+  recurrenceRun?: number;
   /** New giveaways post as Components V2; only rows from before 0150 are "embed". */
   messageFormat?: GiveawayMessageFormat;
 };
@@ -320,6 +349,9 @@ export type GiveawayPatch = Partial<NewGiveawayInput> & {
   announceMessageId?: string | null;
   lastError?: string | null;
   cancelledAt?: Date | null;
+  recurrenceSkip?: boolean;
+  recurrenceFailures?: number;
+  recurrenceStopped?: string | null;
 };
 
 const JSON_PATCH_KEYS = new Set(["requireRoleIds", "blacklistRoleIds", "bypassRoleIds", "bonusRoleWeights", "embedConfig"]);
@@ -358,6 +390,10 @@ const PATCH_KEYS = [
   "hostId",
   "sponsor",
   "recurrence",
+  "recurrenceRun",
+  "recurrenceSkip",
+  "recurrenceFailures",
+  "recurrenceStopped",
   "messageFormat",
   "announceMessageId",
   "lastError",
@@ -371,54 +407,57 @@ function patchToRow(patch: GiveawayPatch): Partial<typeof giveaways.$inferInsert
     if (value === undefined) continue;
     row[key] = JSON_PATCH_KEYS.has(key) ? JSON.stringify(value) : value;
   }
+  if (patch.repeat !== undefined) row.recurrenceRule = patch.repeat ? JSON.stringify(patch.repeat) : null;
   return row as Partial<typeof giveaways.$inferInsert>;
 }
 
-export async function createGiveaway(input: NewGiveawayInput): Promise<Giveaway> {
+function newRow(input: NewGiveawayInput): typeof giveaways.$inferInsert {
   const now = new Date();
-  const row = await getDb()
-    .insert(giveaways)
-    .values({
-      guildId: input.guildId,
-      channelId: input.channelId,
-      title: input.title,
-      prize: input.prize,
-      status: input.status ?? "scheduled",
-      entryMethod: input.entryMethod,
-      reactionEmoji: input.reactionEmoji,
-      buttonLabel: input.buttonLabel,
-      buttonEmoji: input.buttonEmoji,
-      buttonStyle: input.buttonStyle,
-      embedConfig: JSON.stringify(input.embedConfig),
-      winnerCount: input.winnerCount,
-      requireRoleIds: JSON.stringify(input.requireRoleIds),
-      requireRoleMode: input.requireRoleMode,
-      blacklistRoleIds: JSON.stringify(input.blacklistRoleIds),
-      bypassRoleIds: JSON.stringify(input.bypassRoleIds),
-      minAccountAgeDays: input.minAccountAgeDays,
-      minJoinAgeDays: input.minJoinAgeDays,
-      requirePassport: input.requirePassport ?? false,
-      bonusRoleWeights: JSON.stringify(input.bonusRoleWeights),
-      boosterBonusWeight: input.boosterBonusWeight,
-      pingRoleId: input.pingRoleId ?? null,
-      dmWinner: input.dmWinner,
-      dmNonWinners: input.dmNonWinners,
-      claimWindowMinutes: input.claimWindowMinutes,
-      startsAt: input.startsAt,
-      endsAt: input.endsAt,
-      createdBy: input.createdBy,
-      createdAt: now,
-      updatedAt: now,
-      minMessages: input.minMessages ?? 0,
-      messageRequirement: input.messageRequirement ?? 0,
-      hostId: input.hostId ?? null,
-      sponsor: input.sponsor ?? "",
-      recurrence: input.recurrence ?? "none",
-      recurrenceParentId: input.recurrenceParentId ?? null,
-      messageFormat: input.messageFormat ?? "v2",
-    })
-    .returning()
-    .get();
+  return {
+    guildId: input.guildId,
+    channelId: input.channelId,
+    title: input.title,
+    prize: input.prize,
+    status: input.status ?? "scheduled",
+    entryMethod: input.entryMethod,
+    reactionEmoji: input.reactionEmoji,
+    buttonLabel: input.buttonLabel,
+    buttonEmoji: input.buttonEmoji,
+    buttonStyle: input.buttonStyle,
+    embedConfig: JSON.stringify(input.embedConfig),
+    winnerCount: input.winnerCount,
+    requireRoleIds: JSON.stringify(input.requireRoleIds),
+    requireRoleMode: input.requireRoleMode,
+    blacklistRoleIds: JSON.stringify(input.blacklistRoleIds),
+    bypassRoleIds: JSON.stringify(input.bypassRoleIds),
+    minAccountAgeDays: input.minAccountAgeDays,
+    minJoinAgeDays: input.minJoinAgeDays,
+    requirePassport: input.requirePassport ?? false,
+    bonusRoleWeights: JSON.stringify(input.bonusRoleWeights),
+    boosterBonusWeight: input.boosterBonusWeight,
+    pingRoleId: input.pingRoleId ?? null,
+    dmWinner: input.dmWinner,
+    dmNonWinners: input.dmNonWinners,
+    claimWindowMinutes: input.claimWindowMinutes,
+    startsAt: input.startsAt,
+    endsAt: input.endsAt,
+    createdBy: input.createdBy,
+    createdAt: now,
+    updatedAt: now,
+    minMessages: input.minMessages ?? 0,
+    messageRequirement: input.messageRequirement ?? 0,
+    hostId: input.hostId ?? null,
+    sponsor: input.sponsor ?? "",
+    recurrence: input.recurrence ?? "none",
+    recurrenceParentId: input.recurrenceParentId ?? null,
+    recurrenceRule: input.repeat ? JSON.stringify(input.repeat) : null,
+    recurrenceRun: input.recurrenceRun ?? 1,
+    messageFormat: input.messageFormat ?? "v2",
+  };
+}
+
+export async function createGiveaway(input: NewGiveawayInput): Promise<Giveaway> {
+  const row = await getDb().insert(giveaways).values(newRow(input)).returning().get();
   forgetMessageGoals();
   return mapGiveaway(row);
 }
@@ -528,33 +567,28 @@ export async function claimGiveawayForEnding(id: number): Promise<Giveaway | nul
 }
 
 export async function getGiveawaysWithExpiredClaims(now: Date): Promise<Giveaway[]> {
-  const candidates = await getDb()
-    .select()
-    .from(giveaways)
-    .where(and(eq(giveaways.status, "ended"), gt(giveaways.claimWindowMinutes, 0)))
-    .all();
-  if (!candidates.length) return [];
-
-  const ids = candidates.map((c) => c.id);
-  const wonWinners = await getDb()
-    .select()
+  // From the winners still waiting, not from every giveaway that ever ended.
+  const due = getDb()
+    .select({ id: giveaways.id })
     .from(giveawayWinners)
-    .where(and(inArray(giveawayWinners.giveawayId, ids), eq(giveawayWinners.status, "won")))
-    .all();
+    .innerJoin(giveaways, eq(giveaways.id, giveawayWinners.giveawayId))
+    .where(
+      and(
+        eq(giveawayWinners.status, "won"),
+        eq(giveaways.status, "ended"),
+        gt(giveaways.claimWindowMinutes, 0),
+        sql`${giveawayWinners.selectedAt} + ${giveaways.claimWindowMinutes} * 60 <= ${Math.floor(now.getTime() / 1000)}`,
+      ),
+    );
+  return (await getDb().select().from(giveaways).where(inArray(giveaways.id, due)).all()).map(mapGiveaway);
+}
 
-  const nowMs = now.getTime();
-  const byId = new Map(candidates.map((c) => [c.id, c]));
-  const expiredGiveawayIds = new Set(
-    wonWinners
-      .filter((w) => {
-        const giveaway = byId.get(w.giveawayId);
-        if (!giveaway) return false;
-        return w.selectedAt.getTime() + giveaway.claimWindowMinutes * 60_000 <= nowMs;
-      })
-      .map((w) => w.giveawayId),
-  );
-
-  return candidates.filter((c) => expiredGiveawayIds.has(c.id)).map(mapGiveaway);
+/** Puts back giveaways that say they're running but were never posted, so the scheduler posts them. */
+export async function requeueUnposted(olderThan: Date): Promise<void> {
+  await getDb()
+    .update(giveaways)
+    .set({ status: "scheduled", updatedAt: new Date() })
+    .where(and(eq(giveaways.status, "active"), isNull(giveaways.messageId), lt(giveaways.updatedAt, olderThan)));
 }
 
 // -- Entries -------------------------------------------------------------------------------------
@@ -835,14 +869,46 @@ export async function listBlacklist(guildId: string): Promise<GiveawayBlacklistE
 
 // -- Recurrence and recovery ---------------------------------------------------------------------
 
-/** Links a giveaway to its next occurrence, only if it has none yet. False means it already had one. */
-export async function linkNextOccurrence(id: number, nextId: number): Promise<boolean> {
-  const rows = await getDb()
+/**
+ * Makes the next run of an ended giveaway, once. Reading it, making the copy and linking the two
+ * happen in one transaction, so neither a race nor a restart half way can leave two copies. `plan`
+ * gets the giveaway as it's stored now and answers with the copy, or why the series ends here.
+ */
+export function createNextRun(
+  id: number,
+  plan: (ended: Giveaway) => NewGiveawayInput | { stop: string },
+): { created: Giveaway } | { stopped: string } | null {
+  const result = getDb().transaction(
+    (tx) => {
+      const row = tx.select().from(giveaways).where(eq(giveaways.id, id)).get();
+      if (!row || row.status !== "ended" || row.recurrenceNextId || row.recurrenceStopped) return null;
+      const ended = mapGiveaway(row);
+      if (ended.recurrence === "none") return null;
+      const next = plan(ended);
+      if ("stop" in next) {
+        tx.update(giveaways).set({ recurrenceStopped: next.stop }).where(eq(giveaways.id, id)).run();
+        return { stopped: next.stop };
+      }
+      const created = tx.insert(giveaways).values(newRow(next)).returning().get();
+      tx.update(giveaways).set({ recurrenceNextId: created.id }).where(eq(giveaways.id, id)).run();
+      return { created: mapGiveaway(created) };
+    },
+    { behavior: "immediate" },
+  );
+  forgetMessageGoals();
+  return result;
+}
+
+/** Changes a scheduled giveaway only while it still has the start it was read with. */
+export async function moveScheduledGiveaway(giveaway: Giveaway, patch: GiveawayPatch): Promise<Giveaway | null> {
+  const row = await getDb()
     .update(giveaways)
-    .set({ recurrenceNextId: nextId })
-    .where(and(eq(giveaways.id, id), isNull(giveaways.recurrenceNextId)))
-    .returning();
-  return rows.length > 0;
+    .set({ ...patchToRow(patch), updatedAt: new Date() })
+    .where(and(eq(giveaways.id, giveaway.id), eq(giveaways.status, "scheduled"), eq(giveaways.startsAt, giveaway.startsAt)))
+    .returning()
+    .get();
+  forgetMessageGoals();
+  return row ? mapGiveaway(row) : null;
 }
 
 /** Giveaways left in "ending" (the bot stopped mid-end) for longer than `olderThan`. */
@@ -855,12 +921,19 @@ export async function getStuckEnding(olderThan: Date): Promise<Giveaway[]> {
   return rows.map(mapGiveaway);
 }
 
-/** Ended recurring giveaways whose next occurrence was never scheduled (e.g. a restart mid-end). */
+/** Ended repeating giveaways whose next run was never scheduled (e.g. a restart mid-end). */
 export async function getRecurringWithoutNext(): Promise<Giveaway[]> {
   const rows = await getDb()
     .select()
     .from(giveaways)
-    .where(and(eq(giveaways.status, "ended"), inArray(giveaways.recurrence, ["daily", "weekly"]), isNull(giveaways.recurrenceNextId)))
+    .where(
+      and(
+        eq(giveaways.status, "ended"),
+        inArray(giveaways.recurrence, ["daily", "weekly", "monthly"]),
+        isNull(giveaways.recurrenceNextId),
+        isNull(giveaways.recurrenceStopped),
+      ),
+    )
     .all();
   return rows.map(mapGiveaway);
 }

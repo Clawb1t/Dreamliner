@@ -8,6 +8,7 @@ import { handleApi } from "./api.js";
 import { buildActivity } from "./build.js";
 import { loadAssets, serveAsset, serveIndex } from "./assets.js";
 import { getPicture, getRadioPicture, type Picture } from "./media.js";
+import { receiveDirect } from "../plugins/connections/functions/http.js";
 import { loadOrCreateSelfSigned } from "../bridge/tls.js";
 
 /*
@@ -118,6 +119,11 @@ export async function startActivityServer(client: Client): Promise<void> {
           return;
         }
 
+        // Connections, when CONNECTIONS_BASE_URL sends them straight here instead of through the website.
+        if (path.startsWith("/in/")) {
+          if (!(await receiveDirect(client, req, res, url, ip))) send(res, 404, { error: "Not found" });
+          return;
+        }
         if (!path.startsWith("/api/")) return send(res, 404, { error: "Not found" });
         // Pictures have their own limit: a queue or history page asks for a lot of artwork at once.
         // They need no sign-in because an <img> can't send one; nothing private is served here.
@@ -170,7 +176,8 @@ export async function startActivityServer(client: Client): Promise<void> {
         }
         send(res, result.status, result.body);
       } catch (error) {
-        log.error(`Request error (${method} ${path}):`, error);
+        // Never the rest of a connection's address: it's a secret.
+        log.error(`Request error (${method} ${path.startsWith("/in/") ? "/in/…" : path}):`, error);
         if (!res.headersSent) send(res, error instanceof Error && error.message === "too large" ? 413 : 500, { error: "Something went wrong." });
       }
     })();

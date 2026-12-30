@@ -10,7 +10,8 @@ import { zPersistEmbedConfig, type PersistEmbedConfig } from "../../../config/sc
 import { getPluginSettings } from "../../../core/permissionRoles.js";
 import { fetchGuildTextChannel } from "../../../core/guildChannel.js";
 import { refreshGiveawayMessage, startGiveaway } from "./lifecycle.js";
-import { isRecurrence, type GiveawayRecurrence } from "./recurrence.js";
+import { RECURRENCE_BY_UNIT, isRecurrence, ruleOf, runEnd, upcomingRuns, type GiveawayRecurrence, type RepeatRule } from "./recurrence.js";
+import { buildRule, skipPassed, type RepeatInput } from "./series.js";
 import * as store from "./store.js";
 import type { BonusRoleWeight, Giveaway, GiveawayButtonStyle, GiveawayEntryMethod, GiveawayPatch, GiveawayRequireRoleMode } from "./store.js";
 
@@ -62,7 +63,10 @@ export type CreateGiveawayInput = {
   dmWinner?: boolean;
   dmNonWinners?: boolean;
   claimWindowMinutes?: number;
+  /** Simple repeats at the same time in UTC (/giveaway start). `repeat` wins when both are given. */
   recurrence?: GiveawayRecurrence;
+  /** A full schedule, or null for no repeat. */
+  repeat?: RepeatInput | null;
   startsAt?: string | null;
   endsAt?: string | null;
   durationMinutes?: number;
@@ -138,6 +142,23 @@ function cleanText(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
+const BAD_RECURRENCE = "Repeat must be none, daily, weekly or monthly.";
+
+const UNITS = { daily: "day", weekly: "week", monthly: "month" } as const;
+
+/** The repeat settings to store. "daily" and the like are a schedule that follows the first start. */
+function readRepeat(
+  input: { repeat?: unknown; recurrence?: GiveawayRecurrence },
+  timing: { startsAt: Date; durationMs: number },
+  previous?: Parameters<typeof buildRule>[2],
+): { recurrence: GiveawayRecurrence; repeat: RepeatRule | null } | { error: string } {
+  const simple = input.repeat === undefined && input.recurrence && input.recurrence !== "none" ? { unit: UNITS[input.recurrence] } : null;
+  const raw = input.repeat ?? simple;
+  if (raw === null) return { recurrence: "none", repeat: null };
+  const built = buildRule(raw, timing, previous);
+  return "error" in built ? built : { recurrence: RECURRENCE_BY_UNIT[built.rule.unit], repeat: built.rule };
+}
+
 export async function createGiveawayFromInput(
   guild: Guild,
   actorId: string,
@@ -148,7 +169,7 @@ export async function createGiveawayFromInput(
   if (!input.channelId?.trim()) return { error: "Pick a channel to post the giveaway in." };
   if (!(await fetchGuildTextChannel(guild.client, guild.id, input.channelId))) return { error: "Pick a text channel in this server that Dreamliner can post in." };
   if (input.buttonStyle !== undefined && !BUTTON_STYLES.includes(input.buttonStyle)) return { error: "That button colour isn't valid." };
-  if (input.recurrence !== undefined && !isRecurrence(input.recurrence)) return { error: "Repeat must be none, daily or weekly." };
+  if (input.recurrence !== undefined && !isRecurrence(input.recurrence)) return { error: BAD_RECURRENCE };
 
   const config = await getGiveawaysConfig(guild.id);
   const now = new Date();
@@ -165,6 +186,15 @@ export async function createGiveawayFromInput(
   const duration = endsAt.getTime() - startsAt.getTime();
   if (duration < LIMITS.minDurationMs) return { error: "The giveaway has to run for at least a minute." };
   if (duration > LIMITS.maxDurationMs) return { error: "A giveaway can run for 90 days at most." };
+
+  const series = readRepeat(input, { startsAt, durationMs: duration });
+  if ("error" in series) return series;
+  if (series.repeat) {
+    if (!end) endsAt = runEnd(series.repeat, startsAt);
+    if (!upcomingRuns(series.repeat, { startsAt, freeAt: endsAt, run: 1 }, { now, count: 1 }).length) {
+      return { error: "With that end date it would only run once. Pick a later date, or turn repeat off." };
+    }
+  }
 
   const created = await store.createGiveaway({
     guildId: guild.id,
@@ -195,7 +225,8 @@ export async function createGiveawayFromInput(
     dmWinner: typeof input.dmWinner === "boolean" ? input.dmWinner : config.default_dm_winner,
     dmNonWinners: typeof input.dmNonWinners === "boolean" ? input.dmNonWinners : config.default_dm_non_winners,
     claimWindowMinutes: int(input.claimWindowMinutes, config.default_claim_window_minutes, 0, LIMITS.claimMinutes),
-    recurrence: input.recurrence ?? "none",
+    recurrence: series.recurrence,
+    repeat: series.repeat,
     startsAt,
     endsAt,
     createdBy: actorId,
@@ -239,6 +270,7 @@ const LABELS: Partial<Record<keyof GiveawayPatch, string>> = {
   hostId: "host",
   sponsor: "sponsor",
   recurrence: "repeat",
+  repeat: "repeat",
   claimWindowMinutes: "claim window",
   dmWinner: "DMs",
   dmNonWinners: "DMs",
@@ -253,7 +285,8 @@ function sameValue(a: unknown, b: unknown): boolean {
 
 /**
  * Edits a giveaway that hasn't ended. The channel can only change before it's posted. Changes to
- * requirements and bonuses apply to new entries; existing entries keep their entries.
+ * requirements and bonuses apply to new entries; existing entries keep their entries. A repeating
+ * giveaway's next run copies it when it ends, so changes carry on to every later run.
  */
 export async function editGiveawayFromInput(
   guild: Guild,
@@ -281,10 +314,7 @@ export async function editGiveawayFromInput(
     if (!BUTTON_STYLES.includes(patch.buttonStyle)) return { error: "That button colour isn't valid." };
     out.buttonStyle = patch.buttonStyle;
   }
-  if (patch.recurrence !== undefined) {
-    if (!isRecurrence(patch.recurrence)) return { error: "Repeat must be none, daily or weekly." };
-    out.recurrence = patch.recurrence;
-  }
+  if (patch.recurrence !== undefined && !isRecurrence(patch.recurrence)) return { error: BAD_RECURRENCE };
   if (patch.entryMethod !== undefined && patch.entryMethod !== existing.entryMethod) {
     if (existing.messageId) return { error: "The entry method can't change after the giveaway is posted." };
     if (patch.entryMethod !== "button" && patch.entryMethod !== "reaction") return { error: "Entry must be a button or a reaction." };
@@ -333,6 +363,32 @@ export async function editGiveawayFromInput(
     if (endsAt.getTime() - from < LIMITS.minDurationMs) return { error: "The end time has to be at least a minute from now." };
     if (endsAt.getTime() - startsAt.getTime() > LIMITS.maxDurationMs) return { error: "A giveaway can run for 90 days at most." };
     out.endsAt = endsAt;
+  }
+
+  const rule = ruleOf(existing);
+  const retimed = Boolean((out.startsAt && !sameValue(startsAt, existing.startsAt)) || (out.endsAt && !sameValue(endsAt, existing.endsAt)));
+  // A giveaway that was paused or given more time keeps the series' usual length, unless its times are edited.
+  // One that has started only adds what the edit changes, as the rest may be time it was paused.
+  const moved = endsAt.getTime() - existing.endsAt.getTime();
+  const whole = !rule || (retimed && existing.status === "scheduled");
+  const timing = { startsAt, durationMs: whole ? endsAt.getTime() - startsAt.getTime() : Math.max(60_000, rule.durationMs + moved) };
+  const previous = rule ? { rule, startsAt: existing.startsAt, run: existing.recurrenceRun } : null;
+  const asked = patch.repeat !== undefined || (patch.recurrence !== undefined && patch.recurrence !== existing.recurrence);
+  if (asked || (rule && retimed)) {
+    const series = readRepeat(asked ? patch : { repeat: rule }, timing, previous);
+    if ("error" in series) return series;
+    // An old style schedule sent back unchanged stays as it is.
+    if (!(rule && !existing.repeat && sameValue(series.repeat, rule))) {
+      Object.assign(out, series);
+      if (existing.recurrence === "none" && series.recurrence !== "none") out.recurrenceRun = 1;
+      if (series.recurrence === "none") out.recurrenceSkip = false;
+      if (!sameValue(series.repeat, existing.repeat)) out.recurrenceStopped = null;
+    }
+  }
+  if (retimed && out.recurrenceSkip === undefined && skipPassed(existing, endsAt)) out.recurrenceSkip = false;
+  if (out.channelId || retimed) {
+    out.recurrenceFailures = 0;
+    if (existing.status === "scheduled") out.lastError = null;
   }
 
   const changedKeys = (Object.keys(out) as (keyof GiveawayPatch)[]).filter((k) => !sameValue(out[k], existing[k as keyof Giveaway]));

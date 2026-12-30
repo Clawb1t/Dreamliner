@@ -247,10 +247,12 @@ export async function resolveSafeTarget(
   return { url, address: chosen.address, family: chosen.family === 6 ? 6 : 4 };
 }
 
-function pinnedAgent(address: string, family: 4 | 6, timeoutMs: number): Agent {
+/** Connects only to the address that was checked. `ca` is for tests with a certificate of their own. */
+export function pinnedAgent(address: string, family: 4 | 6, timeoutMs: number, ca?: string): Agent {
   return new Agent({
     connect: {
       timeout: timeoutMs,
+      ...(ca ? { ca } : {}),
       // The connection goes to the address that was checked, whatever DNS says now.
       lookup: ((_hostname: string, opts: unknown, callback: (...args: unknown[]) => void) => {
         const all = Boolean(opts && typeof opts === "object" && (opts as { all?: boolean }).all);

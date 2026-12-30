@@ -190,6 +190,11 @@ export async function getTicket(guildId: string, id: number): Promise<TicketReco
   return row ? rowToRecord(row) : null;
 }
 
+export async function getTicketByNumber(guildId: string, number: number): Promise<TicketRecord | null> {
+  const row = await getDb().select().from(tickets).where(and(eq(tickets.guildId, guildId), eq(tickets.number, number))).get();
+  return row ? rowToRecord(row) : null;
+}
+
 export async function getTicketByChannel(guildId: string, channelId: string): Promise<TicketRecord | null> {
   const db = getDb();
   // Thread-mode tickets store their parent channel as channelId, and many share one parent, so

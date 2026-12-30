@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-29T21:11:24.713Z",
+  "generatedAt": "2026-12-30T20:53:54.250Z",
   "templatePath": "config/default.server.yaml",
   "schemaPath": "schema/guild-config.schema.json",
   "categories": [
@@ -238,7 +238,7 @@
     {
       "id": "custom",
       "label": "Customization",
-      "description": "Custom commands and messages built visually on the dashboard.",
+      "description": "Custom commands, messages and connections to other systems, built visually on the dashboard.",
       "plugins": [
         {
           "key": "dream_commands",
@@ -249,6 +249,11 @@
           "key": "message_kits",
           "name": "Message Kits",
           "description": "Design messages on the dashboard (embeds or Components V2 layouts with buttons, menus, forms and role actions), send them as Dreamliner or a custom identity, schedule them, and update every sent copy in one click."
+        },
+        {
+          "key": "connections",
+          "name": "Connections",
+          "description": "Private web addresses your own servers, smart home, cameras and tools can send to. What arrives shows in a channel, as new messages or one that keeps updating, and Dreamliner can say when something goes quiet."
         }
       ]
     },
@@ -624,6 +629,13 @@
       "categoryId": "custom"
     },
     {
+      "key": "connections",
+      "name": "Connections",
+      "description": "Private web addresses your own servers, smart home, cameras and tools can send to. What arrives shows in a channel, as new messages or one that keeps updating, and Dreamliner can say when something goes quiet.",
+      "category": "Customization",
+      "categoryId": "custom"
+    },
+    {
       "key": "social",
       "name": "Social Notifications",
       "description": "YouTube, Twitch, RSS, Steam updates, game newswires, GitHub releases and status pages, posted to your channels with fully customisable messages.",
@@ -783,7 +795,8 @@
     "team_control.actions.suspended_role_id",
     "companion_channels.join_role_id",
     "quarantine.roles.role_id",
-    "quarantine.roles.release_roles"
+    "quarantine.roles.release_roles",
+    "connections.automations.*.steps.*.role_ids"
   ],
   "managedChannelFields": [
     "counters.counters.*.channel_id",
@@ -792,6 +805,7 @@
     "tickets.panels.*.categories.*.category_channel_id",
     "tickets.panels.*.categories.*.thread_channel_id",
     "quarantine.channel.category_id",
-    "quarantine.roles.visible_channels.*"
+    "quarantine.roles.visible_channels.*",
+    "connections.automations.*.steps.*.channel_id"
   ]
 }

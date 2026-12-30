@@ -13,6 +13,7 @@ import { autoroleWizard } from "./autorole.js";
 import { autothreadsWizard } from "./autothreads.js";
 import { boosterRolesWizard } from "./boosterRoles.js";
 import { companionWizard } from "./companion.js";
+import { connectionsWizard } from "./connections.js";
 import { countersWizard } from "./counters.js";
 import { countingWizard } from "./counting.js";
 import { giveawaysWizard } from "./giveaways.js";
@@ -41,6 +42,7 @@ export const WIZARDS: Record<string, AiWizardDefinition> = {
   autothreads_setup: autothreadsWizard,
   booster_roles_setup: boosterRolesWizard,
   companion_hub_setup: companionWizard,
+  connections_setup: connectionsWizard,
   counters_setup: countersWizard,
   counting_setup: countingWizard,
   giveaways_setup: giveawaysWizard,

@@ -44,6 +44,7 @@ import {
 } from "../core/ai/dreamCommand.js";
 import { ACTOR_UNRESOLVED_MESSAGE, resolveActor } from "../core/actorPermissions.js";
 import { configManager } from "../config/manager.js";
+import { dynamicOptions } from "../plugins/dream_commands/engine/catalog.js";
 import { LIMITS } from "../plugins/dream_commands/engine/types.js";
 import type { Issue } from "../plugins/dream_commands/engine/validate.js";
 
@@ -233,8 +234,10 @@ export async function runAiWizard(
 
   const transcript = sanitizeTranscript(body.transcript);
   if (body.answer?.trim()) {
-    transcript.push({ role: "user", content: body.answer.trim() });
+    transcript.push({ role: "user", content: body.answer.trim().slice(0, 12_000) });
   }
+  const { cleanInput } = definition;
+  if (cleanInput) for (const turn of transcript) turn.content = cleanInput(turn.content);
   const questionsAsked = transcript.filter((turn) => turn.role === "assistant").length;
 
   const messages: ChatTurn[] = [
@@ -255,6 +258,7 @@ export async function runAiWizard(
       schemaName: `ai_wizard_${wizardId}`,
       schema: importFrom ? withMoreToImport(baseSchema) : baseSchema,
       maxTokens: Math.max(definition.maxTokens ?? 1600, importFrom ? 3000 : 0),
+      model: definition.model?.(),
     });
   } catch (error) {
     return {
@@ -561,6 +565,7 @@ export async function runDreamCommandAutopilot(
         questionsAsked,
         current: current ? { name: keepName ?? current.name, program: current.program } : null,
         takenNames: [...taken],
+        picks: await dynamicOptions(guild),
       }),
     },
     ...transcript,

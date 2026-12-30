@@ -139,6 +139,7 @@ export async function submitSuggestion(options: {
     {
       guildId: guild.id,
       eventType: "suggestion_create",
+      payload: { suggestionId: suggestion.id },
       actorId: author.id,
       caseLogOverride: config.log_channel_id,
     },
@@ -416,6 +417,7 @@ export async function approveSuggestion(options: {
     {
       guildId: options.guild.id,
       eventType: "suggestion_approve",
+      payload: { suggestionId: updated.id },
       actorId: options.staffId,
       targetId: updated.authorId,
       caseLogOverride: options.config.log_channel_id,
@@ -495,6 +497,7 @@ export async function denySuggestion(options: {
     {
       guildId: options.guild.id,
       eventType: "suggestion_deny",
+      payload: { suggestionId: updated.id },
       actorId: options.staffId,
       targetId: updated.authorId,
       caseLogOverride: options.config.log_channel_id,

@@ -23,6 +23,8 @@ export const MANAGED_CHANNEL_FIELDS = [
   // quarantine makes private channels in the category, and opens these channels to quarantined members
   "quarantine.channel.category_id",
   "quarantine.roles.visible_channels.*",
+  // connections/functions/automations.ts renames the channel (rename steps only)
+  "connections.automations.*.steps.*.channel_id",
 ] as const;
 
 const SNOWFLAKE = /^\d{15,25}$/;
@@ -30,6 +32,7 @@ const SNOWFLAKE = /^\d{15,25}$/;
 /** Entries whose field only matters in some modes (counters that just post a message don't rename). */
 function applies(field: string, parent: Record<string, unknown>): boolean {
   if (field === "counters.counters.*.channel_id") return parent.display !== "message" && parent.display !== undefined;
+  if (field === "connections.automations.*.steps.*.channel_id") return parent.type === "rename";
   if (field === "tickets.panels.*.categories.*.thread_channel_id") return parent.mode === "thread";
   return true;
 }

@@ -23,7 +23,8 @@ the website and the commands.
   `/api/picture`, which fetches from a fixed list of hosts (`src/activity/media.ts`). A new music
   source whose artwork lives elsewhere needs its host added there.
 - Playlists are a section of the player, so they can be made and changed inside Discord too
-  (`/api/playlists`, always the signed-in member's own).
+  (`/api/playlists`, always the signed-in member's own). They can be dragged into order, shared with a link
+  and imported from YouTube. A share link opens on the website, or paste it into Import to open it in Discord.
 - Links (settings, a track's page) open in the browser.
 
 ## After changing the player

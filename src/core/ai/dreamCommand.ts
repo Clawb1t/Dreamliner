@@ -15,7 +15,7 @@
  */
 import { PermissionFlagsBits, type Guild } from "discord.js";
 import { missingActorPermissions, type ActorInfo, type PermName } from "../actorPermissions.js";
-import { VARIABLE_DOCS } from "../../plugins/dream_commands/engine/catalog.js";
+import { VARIABLE_DOCS, type DynamicOptions } from "../../plugins/dream_commands/engine/catalog.js";
 import { CONDITIONS } from "../../plugins/dream_commands/engine/conditions.js";
 import type { CatalogField } from "../../plugins/dream_commands/engine/fields.js";
 import { builderReport, checkGuildIds, collectRequirements } from "../../plugins/dream_commands/engine/permissions.js";
@@ -363,10 +363,15 @@ export function describeIssues(issues: Issue[], max = 12): string {
 
 // ── Prompt ──────────────────────────────────────────────────────────────────────────────────
 
-function fieldLine(field: CatalogField): string {
+function fieldLine(field: CatalogField, picks: DynamicOptions = {}): string {
   const bits: string[] = [field.kind];
   if (field.required) bits.push("required");
   if (field.kind === "select" && field.options?.length) bits.push(`one of ${field.options.map((o) => o.value).join("|")}`);
+  // Names come from the server, so they're quoted and short: they're what to pick from, nothing more.
+  if (field.dynamic) {
+    const mine = (picks[field.key] ?? []).slice(0, 40).map((o) => `${o.value} = ${JSON.stringify(o.label.slice(0, 60))}`);
+    bits.push(mine.length ? `one of these values, never another: ${mine.join(", ")}` : "this server has none yet, so don't use this step");
+  }
   if (field.kind === "number") {
     if (field.integer) bits.push("whole");
     if (field.min !== undefined) bits.push(`min ${field.min}`);
@@ -377,11 +382,11 @@ function fieldLine(field: CatalogField): string {
   return `${field.key} (${bits.join(", ")})`;
 }
 
-function actionCatalog(allowedTypes: string[]): string {
+function actionCatalog(allowedTypes: string[], picks?: DynamicOptions): string {
   const allowed = new Set(allowedTypes);
   return ACTIONS.filter((def) => allowed.has(def.type))
     .map((def) => {
-      const fields = def.fields.length ? ` Settings: ${def.fields.map(fieldLine).join("; ")}.` : "";
+      const fields = def.fields.length ? ` Settings: ${def.fields.map((field) => fieldLine(field, picks)).join("; ")}.` : "";
       const outputs = def.outputs.length ? ` Outputs: ${def.outputs.map((o) => `{<id>.${o.key}}`).join(", ")}.` : "";
       return `- ${def.type}: ${def.description}${fields}${outputs}`;
     })
@@ -389,7 +394,7 @@ function actionCatalog(allowedTypes: string[]): string {
 }
 
 function conditionCatalog(): string {
-  return CONDITIONS.map((c) => `- ${c.type}: ${c.description} Settings: ${c.fields.map(fieldLine).join("; ") || "none"}.`).join("\n");
+  return CONDITIONS.map((c) => `- ${c.type}: ${c.description} Settings: ${c.fields.map((field) => fieldLine(field)).join("; ") || "none"}.`).join("\n");
 }
 
 const FORMAT_RULES = `How a command is written:
@@ -419,6 +424,8 @@ export type DreamCommandPromptInput = {
   /** Refining: the current draft (as the envelope, so it reads like the answer format). */
   current: { name: string; program: CommandProgram | Record<string, unknown> } | null;
   takenNames: string[];
+  /** The quizzes, ticket types, connections and buttons there are to pick from. */
+  picks?: DynamicOptions;
 };
 
 function currentDraftJson(current: NonNullable<DreamCommandPromptInput["current"]>): string {
@@ -443,7 +450,7 @@ function currentDraftJson(current: NonNullable<DreamCommandPromptInput["current"
 }
 
 export function buildDreamCommandPrompt(input: DreamCommandPromptInput): string {
-  const { ctx, allowedTypes, questionsAsked, current, takenNames } = input;
+  const { ctx, allowedTypes, questionsAsked, current, takenNames, picks } = input;
   const unavailable = ACTIONS.filter((def) => !allowedTypes.includes(def.type)).map((def) => def.type);
   const emojis = ctx.emojis.slice(0, 60).map((e) => `${e.animated ? "<a:" : "<:"}${e.name}:${e.id}>`);
   return (
@@ -465,7 +472,7 @@ export function buildDreamCommandPrompt(input: DreamCommandPromptInput): string 
     "\n\n" +
     FORMAT_RULES +
     "\n\nSteps you can use (type: what it does, then its settings):\n" +
-    actionCatalog(allowedTypes) +
+    actionCatalog(allowedTypes, picks) +
     (unavailable.length
       ? `\n\nNot available to this user (their plugin is off or they lack the permissions), never use them: ${unavailable.join(", ")}. If the request needs one, build the closest command without it and say so in the summary.`
       : "") +

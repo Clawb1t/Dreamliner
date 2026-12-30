@@ -16,6 +16,8 @@ import {
   type ActionResult,
 } from "./functions/lifecycle.js";
 import { bonusLines, messageUrl, requirementLines } from "./functions/message.js";
+import type { GiveawayRecurrence } from "./functions/recurrence.js";
+import { nextRuns, repeatLabel } from "./functions/series.js";
 import { getEntryStats, getGiveaway, listCurrentWinners, listEntries, listGiveaways, type Giveaway, type GiveawayStatus } from "./functions/store.js";
 
 const STATUS_LABEL: Record<GiveawayStatus, string> = {
@@ -127,7 +129,7 @@ export const giveawaysCommands: SlashCommandDefinition[] = [
             o
               .setName("repeat")
               .setDescription("Start a fresh copy after it ends")
-              .addChoices({ name: "Don't repeat", value: "none" }, { name: "Every day", value: "daily" }, { name: "Every week", value: "weekly" }),
+              .addChoices({ name: "Don't repeat", value: "none" }, { name: "Every day", value: "daily" }, { name: "Every week", value: "weekly" }, { name: "Every month", value: "monthly" }),
           ),
       )
       .addSubcommand((sub) =>
@@ -219,7 +221,7 @@ export const giveawaysCommands: SlashCommandDefinition[] = [
           minAccountAgeDays: ctx.interaction.options.getInteger("min_account_age") ?? undefined,
           minMessages: ctx.interaction.options.getInteger("min_messages") ?? undefined,
           messageRequirement: ctx.interaction.options.getInteger("message_requirement") ?? undefined,
-          recurrence: (ctx.interaction.options.getString("repeat") as "none" | "daily" | "weekly" | null) ?? undefined,
+          recurrence: (ctx.interaction.options.getString("repeat") as GiveawayRecurrence | null) ?? undefined,
         });
         if ("error" in result) {
           await replyResult(ctx, { ok: false, error: result.error }, "", "", true);
@@ -272,6 +274,11 @@ export const giveawaysCommands: SlashCommandDefinition[] = [
           embedField(t("giveaways.field.winners", "Winners"), String(g.winnerCount), true),
           embedField(g.status === "scheduled" ? t("giveaways.field.starts", "Starts") : t("giveaways.field.ends", "Ends"), discordTs(g.status === "scheduled" ? g.startsAt : (g.endedAt ?? g.endsAt)), true),
         );
+        const label = repeatLabel(g);
+        if (label) {
+          const next = nextRuns(g, 1)[0];
+          embed.addFields(embedField(t("giveaways.field.repeats", "Repeats"), `${label[0]!.toUpperCase()}${label.slice(1)}${next ? `, next ${discordTs(next.startsAt)}` : ""}`));
+        }
         const reqs = requirementLines(g);
         if (reqs.length) embed.addFields(embedField(t("giveaways.field.requirements", "Requirements"), reqs.map((l) => `- ${l}`).join("\n")));
         const bonus = bonusLines(g);

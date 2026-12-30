@@ -50,6 +50,7 @@ import { messageKitsPlugin } from "../plugins/message_kits/index.js";
 import { birthdaysPlugin } from "../plugins/birthdays/index.js";
 import { applicationsPlugin } from "../plugins/applications/index.js";
 import { appealsPlugin } from "../plugins/appeals/index.js";
+import { connectionsPlugin } from "../plugins/connections/index.js";
 import { consistencyPlugin } from "../plugins/consistency/index.js";
 import { quarantinePlugin } from "../plugins/quarantine/index.js";
 import { charactersPlugin } from "../plugins/characters/index.js";
@@ -112,6 +113,7 @@ export const availablePlugins: DreamlinerPlugin[] = [
   appealsPlugin,
   quarantinePlugin,
   consistencyPlugin,
+  connectionsPlugin,
   charactersPlugin,
   ttsPlugin,
   clippingPlugin,

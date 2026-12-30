@@ -124,6 +124,13 @@ plugins:
 
 Playlists are saved per-user, not per-server, and can also be created and queued from the website.
 
+In the website's player (and the same player inside Discord) a playlist's tracks can be dragged into order, and:
+
+- **Share** makes a link. Anyone with it can see the tracks and save a copy; it never says whose playlist it is.
+  Turning the link off stops it working for good, and sharing again makes a new one.
+- **Import** reads a public or unlisted YouTube or YouTube Music playlist into a new one, to look over before
+  saving. Live streams and repeats are left out, and a playlist holds up to 200 tracks.
+
 ### DJ and server settings
 
 | Command | Permission | Description |

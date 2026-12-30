@@ -39,8 +39,8 @@ export type AviaDiagnostics = {
 export type SnowflakeRef = { path: string; kind: "channel" | "role"; id: string };
 
 const SNOWFLAKE = /^\d{17,20}$/;
-const CHANNEL_KEY = /(?:^|_)(?:channel|category)(?:_id|_ids)$|^channels?$|(?:^|_)channels$/;
-const ROLE_KEY = /(?:^|_)role(?:_id|_ids)$|^roles?$|(?:^|_)roles$/;
+const CHANNEL_KEY = /(?:^|_)(?:channel|category)(?:_ids?)?$|(?:^|_)channels$/;
+const ROLE_KEY = /(?:^|_)role(?:_ids?)?$|(?:^|_)roles$/;
 /** Settings that are never sent back, even though they're "plain" values. */
 const SECRET_KEY = /token|secret|webhook|password|api_?key|url$/i;
 const MAX_REFS = 40;

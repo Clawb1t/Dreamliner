@@ -33,6 +33,10 @@ export type AiWizardDefinition = {
   /** Output budget for one turn. Defaults to 1600 (3000 in Switch import mode); raise it for
    * wizards whose "ready" config carries long text (embeds, page copy, several rules). */
   maxTokens?: number;
+  /** Takes out what Autopilot has no use for, such as keys, before what someone typed is sent. */
+  cleanInput?: (text: string) => string;
+  /** For a wizard the usual model isn't good enough at. Read when it's used, after .env has loaded. */
+  model?: () => string;
 };
 export function entityList(entities: AiWizardEntity[]): string {
   if (entities.length === 0) return "(none)";

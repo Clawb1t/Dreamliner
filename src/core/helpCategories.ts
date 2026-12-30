@@ -121,7 +121,7 @@ export const HELP_CATEGORIES: HelpCategory[] = [
   {
     id: "custom",
     label: "Customization",
-    blurb: "Custom commands and messages built visually on the dashboard.",
+    blurb: "Custom commands, messages and connections to other systems, built visually on the dashboard.",
     include: [
       { plugin: "dream_commands" },
       { plugin: "message_kits" },
@@ -398,6 +398,12 @@ export const PLUGIN_DISPLAY: Record<string, EditorPluginMeta> = {
     description:
       "Compares every moderation decision with how similar cases were handled, so you can see whether people are treated the same whoever deals with them. Includes a penalty guide, cases that stand out, and each moderator's figures.",
   },
+  connections: {
+    key: "connections",
+    name: "Connections",
+    description:
+      "Private web addresses your own servers, smart home, cameras and tools can send to. What arrives shows in a channel, as new messages or one that keeps updating, and Dreamliner can say when something goes quiet.",
+  },
   applications: {
     key: "applications",
     name: "Forms",
@@ -511,6 +517,7 @@ const PLUGIN_PRIMARY_CATEGORY: Record<string, string> = {
   counters: "schedule",
   dream_commands: "custom",
   message_kits: "custom",
+  connections: "custom",
   utility: "tools",
   stats: "tools",
   booster_roles: "tools",

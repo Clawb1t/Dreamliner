@@ -21,11 +21,14 @@ import {
   removeEntrant,
   rerollGiveaway,
   resumeGiveaway,
+  skipNextRun,
+  stopRepeating,
   type ActionResult,
 } from "../plugins/giveaways/functions/lifecycle.js";
 import { buildLiveV2, messageUrl } from "../plugins/giveaways/functions/message.js";
 import { claimDeadline } from "../plugins/giveaways/functions/draw.js";
-import type { GiveawayRecurrence } from "../plugins/giveaways/functions/recurrence.js";
+import type { GiveawayRecurrence, RepeatRule } from "../plugins/giveaways/functions/recurrence.js";
+import { MAX_FAILED_RUNS, nextRuns, repeatLabel, seriesRule } from "../plugins/giveaways/functions/series.js";
 import { fetchMemberCached, fetchUserCached } from "./people.js";
 
 export type { CreateGiveawayInput } from "../plugins/giveaways/functions/create.js";
@@ -61,6 +64,8 @@ export type WebGiveawayRow = {
   entryCount: number;
   winners: { userId: string; status: WinnerStatus }[];
   recurrence: GiveawayRecurrence;
+  /** "every 2 weeks on Monday and Friday", to follow "Repeats". Null when it doesn't repeat. */
+  repeatLabel: string | null;
   hostId: string | null;
   imageUrl: string | null;
   lastError: string | null;
@@ -95,6 +100,18 @@ export type WebGiveaway = WebGiveawayRow & {
   cancelledAt: string | null;
   recurrenceParentId: number | null;
   recurrenceNextId: number | null;
+  repeat: RepeatRule | null;
+  /** Its number in the series, from 1. */
+  seriesRun: number;
+  /** Staff chose to leave out the start after this one. */
+  skipNext: boolean;
+  /** The next starts after this giveaway, while it hasn't ended. */
+  upcoming: string[];
+  /** Why the series ended here, when it did. */
+  seriesStopped: string | null;
+  /** Starts in a row that couldn't be posted, and how many stop the series. */
+  seriesFailures: number;
+  seriesMaxFailures: number;
   messageFormat: "embed" | "v2";
 };
 
@@ -127,6 +144,7 @@ export type WebGiveawayStats = {
 export type WebGiveawayTemplate = { id: number; name: string; settings: Record<string, unknown>; createdBy: string; createdAt: string };
 
 const ENTRANTS_MAX_LIMIT = 100;
+const UPCOMING_RUNS = 4;
 
 function iso(value: Date | null | undefined): string | null {
   if (!value) return null;
@@ -177,6 +195,7 @@ function toRow(g: Giveaway, entryCount: number, winners: store.GiveawayWinner[])
     entryCount,
     winners: winners.filter((w) => w.status === "won" || w.status === "claimed").map((w) => ({ userId: w.userId, status: w.status })),
     recurrence: g.recurrence,
+    repeatLabel: repeatLabel(g),
     hostId: g.hostId,
     imageUrl: g.embedConfig.image_url || null,
     lastError: g.lastError,
@@ -213,6 +232,13 @@ function toFull(g: Giveaway, entryCount: number, winners: store.GiveawayWinner[]
     cancelledAt: iso(g.cancelledAt),
     recurrenceParentId: g.recurrenceParentId,
     recurrenceNextId: g.recurrenceNextId,
+    repeat: seriesRule(g),
+    seriesRun: g.recurrenceRun,
+    skipNext: g.recurrenceSkip,
+    upcoming: nextRuns(g, UPCOMING_RUNS).map((r) => r.startsAt.toISOString()),
+    seriesStopped: g.recurrenceStopped,
+    seriesFailures: g.recurrenceFailures,
+    seriesMaxFailures: MAX_FAILED_RUNS,
     messageFormat: g.messageFormat,
   };
 }
@@ -285,9 +311,11 @@ export async function getGuildGiveaway(guild: Guild, id: number): Promise<Giveaw
     ...events.map((e) => e.actorId),
   ]);
   const person = (id: string) => who.get(id) ?? unknownPerson(id);
+  const next = g.recurrenceNextId ? await store.getGiveaway(guild.id, g.recurrenceNextId) : null;
 
   return {
-    giveaway: toFull(g, stats.entrants, winners),
+    // A next run that was deleted isn't linked.
+    giveaway: { ...toFull(g, stats.entrants, winners), recurrenceNextId: next?.id ?? null },
     winners: winners.map((w) => ({
       id: w.id,
       userId: w.userId,
@@ -383,7 +411,7 @@ export async function deleteGuildGiveaway(guild: Guild, id: number): Promise<{ o
   return { ok: true };
 }
 
-export const GIVEAWAY_ACTIONS = ["end", "reroll", "pause", "resume", "cancel", "extend"] as const;
+export const GIVEAWAY_ACTIONS = ["end", "reroll", "pause", "resume", "cancel", "extend", "skip", "unskip", "stop-repeating"] as const;
 export type GiveawayAction = (typeof GIVEAWAY_ACTIONS)[number];
 
 export async function performGiveawayAction(
@@ -413,6 +441,13 @@ export async function performGiveawayAction(
       break;
     case "extend":
       result = await extendGiveaway(guild, giveaway, Number(body.minutes), actorId);
+      break;
+    case "skip":
+    case "unskip":
+      result = await skipNextRun(giveaway, actorId, action === "skip");
+      break;
+    case "stop-repeating":
+      result = await stopRepeating(guild, giveaway, actorId);
       break;
     case "reroll": {
       const ids = Array.isArray(body.winnerIds)
@@ -566,6 +601,11 @@ export async function buildGiveawayPreview(_client: Client, guild: Guild, body: 
     recurrence: raw.recurrence === "daily" || raw.recurrence === "weekly" ? raw.recurrence : "none",
     recurrenceParentId: null,
     recurrenceNextId: null,
+    repeat: null,
+    recurrenceRun: 1,
+    recurrenceSkip: false,
+    recurrenceFailures: 0,
+    recurrenceStopped: null,
     messageFormat: "v2",
     announceMessageId: null,
     lastError: null,

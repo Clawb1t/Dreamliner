@@ -19,7 +19,9 @@ import {
   isDashboardBridgeEnabled,
 } from "./env.js";
 import { isDashboardSuperuser } from "./superuser.js";
+import { CONNECTIONS_ROUTE } from "./connectionsRoute.js";
 import { trackDashboardAction } from "./dashboardAudit.js";
+import { handlePlaylistRoute } from "./playlistRoutes.js";
 import { bridgeRateLimit, clipPasswordFailures } from "./rateLimit.js";
 import { getLogger } from "../core/logger.js";
 import { invalidateCached as dropCached } from "./responseCache.js";
@@ -548,6 +550,13 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
+
+        // Something sent to a connection's address on the website. Its own limits are in receive().
+        if (req.method === "POST" && url.pathname === "/bridge/connections/receive") {
+          const { receiveFromSite } = await import("../plugins/connections/functions/http.js");
+          await receiveFromSite(client, req, res);
+          return;
+        }
 
         // Avia (help centre assistant): daily message limits. The site hashes visitors' IPs before
         // sending them, so the bot never sees a raw address.
@@ -2060,6 +2069,8 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         // --- Saved playlists ---------------------------------------------------------------
         // User-scoped, not guild-scoped (same reasoning as clips above) — a playlist belongs to
         // whoever saved it, independent of any one server.
+
+        if (await handlePlaylistRoute(req, res, url.pathname, { sendJson, readBody })) return;
 
         if (playlistSearchMatch && req.method === "GET") {
           const { searchForPlaylist } = await import("./webPlaylists.js");
@@ -3855,7 +3866,7 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         // /raw/:id.:ext (binary, no userId: the website serves it to Discord and browsers).
         const filesMatch = /^\/bridge\/guilds\/(\d+)\/files(?:\/((?:raw\/[a-f0-9]{32}\.(?:png|jpg|gif|webp))|bulk|[a-f0-9]{32}(?:\/(?:replace|touch))?))?$/.exec(url.pathname);
         const giveawayActionMatch =
-          /^\/bridge\/guilds\/(\d+)\/giveaways\/(\d+)\/(end|reroll|pause|resume|cancel|extend)$/.exec(url.pathname);
+          /^\/bridge\/guilds\/(\d+)\/giveaways\/(\d+)\/(end|reroll|pause|resume|cancel|extend|skip|unskip|stop-repeating)$/.exec(url.pathname);
         // Entrants of one giveaway (GET, paged + search) and removing one (DELETE /entrants/:userId).
         const giveawayEntrantsMatch = /^\/bridge\/guilds\/(\d+)\/giveaways\/(\d+)\/entrants(?:\/(\d{15,22}))?$/.exec(url.pathname);
         // Members blocked from every giveaway in the server.
@@ -3932,6 +3943,8 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
         // Snapshots: list/save, import, :id[/download|/rollback|/undo]. Backups: list/create,
         // :id[/restore], restores/:id.
         const snapshotsMatch = /^\/bridge\/guilds\/(\d+)\/snapshots(?:\/(import|\d{1,12}(?:\/(?:rollback|undo|download))?))?$/.exec(url.pathname);
+        const inboxMatch = /^\/bridge\/guilds\/(\d+)\/inbox(\/ignore)?$/.exec(url.pathname);
+        const connectionsMatch = CONNECTIONS_ROUTE.exec(url.pathname);
         const consistencyMatch = /^\/bridge\/guilds\/(\d+)\/consistency(?:\/(usual|decisions(?:\/\d{1,12}(?:\/review)?)?|moderators\/\d{15,22}))?$/.exec(url.pathname);
         const backupsMatch = /^\/bridge\/guilds\/(\d+)\/backups(?:\/(restores\/\d{1,12}|\d{1,12}(?:\/restore)?))?$/.exec(url.pathname);
         const botProfileRequestImageMatch = /^\/bridge\/guilds\/(\d+)\/bot-profile\/requests\/(\d+)\/image$/.exec(
@@ -4091,7 +4104,9 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           !permissionCatalogMatch &&
           !snapshotsMatch &&
           !backupsMatch &&
+          !connectionsMatch &&
           !consistencyMatch &&
+          !inboxMatch &&
           !botProfileRequestImageMatch &&
           !botProfileRequestCancelMatch &&
           !botProfileMediaMatch &&
@@ -4232,7 +4247,9 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           permissionCatalogMatch?.[1] ??
           snapshotsMatch?.[1] ??
           backupsMatch?.[1] ??
+          connectionsMatch?.[1] ??
           consistencyMatch?.[1] ??
+          inboxMatch?.[1] ??
           botProfileRequestImageMatch?.[1] ??
           botProfileRequestCancelMatch?.[1] ??
           botProfileMediaMatch?.[1] ??
@@ -8130,6 +8147,74 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
           return;
         }
 
+        // The server inbox: what's waiting for staff, and what's wrong with the setup.
+        if (inboxMatch) {
+          const viewerId = url.searchParams.get("userId")?.trim();
+          if (!viewerId) {
+            sendJson(res, 400, { error: "userId is required" });
+            return;
+          }
+          if (inboxMatch[2]) {
+            if (req.method !== "POST") {
+              sendJson(res, 405, { error: "Method not allowed" });
+              return;
+            }
+            if (!(await memberCanManage(guild, viewerId))) {
+              sendJson(res, 403, { error: "You need Manage Server to do that." });
+              return;
+            }
+            let body: Record<string, unknown> = {};
+            try {
+              const parsed: unknown = JSON.parse((await readBody(req)) || "{}");
+              if (parsed && typeof parsed === "object") body = parsed as Record<string, unknown>;
+            } catch {
+              sendJson(res, 400, { error: "Invalid JSON body" });
+              return;
+            }
+            const key = typeof body.key === "string" ? body.key : "";
+            if (!key || key.length > 200 || typeof body.ignored !== "boolean") {
+              sendJson(res, 400, { error: "key and ignored are required" });
+              return;
+            }
+            const { setIssueIgnored } = await import("./serverIssues.js");
+            const done = await setIssueIgnored(guild, key, body.ignored, viewerId);
+            sendJson(res, done ? 200 : 404, done ? { ok: true } : { error: "That's already been fixed." });
+            return;
+          }
+          if (req.method !== "GET") {
+            sendJson(res, 405, { error: "Method not allowed" });
+            return;
+          }
+          const { buildInbox } = await import("./webInbox.js");
+          sendJson(res, 200, await buildInbox(client, guild, viewerId, await memberCanManage(guild, viewerId), url.searchParams.get("counts") === "1"));
+          return;
+        }
+
+        if (connectionsMatch) {
+          let body: Record<string, unknown> = {};
+          if (req.method === "POST") {
+            try {
+              const parsed: unknown = JSON.parse((await readBody(req)) || "{}");
+              if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
+            } catch {
+              sendJson(res, 400, { error: "Invalid JSON body" });
+              return;
+            }
+          } else if (req.method !== "GET") {
+            sendJson(res, 405, { error: "Method not allowed" });
+            return;
+          }
+          const viewerId = url.searchParams.get("userId")?.trim() ?? "";
+          if (!/^\d{15,22}$/.test(viewerId)) {
+            sendJson(res, 400, { error: "userId is required" });
+            return;
+          }
+          const { handleConnectionsBridge } = await import("./webConnections.js");
+          const result = await handleConnectionsBridge(client, guild, req.method, (connectionsMatch[2] ?? "").split("/").filter(Boolean), url.searchParams, body, viewerId, await memberCanManage(guild, viewerId));
+          sendJson(res, result.status, result.json);
+          return;
+        }
+
         if (consistencyMatch) {
           let body: Record<string, unknown> = {};
           if (req.method === "POST") {
@@ -9727,7 +9812,17 @@ export function startDashboardBridge(client: Client, configManager: ConfigManage
               sendJson(res, 400, { error: result.error });
               return;
             }
-            const verb = { end: "ended", reroll: "rerolled", pause: "paused", resume: "resumed", cancel: "cancelled", extend: "extended" }[action];
+            const verb = {
+              end: "ended",
+              reroll: "rerolled",
+              pause: "paused",
+              resume: "resumed",
+              cancel: "cancelled",
+              extend: "extended",
+              skip: "set to skip a run",
+              unskip: "set not to skip its next run",
+              "stop-repeating": "set to stop repeating",
+            }[action];
             track(
               `Giveaway ${verb}`,
               `Giveaway \`#${giveawayId}\` was ${verb} from the dashboard${result.detail ? ` (${result.detail})` : ""}.`,

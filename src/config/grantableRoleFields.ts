@@ -56,6 +56,8 @@ export const GRANTABLE_ROLE_FIELDS = [
   // quarantine: the role put on quarantined members, and extras given on release
   "quarantine.roles.role_id",
   "quarantine.roles.release_roles",
+  // connections/functions/commands.ts (role steps)
+  "connections.automations.*.steps.*.role_ids",
 ] as const;
 
 export type GrantableRoleField = (typeof GRANTABLE_ROLE_FIELDS)[number];

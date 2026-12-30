@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated:** 11 October 2026
+**Last updated:** 30 December 2026
 
 This Privacy Policy explains, in detail, how **Dreamliner** ("we," "us," "our," or the "Service") collects, uses, stores, discloses, and protects information in connection with the Dreamliner Discord bot, the Dreamliner dashboard and website (**dreamliner.site**), and any related features (collectively, the "Service").
 
@@ -67,6 +67,7 @@ Depending on which plugins a server has enabled, we may create and store:
 
 - **Moderation cases** (type, reason, moderator and target IDs, timestamps, expiry, and structured metadata about how the case was created)
 - **Consistency reviews** (only on servers that use Consistency: what staff said about how a case compares with similar ones, any note they wrote, who wrote it and when)
+- **Connections** (only on servers that use Connections: what was last sent to each private address, up to 8,000 characters; a list of what arrived and what was done with it, including the data itself; and when each connection went quiet and came back). What is sent is decided by the people running the server and their own systems. Pictures are passed on to Discord and never stored. The private addresses are stored as a one-way hash and an encrypted copy. A sender's IP address is used only briefly, in memory, to stop floods of requests, and is not saved with what arrived. If the server adds buttons that send a request somewhere, where they send to is stored encrypted, and the activity list says who pressed each one and how it went. If the server adds automations, Dreamliner can also send what happens there (such as a giveaway's winners, a ticket's number, a suggestion's text, or the ID and username of the member it's about) to an address the people running the server choose. An anonymous suggestion is sent without its author. What couldn't be delivered is kept while it's tried again
 - **Automod strike counts and hit history**
 - **Message log cache** used for edit/delete logging (author ID, username, channel name, and message content, time-limited; see section 7)
 - **Message archives** produced by tools like `/clean` or `/source` (author tags, message content, and attachment URLs, kept until an operator deletes them)
@@ -145,6 +146,7 @@ A small number of features send limited, feature-specific data to third-party AP
 | **Bluesky** (feeds, profiles, link cards) | Bluesky's public API and Jetstream event stream | The Bluesky handles/accounts your server follows or that a member looks up; no Discord data is sent |
 | **Store credits** (votes for Dreamliner, spent on Premium) | top.gg | Nothing is sent to top.gg. top.gg tells Dreamliner when someone votes (their Discord ID and the time), and Dreamliner reads its own vote history from top.gg so members can claim past votes. Dreamliner keeps each vote, the credits it paid, and any Premium days bought with them. 12 hours after a vote, Dreamliner DMs the voter a reminder that they can vote again, unless they turned reminders off (from the DM or Account → Store), and keeps that on/off choice |
 | **Bluesky account connection** (likes, reposts, follows) | The member's own Bluesky server (PDS) and authorization server, via AT Protocol OAuth | Only the like, repost or follow the member asked for, sent from their connected account. Dreamliner stores the account's handle and DID, an encrypted session token, and a record of the likes/reposts/follows it made so they can be undone. It never sees the member's Bluesky password |
+| **Connection buttons** (only on servers that add them) | The address chosen by the people running that server | When a member presses one: their Discord username and ID, the server's name and ID, the connection's and button's names, and the time, or only what the server chose to send instead. Limited to HTTPS addresses, and signed so the receiver can check it |
 | **Text-to-speech** (`/tts`) | None. Voice synthesis runs locally on our own infrastructure via the open-source Piper engine. Message text used for speech is **not** sent to any third-party voice/AI provider. | N/A |
 
 Each third party's own privacy policy governs how it separately handles any data sent to it; we encourage you to review Google's privacy policy if your server uses translation or social notifications, Bluesky's privacy policy if you use the Bluesky plugin, and OpenAI's privacy policy if you use Autopilot, Switch or the Tickets AI Responder.
@@ -222,6 +224,7 @@ Retention depends on the feature involved and on whether administrators or membe
 | **Guild configuration** | Until overwritten, deleted by operators, or the server is removed from our systems |
 | **Moderation cases & strikes** | Kept until deleted by authorized commands/operators; expired actions may remain as inactive history |
 | **Consistency reviews** | Kept until staff clear them or the case is deleted |
+| **Connections** (what other systems sent) | The last thing sent to each connection until something newer replaces it. The activity list for **14 days**, and no more than about the latest 100 entries for each connection. Quiet periods for **90 days**. When a connection is deleted, its address and data are kept for **30 days** so the change can be undone, then deleted. Where a button sends to is deleted with the button. What an automation is waiting to send is deleted once it's sent, and after **24 hours** at the latest |
 | **Clean/source archives** | Kept until deleted by operators (no automatic short TTL); message *content* inside them is redacted per the server's content retention setting above |
 | **Name / username history** | Kept while the related plugins remain in use and records are not cleared |
 | **Birthdays** | Until the member removes it with `/birthday remove` or erases their data. Celebration records are kept per server until the member erases their data |

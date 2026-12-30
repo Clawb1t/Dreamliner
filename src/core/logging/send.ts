@@ -4,6 +4,7 @@ import { resolveLogChannelId } from "./channels.js";
 import { buildLogPayload } from "./container.js";
 import { LOG_EVENT_META, type LogEventType } from "./events.js";
 import { LOG_EMOJI, type LogEmojiCategory } from "./emojis.js";
+import { tellListeners } from "./listeners.js";
 import { insertGuildLogEvent, setGuildLogDiscordMessageId } from "./store.js";
 import { isLogEventEnabled } from "./toggles.js";
 import type { LogButton, LogCard } from "./types.js";
@@ -186,6 +187,7 @@ export async function emitLog(
   meta: LogEmitMeta,
   options?: EmitLogOptions,
 ): Promise<string | null> {
+  if (!options?.skipPersist) tellListeners(client, guildConfig, meta, () => summarizeCard(card, meta.summary));
   if (!options?.skipToggleCheck && !isLogEventEnabled(guildConfig, meta.eventType)) return null;
 
   const category = LOG_EVENT_META[meta.eventType].category;

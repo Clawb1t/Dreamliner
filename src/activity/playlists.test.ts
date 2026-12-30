@@ -20,7 +20,7 @@ after(() => {
 
 const MIRA = "222222222222222222";
 const THEO = "333333333333333333";
-type Playlist = { id: number; name: string; trackCount: number; tracks: { id: number; title: string }[] };
+type Playlist = { id: number; name: string; trackCount: number; shareCode: string | null; tracks: { id: number; title: string }[] };
 
 function call(user: string, method: string, path: string, body: Record<string, unknown> = {}, over: Partial<ApiRequest> = {}) {
   return handleApi({
@@ -80,4 +80,56 @@ test("bad requests and too many changes are refused", async () => {
   assert.equal((await call(MIRA, "GET", "/%E0%A4%A")).status, 400);
   assert.equal((await call(MIRA, "PUT", "/mine")).status, 404);
   for (const method of ["POST", "PATCH", "DELETE"]) assert.equal((await call(MIRA, method, "/mine", {}, { limited: () => true })).status, 429, method);
+});
+
+test("the order can be changed, and only to the same tracks", async () => {
+  const made = playlistOf(await call(MIRA, "POST", "", { name: "order", tracks: [track("One"), track("Two"), track("Three")] }));
+  const [one, two, three] = made.tracks.map((t) => t.id) as [number, number, number];
+  const order = async () => playlistOf(await call(MIRA, "GET", "/order")).tracks.map((t) => t.title);
+
+  assert.equal((await call(MIRA, "PUT", "/order/order", { trackIds: [three, one, two] })).status, 200);
+  assert.deepEqual(await order(), ["Three", "One", "Two"]);
+  for (const trackIds of [[one, two], [one, two, two], [one, two, 999_999], [one, two, three, 999_999]]) {
+    assert.equal((await call(MIRA, "PUT", "/order/order", { trackIds })).status, 409, JSON.stringify(trackIds));
+  }
+  assert.equal((await call(MIRA, "PUT", "/order/order", { trackIds: "all" })).status, 400);
+  assert.equal((await call(THEO, "PUT", "/order/order", { trackIds: [one, two, three] })).status, 404);
+  assert.deepEqual(await order(), ["Three", "One", "Two"]);
+
+  // A song added after one was removed still goes at the end.
+  await call(MIRA, "DELETE", `/order/tracks/${three}`);
+  await call(MIRA, "POST", "/order/tracks", { track: track("Four") });
+  assert.deepEqual(await order(), ["One", "Two", "Four"]);
+});
+
+test("a share link shows the songs until it's turned off, and never works again after that", async () => {
+  await call(MIRA, "POST", "", { name: "shared", tracks: [track("One")] });
+  const open = (code: string, user = THEO) => call(user, "GET", "", {}, { path: `/api/playlist-links/${code}` });
+  const share = async (method: string, user = MIRA) => (await call(user, method, "/shared/share")).body as { shareCode: string | null };
+
+  const { shareCode } = await share("PUT");
+  assert.match(shareCode ?? "", /^[\w-]{22}$/);
+  assert.equal((await share("PUT")).shareCode, shareCode, "asking twice keeps the link");
+  assert.equal((await listOf(MIRA)).find((p) => p.name === "shared")?.shareCode, shareCode);
+
+  const seen = await open(shareCode!);
+  assert.equal(seen.status, 200);
+  assert.deepEqual(playlistOf(seen).tracks.map((t) => t.title), ["One"]);
+  assert.ok(!JSON.stringify(seen.body).includes(MIRA), "it doesn't say whose it is");
+  assert.equal((await call(THEO, "DELETE", "/shared/share")).status, 404, "only the owner can turn it off");
+
+  assert.equal((await share("DELETE")).shareCode, null);
+  assert.equal((await open(shareCode!)).status, 404);
+  assert.notEqual((await share("PUT")).shareCode, shareCode);
+  assert.equal((await open("null")).status, 404);
+});
+
+test("only YouTube playlist links can be imported", async () => {
+  const load = (url: unknown) => call(MIRA, "POST", "", { url }, { path: "/api/playlist-import" });
+  for (const url of [undefined, "", "https://example.com/playlist?list=PL123", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "http://127.0.0.1/?list=PL123"]) {
+    assert.equal((await load(url)).status, 400, String(url));
+  }
+  // A real one gets as far as the music server, which isn't set up here.
+  assert.equal((await load("https://music.youtube.com/playlist?list=PL1234567890")).status, 503);
+  assert.equal((await call(MIRA, "POST", "", { url: "x" }, { path: "/api/playlist-import", limited: () => true })).status, 429);
 });

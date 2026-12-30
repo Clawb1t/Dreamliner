@@ -52,6 +52,70 @@ export const pluginActions: ActionDef[] = [
     },
   },
   {
+    type: "connection_press",
+    category: "plugins",
+    label: "Press a connection button",
+    description: "Press one of your connections' buttons, such as one that restarts a server. Anyone who can use this command can press it, whatever roles the button has.",
+    icon: "webhook",
+    plugin: "connections",
+    pluginLabel: "Connections",
+    fields: [
+      { key: "connection_button", label: "Button", kind: "select", dynamic: true, required: true, options: [] },
+      { key: "note", label: "Send along", kind: "text", maxLength: 500, variables: true, placeholder: "{option.reason}", help: "Goes with the request, as {note} in the button's body. It can hold what somebody typed, so the other end should treat it as text." },
+    ],
+    outputs: [{ key: "message", label: "How it went" }],
+    defaults: { connection_button: "", note: "" },
+    summary: "Press {connection_button}",
+    builderPerms: () => ["ManageGuild"],
+    run: async (ctx, config) => {
+      requirePlugin(ctx, "connections", "Connections");
+      const { runningConnection } = await import("../../../connections/functions/store.js");
+      const { runAction } = await import("../../../connections/functions/press.js");
+      const [connectionId = "", actionId = ""] = str(config, "connection_button").split(":");
+      const connection = await runningConnection(ctx.guild.id, connectionId);
+      const action = typeof connection === "string" ? undefined : connection.actions.find((item) => item.id === actionId);
+      if (typeof connection === "string" || !action?.enabled) throw new StepError("That button is turned off or gone.");
+      const note = interpolate(str(config, "note"), ctx.vars, { mode: "raw", rng: ctx.rng }).trim();
+      const result = await runAction(ctx.guild, connection, action, { id: ctx.runner.id, username: ctx.runner.user.username }, { command: ctx.commandName, note });
+      if (!result.ok) throw new StepError(result.said);
+      return { outputs: { message: result.said } };
+    },
+  },
+  {
+    type: "connection_read",
+    category: "plugins",
+    label: "Get a connection's latest",
+    description: "What a connection last received, and whether it's still being heard from.",
+    icon: "webhook",
+    plugin: "connections",
+    pluginLabel: "Connections",
+    fields: [
+      { key: "connection", label: "Connection", kind: "select", dynamic: true, required: true, options: [] },
+      { key: "value", label: "Value to get", kind: "text", maxLength: 200, placeholder: "data.players", help: "The name of one value it sends, such as title or data.players. Everyone who can use the command can see it." },
+    ],
+    outputs: [
+      { key: "value", label: "The value" },
+      { key: "status", label: "up, down or new" },
+      { key: "last_seen", label: "Last heard from (Discord timestamp)" },
+    ],
+    defaults: { connection: "", value: "title" },
+    summary: "Get {value} from {connection}",
+    builderPerms: () => ["ManageGuild"],
+    run: async (ctx, config) => {
+      requirePlugin(ctx, "connections", "Connections");
+      const { getState, lastPayloadOf, runningConnection } = await import("../../../connections/functions/store.js");
+      const { basicsOf, parseKept } = await import("../../../connections/functions/payload.js");
+      const { fill } = await import("../../../connections/functions/template.js");
+      const connection = await runningConnection(ctx.guild.id, str(config, "connection"));
+      const state = typeof connection === "string" ? null : getState(ctx.guild.id, connection.id);
+      if (typeof connection === "string" || !state) throw new StepError("That connection is turned off or gone.");
+      const data = parseKept(lastPayloadOf(state));
+      const path = str(config, "value").replace(/[{}]/g, "").trim();
+      const value = path ? fill(`{${path}}`, { data, known: { ...basicsOf(data), name: connection.name } }) : "";
+      return { outputs: { value: value === `{${path}}` ? "" : value.slice(0, 2000), status: state.status, last_seen: state.lastSeenAt ? `<t:${Math.floor(Number(state.lastSeenAt) / 1000)}:R>` : "never" }, trusted: ["last_seen"] };
+    },
+  },
+  {
     type: "giveaway_start",
     category: "plugins",
     label: "Start a giveaway",

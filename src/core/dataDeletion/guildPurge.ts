@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type Database from "better-sqlite3";
 import { getDb } from "../../db/client.js";
+import { forgetStates } from "../../plugins/connections/functions/store.js";
 
 /**
  * Deleting everything Dreamliner stores for one server (a superuser action, usually at the owner's
@@ -150,6 +151,8 @@ export function purgeGuildData(guildId: string): GuildDataSummary {
       if (changes) tables[table] = changes;
     }
   })();
+  // Its connections are also held in memory, and must stop accepting anything.
+  forgetStates(guildId);
   const folder = guildFolder(guildId);
   const files = folderBytes(folder);
   if (existsSync(folder)) rmSync(folder, { recursive: true, force: true });

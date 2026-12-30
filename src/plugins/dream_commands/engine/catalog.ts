@@ -62,8 +62,11 @@ export type CatalogAction = {
   unavailableReason: string | null;
 };
 
-async function dynamicOptions(guild: Guild): Promise<Record<string, { value: string; label: string }[]>> {
-  const out: Record<string, { value: string; label: string }[]> = { quiz: [], category: [] };
+export type DynamicOptions = Record<string, { value: string; label: string }[]>;
+
+/** What this server has to pick from, by the key of the field that picks it. */
+export async function dynamicOptions(guild: Guild): Promise<DynamicOptions> {
+  const out: DynamicOptions = { quiz: [], category: [], connection: [], connection_button: [] };
   try {
     const store = await import("../../quizzes/functions/store.js");
     out.quiz = store
@@ -80,6 +83,16 @@ async function dynamicOptions(guild: Guild): Promise<Record<string, { value: str
     for (const panel of cfg.plugins?.tickets?.config?.panels ?? []) {
       if (!panel.enabled) continue;
       for (const c of panel.categories ?? []) out.category!.push({ value: `${panel.id}:${c.id}`, label: `${panel.name || "Panel"}: ${c.label || "Ticket"}` });
+    }
+  } catch {
+    /* ignore */
+  }
+  try {
+    const { configManager } = await import("../../../config/manager.js");
+    const { connectionsIn } = await import("../../connections/functions/store.js");
+    for (const connection of connectionsIn(await configManager.getEffectiveConfig(guild.id))) {
+      out.connection!.push({ value: connection.id, label: connection.name });
+      for (const action of connection.actions) if (action.label.trim()) out.connection_button!.push({ value: `${connection.id}:${action.id}`, label: `${connection.name}: ${action.label}` });
     }
   } catch {
     /* ignore */

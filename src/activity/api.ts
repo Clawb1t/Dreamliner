@@ -10,10 +10,14 @@ import {
   createWebPlaylist,
   deleteWebPlaylist,
   getWebPlaylist,
+  getWebSharedPlaylist,
+  importWebPlaylist,
   listWebPlaylists,
   removeWebPlaylistTrack,
   renameWebPlaylist,
+  reorderWebPlaylist,
   searchForPlaylist,
+  shareWebPlaylist,
   type WebPlaylistTrackInput,
 } from "../bridge/webPlaylists.js";
 import type { ActivityUser } from "./auth.js";
@@ -102,7 +106,8 @@ function playlistTrack(raw: unknown): WebPlaylistTrackInput | null {
 /** More tracks than a playlist can hold, so asking for too many still gets the bot's own message. */
 const MAX_SENT_TRACKS = 500;
 
-const PLAYLIST_PATH = /^\/api\/playlists(?:\/([^/]+)(?:\/(tracks)(?:\/(\d{1,12}))?)?)?$/;
+const PLAYLIST_PATH = /^\/api\/playlists(?:\/([^/]+)(?:\/(tracks|order|share)(?:\/(\d{1,12}))?)?)?$/;
+const SHARED_PATH = /^\/api\/playlist-links\/([\w-]{1,64})$/;
 
 /** `/api/playlists...`: the member's own saved playlists. Always theirs, because the owner is whoever signed in. */
 async function handlePlaylists(request: ApiRequest, match: RegExpExecArray): Promise<ApiResult> {
@@ -113,12 +118,13 @@ async function handlePlaylists(request: ApiRequest, match: RegExpExecArray): Pro
   } catch {
     return fail(400, "Bad playlist name");
   }
-  const [, , tracks, trackId] = match;
+  const [, , part, trackId] = match;
+  const tracks = part === "tracks";
   const done = (result: { ok: true; playlist?: unknown } | { ok: false; status: number; error: string }): ApiResult =>
     result.ok ? ok("playlist" in result ? { playlist: result.playlist } : { ok: true }) : fail(result.status, result.error);
 
   if (method === "GET") {
-    if (tracks) return fail(404, "Not found");
+    if (part) return fail(404, "Not found");
     if (!name) return ok({ playlists: await listWebPlaylists(user.id) });
     if (name === "search" && query.has("q")) {
       if (limited("search", 40)) return SLOW_DOWN;
@@ -130,6 +136,13 @@ async function handlePlaylists(request: ApiRequest, match: RegExpExecArray): Pro
   }
 
   if (limited("playlist", 30)) return SLOW_DOWN;
+  if (part === "order" || part === "share") {
+    if (trackId) return fail(404, "Not found");
+    if (part === "order") return method === "PUT" ? done(await reorderWebPlaylist(user.id, name, (await readBody()).trackIds)) : fail(404, "Not found");
+    if (method !== "PUT" && method !== "DELETE") return fail(404, "Not found");
+    const shared = await shareWebPlaylist(user.id, name, method === "PUT");
+    return shared.ok ? ok({ shareCode: shared.shareCode }) : fail(shared.status, shared.error);
+  }
   if (method === "POST" && !name) {
     const body = await readBody();
     const sent = Array.isArray(body.tracks) ? body.tracks.slice(0, MAX_SENT_TRACKS) : [];
@@ -139,8 +152,8 @@ async function handlePlaylists(request: ApiRequest, match: RegExpExecArray): Pro
     const track = playlistTrack((await readBody()).track);
     return track ? done(await addWebPlaylistTrack(user.id, name, track)) : fail(400, "track is required");
   }
-  if (method === "PATCH" && name && !tracks) return done(await renameWebPlaylist(user.id, name, text((await readBody()).name, 200) ?? ""));
-  if (method === "DELETE" && name && !tracks) return done(await deleteWebPlaylist(user.id, name));
+  if (method === "PATCH" && name && !part) return done(await renameWebPlaylist(user.id, name, text((await readBody()).name, 200) ?? ""));
+  if (method === "DELETE" && name && !part) return done(await deleteWebPlaylist(user.id, name));
   if (method === "DELETE" && trackId) return done(await removeWebPlaylistTrack(user.id, name, Number(trackId)));
   return fail(404, "Not found");
 }
@@ -169,6 +182,18 @@ export async function handleApi(request: ApiRequest): Promise<ApiResult> {
 
   const playlists = PLAYLIST_PATH.exec(path);
   if (playlists) return handlePlaylists(request, playlists);
+
+  const shared = SHARED_PATH.exec(path);
+  if (shared && read) {
+    if (limited("search", 40)) return SLOW_DOWN;
+    const playlist = await getWebSharedPlaylist(shared[1]!);
+    return playlist ? ok({ playlist }) : fail(404, "This link doesn't work any more.");
+  }
+  if (path === "/api/playlist-import" && method === "POST") {
+    if (limited("import", 6)) return SLOW_DOWN;
+    const result = await importWebPlaylist(text((await request.readBody()).url, 500) ?? "");
+    return result.ok ? ok({ playlist: result.playlist }) : fail(result.status, result.error);
+  }
 
   if (read) {
     switch (path) {

@@ -101,6 +101,10 @@ const OMIT_COLUMNS = new Set(["avatarPng", "avatar_png"]);
 /** Never shown in a server's database browser: bot-internal security data (raw IPs and locations),
  *  members' private clips, and Dreamliner's own billing/usage bookkeeping. */
 const HIDDEN_TABLES = new Set([
+  "connections", // secret addresses, and state the bot holds in memory
+  "connection_actions", // where buttons send to, keys included
+  "connection_outbox", // what is waiting to be sent to them
+  "connection_events", // whatever was sent, which only Manage Server can see on the Connections page
   "passport_network_signals",
   "voice_clips",
   "guild_one_subscriptions",

@@ -19,6 +19,7 @@ import {
   guildUserTrail,
   memberIdentity,
   consistencyReviews,
+  inboxIgnored,
   modCases,
   modStrikes,
   nameHistory,
@@ -498,6 +499,11 @@ export async function exportUserPersonalData(userId: string): Promise<UserDataEx
       label: "Case comparisons you reviewed",
       description: "What you said, as staff, about how a case compares with similar ones.",
       rows: serializable(await db.select().from(consistencyReviews).where(eq(consistencyReviews.reviewedBy, userId)).all()),
+    },
+    inbox_ignored: {
+      label: "Setup problems you ignored",
+      description: "Which setup problems you chose to hide in a server's inbox. Deleted once they're fixed.",
+      rows: serializable(await db.select().from(inboxIgnored).where(eq(inboxIgnored.ignoredBy, userId)).all()),
     },
     quarantine_events: {
       label: "Quarantine timeline entries",

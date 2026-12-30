@@ -6,14 +6,19 @@ import {
   deletePlaylist,
   getPlaylist,
   getPlaylistTracks,
+  getSharedPlaylist,
   listPlaylists,
   normalizePlaylistName,
   removeTrackFromPlaylist,
   renamePlaylist,
+  reorderPlaylistTracks,
   savePlaylist,
+  setPlaylistShared,
   type PlaylistRow,
   type PlaylistTrackRow,
 } from "../plugins/music/functions/playlistStore.js";
+
+import { normalizeYoutubeUrl } from "../plugins/music/radio/youtube.js";
 
 const log = getLogger("bridge");
 
@@ -36,7 +41,12 @@ export type WebPlaylist = {
   trackCount: number;
   durationMs: number;
   updatedAt: string;
+  /** In its share link; null while it isn't shared. */
+  shareCode: string | null;
 };
+
+/** What anyone with the link sees. It never says whose playlist it is. */
+export type WebSharedPlaylist = Pick<WebPlaylist, "name" | "trackCount" | "durationMs"> & { tracks: WebPlaylistTrack[] };
 
 export type WebPlaylistDetail = WebPlaylist & { tracks: WebPlaylistTrack[] };
 
@@ -56,6 +66,7 @@ function toWebPlaylist(row: PlaylistRow, tracks: PlaylistTrackRow[]): WebPlaylis
     trackCount: tracks.length,
     durationMs: tracks.reduce((sum, t) => sum + t.durationMs, 0),
     updatedAt: row.updatedAt.toISOString(),
+    shareCode: row.shareCode,
   };
 }
 
@@ -190,6 +201,83 @@ export async function removeWebPlaylistTrack(
   const detail = await getWebPlaylist(userId, name);
   if (!detail) return { ok: false, status: 500, error: "Couldn't reload the playlist." };
   return { ok: true, playlist: detail };
+}
+
+/** `trackIds`: every track in the playlist, in the new order. */
+export async function reorderWebPlaylist(userId: string, name: string, trackIds: unknown): Promise<WebPlaylistResult> {
+  const playlist = await getPlaylist(userId, name);
+  if (!playlist) return { ok: false, status: 404, error: "Playlist not found." };
+  if (!Array.isArray(trackIds) || trackIds.length > MAX_PLAYLIST_TRACKS || !trackIds.every((id) => Number.isSafeInteger(id))) {
+    return { ok: false, status: 400, error: "trackIds is required" };
+  }
+  if (!reorderPlaylistTracks(playlist.id, trackIds as number[])) {
+    return { ok: false, status: 409, error: "This playlist was changed somewhere else. Open it again to see the latest." };
+  }
+  const detail = await getWebPlaylist(userId, name);
+  return detail ? { ok: true, playlist: detail } : { ok: false, status: 500, error: "Couldn't reload the playlist." };
+}
+
+/** Turns a playlist's share link on or off. */
+export async function shareWebPlaylist(userId: string, name: string, shared: boolean): Promise<{ ok: true; shareCode: string | null } | { ok: false; status: number; error: string }> {
+  const playlist = await getPlaylist(userId, name);
+  if (!playlist) return { ok: false, status: 404, error: "Playlist not found." };
+  return { ok: true, shareCode: setPlaylistShared(playlist, shared) };
+}
+
+export async function getWebSharedPlaylist(code: string): Promise<WebSharedPlaylist | null> {
+  const row = getSharedPlaylist(code);
+  if (!row) return null;
+  const tracks = await getPlaylistTracks(row.id);
+  const { name, trackCount, durationMs } = toWebPlaylist(row, tracks);
+  return { name, trackCount, durationMs, tracks: tracks.map(toWebPlaylistTrack) };
+}
+
+export type WebPlaylistImport = {
+  name: string;
+  tracks: WebPlaylistSearchTrack[];
+  /** Live streams and repeats left out, and songs past the most a playlist can hold. */
+  skipped: number;
+};
+
+const thumbnail = (track: Track): string | null =>
+  track.info.artworkUrl ?? (/^[\w-]{11}$/.test(track.info.identifier) ? `https://i.ytimg.com/vi/${track.info.identifier}/mqdefault.jpg` : null);
+
+/** Reads a YouTube playlist from its link. Nothing is saved: the player shows it as a new playlist to look over first. */
+export async function importWebPlaylist(link: string): Promise<{ ok: true; playlist: WebPlaylistImport } | { ok: false; status: number; error: string }> {
+  const fail = (status: number, error: string) => ({ ok: false as const, status, error });
+  const url = normalizeYoutubeUrl(link.slice(0, 500));
+  const listId = url ? new URL(url).searchParams.get("list") : null;
+  if (!listId || !/^[\w-]{2,80}$/.test(listId)) return fail(400, "Paste a link to a YouTube or YouTube Music playlist.");
+  if (!isLavalinkConfigured()) return fail(503, "Music isn't configured on this bot yet.");
+  const node = getLavalinkManager().nodeManager.leastUsedNodes()[0];
+  if (!node) return fail(503, "No music node is connected right now.");
+  let result: Awaited<ReturnType<typeof node.search>>;
+  try {
+    // The playlist itself, even when the link is to one video inside it.
+    result = await node.search({ query: `https://www.youtube.com/playlist?list=${listId}` }, { id: "web" });
+  } catch (error) {
+    log.error("Playlist import failed:", error);
+    return fail(502, "YouTube couldn't be reached. Try again in a moment.");
+  }
+  const found = result.loadType === "playlist" ? result.tracks : [];
+  const seen = new Set<string>();
+  const tracks: WebPlaylistSearchTrack[] = [];
+  for (const track of found) {
+    if ("resolve" in track || !track.encoded || track.info.isStream || seen.has(track.info.identifier) || tracks.length >= MAX_PLAYLIST_TRACKS) continue;
+    seen.add(track.info.identifier);
+    tracks.push({
+      encoded: track.encoded,
+      title: track.info.title,
+      author: track.info.author || null,
+      uri: track.info.uri || null,
+      artworkUrl: thumbnail(track as Track),
+      durationMs: track.info.duration,
+      sourceName: track.info.sourceName,
+    });
+  }
+  if (tracks.length === 0) return fail(404, "Nothing could be read from that playlist. It may be private, empty or removed.");
+  const name = normalizePlaylistName((result as { playlist?: { name?: string } | null }).playlist?.name ?? "");
+  return { ok: true, playlist: { name, tracks, skipped: found.length - tracks.length } };
 }
 
 export type WebPlaylistSearchTrack = {

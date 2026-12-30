@@ -6,6 +6,7 @@ import type { CounterEntry } from "../../../config/schemas/counters.js";
 import { baseEmbed, setEmbedAuthor } from "../../../core/embeds.js";
 import { containerReply } from "../../../core/responses.js";
 import { pluginEnabled } from "../../../core/pluginCommand.js";
+import { automationsIn } from "../../connections/functions/store.js";
 import { cachedCountersByName, loadCountersConfig, countersByName } from "./config.js";
 import {
   deleteCounterRow,
@@ -240,6 +241,22 @@ function initialValueFor(entry: CounterEntry, guild: Guild): number {
   return Math.max(0, entry.value ?? 0);
 }
 
+/** Whether a connection automation keeps this counter up to date, so saving the settings mustn't put the old value back. */
+const setByConnection = (guildConfig: GuildConfig, name: string): boolean =>
+  automationsIn(guildConfig).some((item) => item.steps.some((step) => step.type === "counter" && normalizeCounterName(step.counter) === normalizeCounterName(name)));
+
+/** Sets a custom counter from an automation. False when there isn't one by that name. */
+export async function setCustomCounter(guild: Guild, name: string, value: number): Promise<boolean> {
+  const guildConfig = await configManager.getEffectiveConfig(guild.id);
+  const entry = pluginEnabled(guildConfig, "counters") ? cachedCountersByName(guildConfig).get(normalizeCounterName(name)) : undefined;
+  if (entry?.metric !== "custom") return false;
+  await runExclusive(counterKey(guild.id, entry.name), async () => {
+    const row = await getCounterRow(guild.id, entry.name);
+    if (row && row.value !== value) await syncCounterValue(guild, entry, value);
+  });
+  return true;
+}
+
 /** Reconcile DB-tracked counter rows against the current config: create rows for
  * new counters, drop rows for ones removed/disabled/renamed, and push through
  * any value the dashboard just changed (custom counters, format edits, etc). */
@@ -272,7 +289,7 @@ export async function syncGuildCounters(
         const value = initialValueFor(entry, guild);
         await ensureCounterRow({ guildId, name: entry.name, channelId: entry.channel_id, value });
         row = await getCounterRow(guildId, entry.name);
-      } else if (entry.metric === "custom" && row.value !== entry.value) {
+      } else if (entry.metric === "custom" && row.value !== entry.value && !setByConnection(guildConfig, entry.name)) {
         await updateCounterValue(guildId, entry.name, entry.value);
         row = await getCounterRow(guildId, entry.name);
       }
